@@ -19,13 +19,13 @@ export const MARKET_SLOT_COORDS: NormalizedPoint[] = [
   { x: 2581 / BOARD_WIDTH, y: 937 / BOARD_HEIGHT },
 ];
 
-/** 달 지팡이 라운드 마커 좌표 (I ~ V) */
+/** 달 지팡이 라운드 마커 좌표 (I ~ V — 각 달 마커 바로 아래 앵커) */
 export const MOON_STAFF_COORDS: NormalizedPoint[] = [
-  { x: 432 / BOARD_WIDTH, y: 552 / BOARD_HEIGHT },
-  { x: 912 / BOARD_WIDTH, y: 552 / BOARD_HEIGHT },
-  { x: 1392 / BOARD_WIDTH, y: 552 / BOARD_HEIGHT },
-  { x: 1872 / BOARD_WIDTH, y: 552 / BOARD_HEIGHT },
-  { x: 2348 / BOARD_WIDTH, y: 552 / BOARD_HEIGHT },
+  { x: 439 / BOARD_WIDTH, y: 636 / BOARD_HEIGHT },
+  { x: 916 / BOARD_WIDTH, y: 636 / BOARD_HEIGHT },
+  { x: 1393 / BOARD_WIDTH, y: 636 / BOARD_HEIGHT },
+  { x: 1869 / BOARD_WIDTH, y: 636 / BOARD_HEIGHT },
+  { x: 2346 / BOARD_WIDTH, y: 636 / BOARD_HEIGHT },
 ];
 
 /** 보드 위 발굴지 슬롯 좌표 (II단계 4곳, I단계 상단 4곳 + 중단 4곳, 기본 캠프 5곳) */

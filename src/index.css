@@ -509,9 +509,9 @@ button:disabled {
 
 .ak-moon-staff {
   position: absolute;
-  transform: translate(-50%, -50%);
-  width: 6%;
-  z-index: 10;
+  transform: translate(-50%, 0);
+  width: 5.4%;
+  z-index: 15;
   pointer-events: none;
   filter: drop-shadow(0 0 8px #38bdf8);
 }
@@ -519,8 +519,8 @@ button:disabled {
 .ak-market-slot {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 15.2%;
-  height: 11.4%;
+  width: 13.2%;
+  height: 9.8%;
   padding: 0;
   border-radius: 4px;
   border: 1.5px solid rgba(253, 224, 71, 0.45);
