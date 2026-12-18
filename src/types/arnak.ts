@@ -301,6 +301,7 @@ export interface RivalState {
   deck: RivalTileDef[];
   revealed: RivalTileDef[];
   workersAvailable: number;
+  lastPlacedSiteId: string | null;
   glassTier: number;
   bookTier: number;
   templeReachOrder: number | null;

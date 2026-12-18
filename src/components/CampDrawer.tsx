@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BookOpen, Bot, Home, RotateCcw, Sparkles, Tent, Volume2, VolumeX, X } from 'lucide-react';
-import { ASSISTANT_MAP, GUARDIAN_MAP } from '../data/arnakTiles';
+import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP } from '../data/arnakTiles';
 import { getActivePlayer } from '../engine/arnakEngine';
 import type { ArnakGameState } from '../types/arnak';
 import { assetUrl, getPlayerBoardImage } from '../utils/assets';
@@ -243,12 +243,23 @@ export function CampDrawer({
                       <span>남은 타일 {state.rival.deck.length}/10</span>
                     </div>
                     <div className="ak-rival-stats">
+                      <span>남은 일꾼 {state.rival.workersAvailable}/2</span>
                       <span>연구 {state.rival.glassTier}단계</span>
                       <span>우상 {state.rival.idolsCount}개</span>
                       <span>수호자 {state.rival.guardiansCount}마리</span>
                       <span>발굴지 {state.rival.sitesCount}곳</span>
                       <span>견제 카드 {state.rival.exiledItemsCount + state.rival.exiledArtifactsCount}장</span>
                     </div>
+                    {(() => {
+                      const placed = Object.values(state.boardSites)
+                        .filter((s) => s.occupants.includes(-1))
+                        .map((s) => (s.siteDefId ? ALL_SITE_DEFS[s.siteDefId]?.nameKo : null) ?? s.slotId);
+                      return placed.length > 0 ? (
+                        <div className="ak-rival-placed">
+                          배치된 AI 미플: <strong>{placed.join(', ')}</strong>
+                        </div>
+                      ) : null;
+                    })()}
                   </div>
 
                   <div className="ak-camp-sec">

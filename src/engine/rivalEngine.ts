@@ -1,5 +1,6 @@
 import { ALL_CARD_DEFS } from '../data/arnakCards';
 import {
+  ALL_SITE_DEFS,
   RESEARCH_TRACKS,
   RIVAL_ACTION_TILES,
   RIVAL_BASE_TILES,
@@ -83,6 +84,7 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
 
   const tile = state.rival.deck.shift()!;
   state.rival.revealed.push(tile);
+  state.rival.lastPlacedSiteId = null;
 
   switch (tile.kind) {
     case 'base': {
@@ -105,7 +107,9 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
       if (targetSlot && state.rival.workersAvailable > 0) {
         state.boardSites[targetSlot].occupants.push(-1);
         state.rival.workersAvailable -= 1;
-        appendRivalLog(state, `${tile.titleKo}: 기본 캠프(${targetSlot}) 점유`);
+        state.rival.lastPlacedSiteId = targetSlot;
+        const siteKo = ALL_SITE_DEFS[state.boardSites[targetSlot].siteDefId ?? targetSlot]?.nameKo ?? targetSlot;
+        appendRivalLog(state, `${tile.titleKo}: [${siteKo}]에 AI 미플 배치`);
       } else {
         appendRivalLog(state, `${tile.titleKo}: 배치 가능한 기본 캠프가 없어 패스`);
       }
@@ -154,9 +158,11 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
         candidate.occupants.push(-1);
         state.rival.workersAvailable -= 1;
         state.rival.sitesCount += 1;
+        state.rival.lastPlacedSiteId = candidate.slotId;
+        const siteKo = candidate.siteDefId ? (ALL_SITE_DEFS[candidate.siteDefId]?.nameKo ?? candidate.slotId) : candidate.slotId;
         appendRivalLog(
           state,
-          `${tile.titleKo}: ${candidate.slotId} 유적지를 점유했습니다${isUnexplored ? ' (우상 획득!)' : ''}.`,
+          `${tile.titleKo}: [${siteKo}]에 AI 미플 배치${isUnexplored ? ' (우상 획득!)' : ''}`,
         );
       } else {
         appendRivalLog(state, `${tile.titleKo}: 비어 있는 미개척지가 없습니다.`);
@@ -216,7 +222,8 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
       if (guardedSite) {
         guardedSite.guardianId = null;
         state.rival.guardiansCount += 1;
-        appendRivalLog(state, `${tile.titleKo}: ${guardedSite.slotId}의 수호자를 극복했습니다 (+5 VP).`, 'vp');
+        const siteKo = guardedSite.siteDefId ? (ALL_SITE_DEFS[guardedSite.siteDefId]?.nameKo ?? guardedSite.slotId) : guardedSite.slotId;
+        appendRivalLog(state, `${tile.titleKo}: [${siteKo}]의 수호자를 극복했습니다 (+5 VP).`, 'vp');
       } else if (state.rival.glassTier < 8) {
         state.rival.glassTier += 1;
         appendRivalLog(state, `${tile.titleKo}: 수호자가 없어 연구 트랙을 전진했습니다.`);

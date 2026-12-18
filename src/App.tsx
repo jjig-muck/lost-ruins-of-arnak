@@ -9,6 +9,7 @@ import { LobbyScreen } from './components/LobbyScreen';
 import { MobileHandDock } from './components/MobileHandDock';
 import { MobileHud } from './components/MobileHud';
 import { ALL_CARD_DEFS } from './data/arnakCards';
+import { ALL_SITE_DEFS } from './data/arnakTiles';
 import {
   createInitialGame,
   executeBuyCard,
@@ -183,6 +184,15 @@ export function App() {
     if (next.round !== prevRound) {
       playSound('round');
       showToast(`${next.round}라운드가 시작되었습니다!`);
+    } else if (next.rival.lastPlacedSiteId) {
+      const site = next.boardSites[next.rival.lastPlacedSiteId];
+      const siteKo = site?.siteDefId
+        ? (ALL_SITE_DEFS[site.siteDefId]?.nameKo ?? next.rival.lastPlacedSiteId)
+        : next.rival.lastPlacedSiteId;
+      playSound('discover');
+      const el = document.querySelector<HTMLElement>(`[data-site-id="${next.rival.lastPlacedSiteId}"]`);
+      spawnBurstEffect(el, 'AI 미플 배치!', '#e879f9', true);
+      showToast(`AI 미플 배치: ${siteKo}`);
     } else if (next.rival.revealed.length > prevRivalCount) {
       const latestRival = next.rival.revealed[next.rival.revealed.length - 1];
       playSound('tap');

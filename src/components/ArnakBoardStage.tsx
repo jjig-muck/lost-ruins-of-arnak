@@ -222,6 +222,9 @@ export function ArnakBoardStage({
               state.pendingChoice?.kind === 'relocate_worker' ||
               (state.pendingChoice?.kind === 'overcome_guardian_free' && site.guardianId !== null);
 
+            const hasRivalWorker = site.occupants.includes(-1);
+            const isRivalRecent = state.rival.lastPlacedSiteId === site.slotId;
+
             return (
               <button
                 key={site.slotId}
@@ -232,6 +235,8 @@ export function ArnakBoardStage({
                   `is-${site.tier}`,
                   def ? 'is-revealed' : 'is-hidden',
                   site.guardianId ? 'has-guardian' : '',
+                  hasRivalWorker ? 'has-rival-worker' : '',
+                  isRivalRecent ? 'is-rival-recent' : '',
                   isHighlighted ? 'is-choice-glow' : '',
                 ]
                   .filter(Boolean)
@@ -286,14 +291,27 @@ export function ArnakBoardStage({
 
                 {site.occupants.length > 0 && (
                   <div className="ak-site-workers">
-                    {site.occupants.map((occ, wIdx) => (
-                      <img
-                        key={wIdx}
-                        src={getWorkerImage(occ === -1 ? 'rival' : state.players[occ].color)}
-                        alt="탐험가"
-                        draggable={false}
-                      />
-                    ))}
+                    {site.occupants.map((occ, wIdx) => {
+                      const isRival = occ === -1;
+                      const badgeText = isRival
+                        ? 'AI'
+                        : state.players.length > 1
+                          ? `P${occ + 1}`
+                          : '나';
+                      return (
+                        <div
+                          key={wIdx}
+                          className={`ak-worker-pin ${isRival ? 'is-rival' : 'is-player'}`}
+                        >
+                          <img
+                            src={getWorkerImage(isRival ? 'rival' : state.players[occ].color)}
+                            alt={isRival ? 'AI 미플' : '내 탐험가'}
+                            draggable={false}
+                          />
+                          <span>{badgeText}</span>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </button>

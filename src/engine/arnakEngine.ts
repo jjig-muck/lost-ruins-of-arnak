@@ -251,6 +251,7 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
     deck: mode === 'solo' ? rivalPack.deck : [],
     revealed: [],
     workersAvailable: 2,
+    lastPlacedSiteId: null,
     glassTier: 0,
     bookTier: 0,
     templeReachOrder: null,
@@ -1840,6 +1841,7 @@ function finishRound(state: ArnakGameState): ArnakGameState {
     state.rival.deck = shuffle([...state.rival.deck, ...state.rival.revealed], rng);
     state.rival.revealed = [];
     state.rival.workersAvailable = 2;
+    state.rival.lastPlacedSiteId = null;
   }
 
   // 5. 선 플레이어 교대
