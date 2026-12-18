@@ -1,0 +1,410 @@
+import { useRef, useState } from 'react';
+import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import { ALL_CARD_DEFS } from '../data/arnakCards';
+import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP, RESEARCH_BONUS_MAP, SITE_SLOT_COSTS } from '../data/arnakTiles';
+import {
+  ASSISTANT_STACK_COORDS,
+  BOARD_SITE_COORDS,
+  CAMERA_PRESETS,
+  type CameraPresetId,
+  MARKET_SLOT_COORDS,
+  MOON_STAFF_COORDS,
+  RESEARCH_TRACK_COORDS,
+  TEMPLE_TILE_COORDS,
+} from '../data/boardCoords';
+import type { ArnakGameState, BoardSlotSiteState } from '../types/arnak';
+import { assetUrl, getBoardImage, getBookImage, getGlassImage, getWorkerImage } from '../utils/assets';
+import type { ArnakHoverTarget } from './HoverPreviewOverlay';
+
+interface ArnakBoardStageProps {
+  state: ArnakGameState;
+  onTapMarketCard: (marketIndex: number) => void;
+  onTapSite: (site: BoardSlotSiteState) => void;
+  onTapResearch: () => void;
+  onTapTempleTile: (vp: 11 | 6 | 2) => void;
+  onHoverTarget: (target: ArnakHoverTarget | null) => void;
+}
+
+export function ArnakBoardStage({
+  state,
+  onTapMarketCard,
+  onTapSite,
+  onTapResearch,
+  onTapTempleTile,
+  onHoverTarget,
+}: ArnakBoardStageProps) {
+  const [preset, setPreset] = useState<CameraPresetId>('all');
+  const [extraScale, setExtraScale] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const dragRef = useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    origX: 0,
+    origY: 0,
+  });
+  const holdRef = useRef<number | null>(null);
+
+  const clearHold = () => {
+    if (holdRef.current !== null) {
+      window.clearTimeout(holdRef.current);
+      holdRef.current = null;
+    }
+    onHoverTarget(null);
+  };
+
+  const startHold = (target: ArnakHoverTarget) => {
+    clearHold();
+    holdRef.current = window.setTimeout(() => {
+      onHoverTarget(target);
+    }, 160);
+  };
+
+  const activePreset = CAMERA_PRESETS.find((p) => p.id === preset) ?? CAMERA_PRESETS[0];
+  const finalScale = Math.min(2.6, Math.max(1, activePreset.scale * extraScale));
+
+  const applyPreset = (id: CameraPresetId) => {
+    setPreset(id);
+    setExtraScale(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  const researchCoords = RESEARCH_TRACK_COORDS[state.boardId];
+  const moonCoord = MOON_STAFF_COORDS[Math.max(0, Math.min(4, state.round - 1))];
+
+  return (
+    <div className="ak-board-stage">
+      {/* 원탭 카메라 프리셋 + 줌 컨트롤 바 */}
+      <div className="ak-cam-bar">
+        <div className="ak-cam-presets" role="tablist" aria-label="보드 카메라 구역">
+          {CAMERA_PRESETS.map((cp) => (
+            <button
+              key={cp.id}
+              type="button"
+              role="tab"
+              aria-selected={preset === cp.id}
+              className={`ak-cam-btn ${preset === cp.id ? 'is-active' : ''}`}
+              onClick={() => applyPreset(cp.id)}
+            >
+              {cp.labelKo}
+            </button>
+          ))}
+        </div>
+
+        <div className="ak-zoom-btns">
+          <button
+            type="button"
+            className="ak-zoom-ic"
+            onClick={() => setExtraScale((s) => Math.max(0.85, Number((s - 0.25).toFixed(2))))}
+            aria-label="축소"
+          >
+            <ZoomOut size={13} />
+          </button>
+          <button
+            type="button"
+            className="ak-zoom-ic"
+            onClick={() => applyPreset('all')}
+            aria-label="전체 맞춤"
+          >
+            <Maximize2 size={12} />
+          </button>
+          <button
+            type="button"
+            className="ak-zoom-ic"
+            onClick={() => setExtraScale((s) => Math.min(1.6, Number((s + 0.25).toFixed(2))))}
+            aria-label="확대"
+          >
+            <ZoomIn size={13} />
+          </button>
+        </div>
+      </div>
+
+      {/* 보드 뷰포트 (드래그 팬 지원) */}
+      <div
+        className="ak-board-viewport"
+        onPointerDown={(e) => {
+          if (finalScale <= 1.05) return;
+          dragRef.current = {
+            active: true,
+            startX: e.clientX,
+            startY: e.clientY,
+            origX: pan.x,
+            origY: pan.y,
+          };
+        }}
+        onPointerMove={(e) => {
+          if (!dragRef.current.active) return;
+          const dx = e.clientX - dragRef.current.startX;
+          const dy = e.clientY - dragRef.current.startY;
+          setPan({
+            x: Math.max(-260, Math.min(260, dragRef.current.origX + dx)),
+            y: Math.max(-380, Math.min(380, dragRef.current.origY + dy)),
+          });
+        }}
+        onPointerUp={() => {
+          dragRef.current.active = false;
+        }}
+        onPointerCancel={() => {
+          dragRef.current.active = false;
+        }}
+      >
+        <div
+          className="ak-board-canvas"
+          style={{
+            transformOrigin: `${activePreset.focusX * 100}% ${activePreset.focusY * 100}%`,
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${finalScale})`,
+          }}
+        >
+          <img
+            src={getBoardImage(state.boardId)}
+            alt={state.boardId === 'bird' ? '아르낙 새 사원 보드' : '아르낙 뱀 사원 보드'}
+            className="ak-board-img"
+            draggable={false}
+          />
+
+          {/* 달 지팡이 라운드 마커 */}
+          <img
+            src={assetUrl('tokens/moon-staff.png')}
+            alt={`${state.round}라운드`}
+            className="ak-moon-staff"
+            style={{ left: `${moonCoord.x * 100}%`, top: `${moonCoord.y * 100}%` }}
+            draggable={false}
+          />
+
+          {/* 상단 카드 시장 6슬롯 */}
+          {state.market.map((card, idx) => {
+            const coord = MARKET_SLOT_COORDS[idx];
+            if (!coord || !card) return null;
+            const def = ALL_CARD_DEFS[card.defId];
+            if (!def) return null;
+
+            return (
+              <button
+                key={`${card.uid}-${idx}`}
+                type="button"
+                data-market-idx={idx}
+                className={`ak-market-slot ${def.kind === 'artifact' ? 'is-artifact' : 'is-item'}`}
+                style={{ left: `${coord.x * 100}%`, top: `${coord.y * 100}%` }}
+                onClick={() => {
+                  clearHold();
+                  onTapMarketCard(idx);
+                }}
+                onPointerEnter={(e) => {
+                  if (e.pointerType !== 'touch') onHoverTarget({ kind: 'card', defId: def.id });
+                }}
+                onPointerLeave={() => onHoverTarget(null)}
+                onTouchStart={() => startHold({ kind: 'card', defId: def.id })}
+                onTouchEnd={clearHold}
+                onTouchCancel={clearHold}
+                aria-label={`${def.nameKo} (비용 ${def.cost})`}
+              >
+                <img src={assetUrl(def.imagePath)} alt={def.nameKo} draggable={false} />
+                <span className="ak-market-cost">
+                  <img
+                    src={assetUrl(def.kind === 'item' ? 'tokens/coin.png' : 'tokens/compass.png')}
+                    alt=""
+                    className="ak-mini-ic"
+                  />
+                  {def.cost}
+                </span>
+              </button>
+            );
+          })}
+
+          {/* 17개 발굴지 슬롯 (기본 5 + I단계 8 + II단계 4) */}
+          {Object.values(state.boardSites).map((site) => {
+            const coord = BOARD_SITE_COORDS[site.slotId];
+            if (!coord) return null;
+            const def = site.siteDefId ? ALL_SITE_DEFS[site.siteDefId] : null;
+            const slotMeta = SITE_SLOT_COSTS[site.slotId];
+            const isHighlighted =
+              state.pendingChoice?.kind === 'activate_site_free' ||
+              state.pendingChoice?.kind === 'relocate_worker' ||
+              (state.pendingChoice?.kind === 'overcome_guardian_free' && site.guardianId !== null);
+
+            return (
+              <button
+                key={site.slotId}
+                type="button"
+                data-site-id={site.slotId}
+                className={[
+                  'ak-site-slot',
+                  `is-${site.tier}`,
+                  def ? 'is-revealed' : 'is-hidden',
+                  site.guardianId ? 'has-guardian' : '',
+                  isHighlighted ? 'is-choice-glow' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                style={{ left: `${coord.x * 100}%`, top: `${coord.y * 100}%` }}
+                onClick={() => {
+                  clearHold();
+                  onTapSite(site);
+                }}
+                onPointerEnter={(e) => {
+                  if (e.pointerType !== 'touch') onHoverTarget({ kind: 'site', site });
+                }}
+                onPointerLeave={() => onHoverTarget(null)}
+                onTouchStart={() => startHold({ kind: 'site', site })}
+                onTouchEnd={clearHold}
+                onTouchCancel={clearHold}
+                aria-label={def ? def.nameKo : `${site.slotId} 미개척지`}
+              >
+                {def?.imagePath && (
+                  <img
+                    src={assetUrl(def.imagePath)}
+                    alt={def.nameKo}
+                    className="ak-site-tile-img"
+                    draggable={false}
+                  />
+                )}
+
+                {!def && slotMeta && (
+                  <span className="ak-unexplored-badge">
+                    <img src={assetUrl('tokens/compass.png')} alt="" className="ak-mini-ic" />
+                    {slotMeta.compassCost}
+                  </span>
+                )}
+
+                {site.idolId && (
+                  <img
+                    src={assetUrl('tokens/idol-back.png')}
+                    alt="우상"
+                    className="ak-site-idol"
+                    draggable={false}
+                  />
+                )}
+
+                {site.guardianId && (
+                  <img
+                    src={assetUrl(GUARDIAN_MAP[site.guardianId].imagePath)}
+                    alt={GUARDIAN_MAP[site.guardianId].nameKo}
+                    className="ak-site-guardian"
+                    draggable={false}
+                  />
+                )}
+
+                {site.occupants.length > 0 && (
+                  <div className="ak-site-workers">
+                    {site.occupants.map((occ, wIdx) => (
+                      <img
+                        key={wIdx}
+                        src={getWorkerImage(occ === -1 ? 'rival' : state.players[occ].color)}
+                        alt="탐험가"
+                        draggable={false}
+                      />
+                    ))}
+                  </div>
+                )}
+              </button>
+            );
+          })}
+
+          {/* 연구 트랙 돋보기 · 노트북 마커 및 보너스 토큰 */}
+          {researchCoords.map((pt, tier) => {
+            const playersGlassHere = state.players.filter((p) => p.glassTier === tier);
+            const playersBookHere = state.players.filter((p) => p.bookTier === tier);
+            const rivalGlassHere = state.rival.active && state.rival.glassTier === tier;
+            const bonus = state.researchBonusSlots.find(
+              (b) => b.tier === tier && b.tokenId !== null,
+            );
+
+            return (
+              <button
+                key={tier}
+                type="button"
+                data-research-tier={tier}
+                className="ak-research-node"
+                style={{ left: `${pt.x * 100}%`, top: `${pt.y * 100}%` }}
+                onClick={onTapResearch}
+                aria-label={`연구 트랙 ${tier}단계`}
+              >
+                {bonus && bonus.tokenId && (
+                  <img
+                    src={assetUrl(RESEARCH_BONUS_MAP[bonus.tokenId].imagePath)}
+                    alt="연구 보너스"
+                    className="ak-res-token-badge"
+                    draggable={false}
+                  />
+                )}
+                <div className="ak-research-markers">
+                  {playersGlassHere.map((p) => (
+                    <img
+                      key={`g-${p.index}`}
+                      src={getGlassImage(p.color)}
+                      alt={`${p.name} 돋보기`}
+                      className="ak-marker-glass"
+                      draggable={false}
+                    />
+                  ))}
+                  {playersBookHere.map((p) => (
+                    <img
+                      key={`b-${p.index}`}
+                      src={getBookImage(p.color)}
+                      alt={`${p.name} 노트북`}
+                      className="ak-marker-book"
+                      draggable={false}
+                    />
+                  ))}
+                  {rivalGlassHere && (
+                    <img
+                      src={assetUrl('solo/rival-icon.png')}
+                      alt="라이벌 연구"
+                      className="ak-marker-rival"
+                      draggable={false}
+                    />
+                  )}
+                </div>
+              </button>
+            );
+          })}
+
+          {/* 사원 승점 타일 3종 (11 / 6 / 2 VP) */}
+          {(['vp11', 'vp6', 'vp2'] as const).map((k) => {
+            const vpNum = k === 'vp11' ? 11 : k === 'vp6' ? 6 : 2;
+            const coord = TEMPLE_TILE_COSTS_UI[k];
+            const rem = state.templeSupply[k];
+            return (
+              <button
+                key={k}
+                type="button"
+                className="ak-temple-tile-btn"
+                style={{ left: `${coord.x * 100}%`, top: `${coord.y * 100}%` }}
+                disabled={rem <= 0}
+                onClick={() => onTapTempleTile(vpNum)}
+                aria-label={`사원 타일 ${vpNum}점 (남은 ${rem}개)`}
+              >
+                <img
+                  src={assetUrl(`tokens/temple-${vpNum}-1.png`)}
+                  alt={`${vpNum}점 사원 타일`}
+                  draggable={false}
+                />
+                <span>×{rem}</span>
+              </button>
+            );
+          })}
+
+          {/* 조수 공급처 3더미 (우측 하단 표시) */}
+          {state.assistantStacks.map((stack, sIdx) => {
+            const topId = stack[0];
+            const coord = ASSISTANT_STACK_COORDS[sIdx];
+            if (!topId || !coord) return null;
+            const def = ASSISTANT_MAP[topId];
+            return (
+              <div
+                key={sIdx}
+                className="ak-board-assistant"
+                style={{ left: `${coord.x * 100}%`, top: `${coord.y * 100}%` }}
+              >
+                <img src={assetUrl(def.silverImagePath)} alt={def.nameKo} draggable={false} />
+                <span>{stack.length}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const TEMPLE_TILE_COSTS_UI = TEMPLE_TILE_COORDS;

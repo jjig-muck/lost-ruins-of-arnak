@@ -1,0 +1,890 @@
+import type {
+  AssistantDef,
+  GuardianDef,
+  IdolDef,
+  ResearchBonusDef,
+  ResearchTierDef,
+  RivalTileDef,
+  SiteDef,
+  TempleBoardId,
+} from '../types/arnak';
+
+/** 기본 캠프 5곳 (보드 하단 고정) */
+export const BASIC_CAMPS: SiteDef[] = [
+  {
+    id: 'basic-1',
+    tier: 'basic',
+    nameKo: '유적 캠프 (코인)',
+    travelCost: ['boot'],
+    reward: { coin: 2 },
+  },
+  {
+    id: 'basic-2',
+    tier: 'basic',
+    nameKo: '대나무 강가 (나침반)',
+    travelCost: ['boot'],
+    reward: { compass: 2 },
+  },
+  {
+    id: 'basic-3',
+    tier: 'basic',
+    nameKo: '석주 해안 (석판)',
+    travelCost: ['boot'],
+    reward: { tablet: 2 },
+  },
+  {
+    id: 'basic-4',
+    tier: 'basic',
+    nameKo: '뱀 유적지 (화살촉)',
+    travelCost: ['boot'],
+    reward: { arrowhead: 1 },
+  },
+  {
+    id: 'basic-5',
+    tier: 'basic',
+    nameKo: '붉은 동굴 (보석+공포)',
+    travelCost: ['boot'],
+    reward: { jewel: 1, fear: 1 },
+  },
+];
+
+/** 보드 미개척지 12곳의 이동 비용 규격 */
+export const SITE_SLOT_COSTS: Record<string, { tier: 'level1' | 'level2'; compassCost: number; travelCost: ('boot' | 'ship' | 'car' | 'plane')[] }> = {
+  // I단계 발굴지 상단 4곳
+  'l1-1': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+  'l1-2': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+  'l1-3': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+  'l1-4': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+  // I단계 발굴지 하단 4곳
+  'l1-5': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+  'l1-6': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+  'l1-7': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+  'l1-8': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+  // II단계 발굴지 상단 4곳
+  'l2-1': { tier: 'level2', compassCost: 6, travelCost: ['car', 'car'] },
+  'l2-2': { tier: 'level2', compassCost: 6, travelCost: ['car', 'ship'] },
+  'l2-3': { tier: 'level2', compassCost: 6, travelCost: ['ship', 'ship'] },
+  'l2-4': { tier: 'level2', compassCost: 6, travelCost: ['ship', 'ship'] },
+};
+
+/** I단계 발굴지 6종 (Site L6 1~6 실물 매핑) */
+export const SITE_L1_DEFS: SiteDef[] = [
+  {
+    id: 'site-l6-1',
+    tier: 'level1',
+    nameKo: '화살의 석탑',
+    imagePath: 'sites/site-l6-1.png',
+    travelCost: ['car'],
+    reward: { arrowhead: 1, jewel: 1 },
+  },
+  {
+    id: 'site-l6-2',
+    tier: 'level1',
+    nameKo: '붉은 부엉이 협곡',
+    imagePath: 'sites/site-l6-2.png',
+    travelCost: ['car'],
+    reward: { tablet: 2, jewel: 1 },
+  },
+  {
+    id: 'site-l6-3',
+    tier: 'level1',
+    nameKo: '석조 제단 유적',
+    imagePath: 'sites/site-l6-3.png',
+    travelCost: ['ship'],
+    reward: { coin: 1, compass: 1, arrowhead: 1 },
+  },
+  {
+    id: 'site-l6-4',
+    tier: 'level1',
+    nameKo: '쌍둥이 돌다리',
+    imagePath: 'sites/site-l6-4.png',
+    travelCost: ['ship'],
+    reward: { draw: 1, jewel: 1 },
+  },
+  {
+    id: 'site-l6-5',
+    tier: 'level1',
+    nameKo: '신록의 침수 신전',
+    imagePath: 'sites/site-l6-5.png',
+    travelCost: ['car'],
+    reward: { exile: 1, tablet: 1, arrowhead: 1 },
+  },
+  {
+    id: 'site-l6-6',
+    tier: 'level1',
+    nameKo: '구름 위 석성',
+    imagePath: 'sites/site-l6-6.png',
+    travelCost: ['ship'],
+    reward: { compass: 2, jewel: 1 },
+  },
+];
+
+/** II단계 발굴지 10종 (Site L10 1~10 실물 매핑) */
+export const SITE_L2_DEFS: SiteDef[] = [
+  {
+    id: 'site-l10-1',
+    tier: 'level2',
+    nameKo: '거목의 백색 첨탑',
+    imagePath: 'sites/site-l10-1.png',
+    travelCost: ['car', 'car'],
+    reward: { draw: 1, coin: 1, jewel: 1 },
+  },
+  {
+    id: 'site-l10-2',
+    tier: 'level2',
+    nameKo: '황금 문양 계단',
+    imagePath: 'sites/site-l10-2.png',
+    travelCost: ['ship', 'ship'],
+    reward: { arrowhead: 1, jewel: 1 },
+  },
+  {
+    id: 'site-l10-3',
+    tier: 'level2',
+    nameKo: '주홍 깃발의 동굴',
+    imagePath: 'sites/site-l10-3.png',
+    travelCost: ['car', 'ship'],
+    reward: { tablet: 1, jewel: 1 },
+  },
+  {
+    id: 'site-l10-4',
+    tier: 'level2',
+    nameKo: '정글 늪지대 터',
+    imagePath: 'sites/site-l10-4.png',
+    travelCost: ['ship', 'ship'],
+    reward: { compass: 2, tablet: 1 },
+  },
+  {
+    id: 'site-l10-5',
+    tier: 'level2',
+    nameKo: '푸른 이끼 거석',
+    imagePath: 'sites/site-l10-5.png',
+    travelCost: ['car', 'car'],
+    reward: { coin: 1, arrowhead: 1, jewel: 1 },
+  },
+  {
+    id: 'site-l10-6',
+    tier: 'level2',
+    nameKo: '심홍의 제사터',
+    imagePath: 'sites/site-l10-6.png',
+    travelCost: ['car', 'ship'],
+    reward: { draw: 1, coin: 1, compass: 1, jewel: 1 },
+  },
+  {
+    id: 'site-l10-7',
+    tier: 'level2',
+    nameKo: '붉은 수호상 유적',
+    imagePath: 'sites/site-l10-7.png',
+    travelCost: ['car', 'car'],
+    reward: { jewel: 2 },
+  },
+  {
+    id: 'site-l10-8',
+    tier: 'level2',
+    nameKo: '거대 뱀의 입구',
+    imagePath: 'sites/site-l10-8.png',
+    travelCost: ['ship', 'ship'],
+    reward: { draw: 1, jewel: 1 },
+  },
+  {
+    id: 'site-l10-9',
+    tier: 'level2',
+    nameKo: '푸른 기둥의 성소',
+    imagePath: 'sites/site-l10-9.png',
+    travelCost: ['ship', 'ship'],
+    reward: { compass: 1, arrowhead: 2 },
+  },
+  {
+    id: 'site-l10-10',
+    tier: 'level2',
+    nameKo: '고대수의 석문',
+    imagePath: 'sites/site-l10-10.png',
+    travelCost: ['car', 'ship'],
+    reward: { coin: 1, tablet: 2 },
+  },
+];
+
+export const ALL_SITE_DEFS: Record<string, SiteDef> = Object.fromEntries(
+  [...BASIC_CAMPS, ...SITE_L1_DEFS, ...SITE_L2_DEFS].map((s) => [s.id, s]),
+);
+
+/** 수호자 15종 (각 5VP + 극복 비용 + 1회 ⚡축복) */
+export const GUARDIAN_DEFS: GuardianDef[] = [
+  {
+    id: 'guardian-1',
+    nameKo: '사막 전갈',
+    imagePath: 'guardians/guardian-1.png',
+    overcomeCost: { discard: 1, resources: { compass: 1, arrowhead: 1 } },
+    boonType: 'free_exile_draw',
+    boonTextKo: '⚡ 카드 1장 드로우',
+  },
+  {
+    id: 'guardian-2',
+    nameKo: '석조 올빼미',
+    imagePath: 'guardians/guardian-2.png',
+    overcomeCost: { resources: { tablet: 3 } },
+    boonType: 'travel_plane',
+    boonTextKo: '⚡ 비행기 이동 아이콘 1',
+  },
+  {
+    id: 'guardian-3',
+    nameKo: '붉은 봉황수',
+    imagePath: 'guardians/guardian-3.png',
+    overcomeCost: { travel: ['boot'], resources: { jewel: 1 } },
+    boonType: 'travel_plane',
+    boonTextKo: '⚡ 비행기 이동 아이콘 1',
+  },
+  {
+    id: 'guardian-4',
+    nameKo: '정글 흑표범',
+    imagePath: 'guardians/guardian-4.png',
+    overcomeCost: { resources: { compass: 2, arrowhead: 1 } },
+    boonType: 'travel_ship',
+    boonTextKo: '⚡ 배 이동 아이콘 1',
+  },
+  {
+    id: 'guardian-5',
+    nameKo: '붉은 거대 개미',
+    imagePath: 'guardians/guardian-5.png',
+    overcomeCost: { travel: ['boot', 'boot'], resources: { compass: 1 } },
+    boonType: 'free_exile',
+    boonTextKo: '⚡ 카드 1장 추방',
+  },
+  {
+    id: 'guardian-6',
+    nameKo: '깃털 와이번',
+    imagePath: 'guardians/guardian-6.png',
+    overcomeCost: { travel: ['plane'], resources: { arrowhead: 1 } },
+    boonType: 'free_exile',
+    boonTextKo: '⚡ 카드 1장 추방',
+  },
+  {
+    id: 'guardian-7',
+    nameKo: '심연 거미',
+    imagePath: 'guardians/guardian-7.png',
+    overcomeCost: { discard: 1, resources: { coin: 1, arrowhead: 1 } },
+    boonType: 'free_exile',
+    boonTextKo: '⚡ 카드 1장 추방',
+  },
+  {
+    id: 'guardian-8',
+    nameKo: '황금 딱정벌레',
+    imagePath: 'guardians/guardian-8.png',
+    overcomeCost: { resources: { coin: 2, arrowhead: 1 } },
+    boonType: 'travel_car',
+    boonTextKo: '⚡ 자동차 이동 아이콘 1',
+  },
+  {
+    id: 'guardian-9',
+    nameKo: '가시 도마뱀',
+    imagePath: 'guardians/guardian-9.png',
+    overcomeCost: { travel: ['boot'], resources: { tablet: 1, arrowhead: 1 } },
+    boonType: 'free_exile',
+    boonTextKo: '⚡ 카드 1장 추방',
+  },
+  {
+    id: 'guardian-10',
+    nameKo: '늪지 두꺼비',
+    imagePath: 'guardians/guardian-10.png',
+    overcomeCost: { travel: ['car'], resources: { arrowhead: 1 } },
+    boonType: 'travel_ship',
+    boonTextKo: '⚡ 배 이동 아이콘 1',
+  },
+  {
+    id: 'guardian-11',
+    nameKo: '돌진 멧돼지',
+    imagePath: 'guardians/guardian-11.png',
+    overcomeCost: { travel: ['ship'], resources: { arrowhead: 1 } },
+    boonType: 'travel_car',
+    boonTextKo: '⚡ 자동차 이동 아이콘 1',
+  },
+  {
+    id: 'guardian-12',
+    nameKo: '쌍두 늑대수',
+    imagePath: 'guardians/guardian-12.png',
+    overcomeCost: { travel: ['boot'], resources: { arrowhead: 1 } },
+    boonType: 'travel_car',
+    boonTextKo: '⚡ 자동차 이동 아이콘 1',
+  },
+  {
+    id: 'guardian-13',
+    nameKo: '용암 비룡',
+    imagePath: 'guardians/guardian-13.png',
+    overcomeCost: { travel: ['plane'], resources: { arrowhead: 1 } },
+    boonType: 'free_exile',
+    boonTextKo: '⚡ 카드 1장 추방',
+  },
+  {
+    id: 'guardian-14',
+    nameKo: '사원 케르베로스',
+    imagePath: 'guardians/guardian-14.png',
+    overcomeCost: { resources: { coin: 4 } },
+    boonType: 'free_upgrade',
+    boonTextKo: '⚡ 자원 1단계 업그레이드',
+  },
+  {
+    id: 'guardian-15',
+    nameKo: '비취 거대 뱀',
+    imagePath: 'guardians/guardian-15.png',
+    overcomeCost: { resources: { compass: 1, arrowhead: 1 } },
+    boonType: 'travel_ship',
+    boonTextKo: '⚡ 배 이동 아이콘 1',
+  },
+];
+
+export const GUARDIAN_MAP = Object.fromEntries(GUARDIAN_DEFS.map((g) => [g.id, g]));
+
+/** 조수 12종 (실버 / 골드 효과 실물 타일 매칭) */
+export const ASSISTANT_DEFS: AssistantDef[] = [
+  {
+    id: 'assistant-1',
+    nameKo: '곡괭이 광부',
+    silverImagePath: 'assistants/assistant-1.jpg',
+    goldImagePath: 'assistants/assistant-1-gold.jpg',
+    isFreeAction: true,
+    silverTextKo: '⚡ 코인 2개 획득',
+    goldTextKo: '⚡ 코인 3개 획득',
+  },
+  {
+    id: 'assistant-2',
+    nameKo: '고대문자 학자',
+    silverImagePath: 'assistants/assistant-2.jpg',
+    goldImagePath: 'assistants/assistant-2-gold.jpg',
+    isFreeAction: true,
+    silverTextKo: '⚡ 석판 1개 획득',
+    goldTextKo: '⚡ 코인 1 + 석판 1 획득',
+  },
+  {
+    id: 'assistant-3',
+    nameKo: '석기 감정사',
+    silverImagePath: 'assistants/assistant-3.jpg',
+    goldImagePath: 'assistants/assistant-3-gold.jpg',
+    isFreeAction: true,
+    silverTextKo: '⚡ 신발 1 소비 → 화살촉 1 (또는 즉시 화살촉)',
+    goldTextKo: '⚡ 화살촉 1개 획득',
+  },
+  {
+    id: 'assistant-4',
+    nameKo: '보석 거래상',
+    silverImagePath: 'assistants/assistant-4.jpg',
+    goldImagePath: 'assistants/assistant-4-gold.jpg',
+    isFreeAction: true,
+    silverTextKo: '⚡ 코인 1 → 화살촉 1',
+    goldTextKo: '⚡ 코인 1 → 화살촉 1 또는 보석 1',
+  },
+  {
+    id: 'assistant-5',
+    nameKo: '구조견 조련사',
+    silverImagePath: 'assistants/assistant-5.jpg',
+    goldImagePath: 'assistants/assistant-5-gold.jpg',
+    isFreeAction: true,
+    silverTextKo: '⚡ 카드 1장 추방',
+    goldTextKo: '⚡ 나침반 1 + 카드 1장 추방',
+  },
+  {
+    id: 'assistant-6',
+    nameKo: '보급 짐꾼',
+    silverImagePath: 'assistants/assistant-6.jpg',
+    goldImagePath: 'assistants/assistant-6-gold.jpg',
+    isFreeAction: true,
+    silverTextKo: '⚡ 카드 1장 드로우 후 1장 버리기',
+    goldTextKo: '⚡ 카드 1장 드로우',
+  },
+  {
+    id: 'assistant-7',
+    nameKo: '여성 비행사',
+    silverImagePath: 'assistants/assistant-7.jpg',
+    goldImagePath: 'assistants/assistant-7-gold.jpg',
+    isFreeAction: true,
+    silverTextKo: '⚡ 코인 1 또는 비행기 1',
+    goldTextKo: '⚡ 코인 2 또는 비행기 1',
+  },
+  {
+    id: 'assistant-8',
+    nameKo: '사막 운전수',
+    silverImagePath: 'assistants/assistant-8.jpg',
+    goldImagePath: 'assistants/assistant-8-gold.jpg',
+    isFreeAction: true,
+    silverTextKo: '⚡ 나침반 1 또는 자동차 1',
+    goldTextKo: '⚡ 나침반 1 또는 자동차 1 (또는 2배)',
+  },
+  {
+    id: 'assistant-9',
+    nameKo: '노련한 선장',
+    silverImagePath: 'assistants/assistant-9.jpg',
+    goldImagePath: 'assistants/assistant-9-gold.jpg',
+    isFreeAction: true,
+    silverTextKo: '⚡ 나침반 1 또는 배 1',
+    goldTextKo: '⚡ 코인 1+나침반 1 또는 배 1',
+  },
+  {
+    id: 'assistant-10',
+    nameKo: '암시장 중개인',
+    silverImagePath: 'assistants/assistant-10.jpg',
+    goldImagePath: 'assistants/assistant-10-gold.jpg',
+    isFreeAction: false,
+    silverTextKo: '행동: 도구 -1코인 또는 유물 -1나침반 구매',
+    goldTextKo: '행동: 도구 -2코인 또는 유물 -2나침반 구매',
+  },
+  {
+    id: 'assistant-11',
+    nameKo: '앵무새 통역가',
+    silverImagePath: 'assistants/assistant-11.jpg',
+    goldImagePath: 'assistants/assistant-11-gold.jpg',
+    isFreeAction: true,
+    silverTextKo: '⚡ 자원 1단계 업그레이드',
+    goldTextKo: '⚡ 자원 1단계 업그레이드 + 나침반 1',
+  },
+  {
+    id: 'assistant-12',
+    nameKo: '정글 길잡이',
+    silverImagePath: 'assistants/assistant-12.jpg',
+    goldImagePath: 'assistants/assistant-12-gold.jpg',
+    isFreeAction: true,
+    silverTextKo: '⚡ 나침반 1개 획득',
+    goldTextKo: '⚡ 나침반 2개 획득',
+  },
+];
+
+export const ASSISTANT_MAP = Object.fromEntries(ASSISTANT_DEFS.map((a) => [a.id, a]));
+
+/** 우상 16종 (모두 3VP) */
+export const IDOL_DEFS: IdolDef[] = Array.from({ length: 16 }, (_, idx) => {
+  const n = idx + 1;
+  if (n === 1 || n === 2 || n === 11) {
+    return { id: `idol-${n}`, imagePath: `tokens/idol-${n}.png`, nameKo: '황금 코인 우상', bonus: 'coin', textKo: '즉시 코인 +1' };
+  }
+  if (n === 3 || n === 4 || n === 13) {
+    return { id: `idol-${n}`, imagePath: `tokens/idol-${n}.png`, nameKo: '숲의 나침반 우상', bonus: 'compass', textKo: '즉시 나침반 +1' };
+  }
+  if (n === 5 || n === 6 || n === 14) {
+    return { id: `idol-${n}`, imagePath: `tokens/idol-${n}.png`, nameKo: '고대 석판 우상', bonus: 'tablet', textKo: '즉시 석판 +1' };
+  }
+  if (n === 7 || n === 8 || n === 9) {
+    return { id: `idol-${n}`, imagePath: `tokens/idol-${n}.png`, nameKo: '정화 추방 우상', bonus: 'exile', textKo: '즉시 카드 1장 추방' };
+  }
+  if (n === 10 || n === 15) {
+    return { id: `idol-${n}`, imagePath: `tokens/idol-${n}.png`, nameKo: '연금 승급 우상', bonus: 'upgrade', textKo: '즉시 자원 1단계 업그레이드' };
+  }
+  return { id: `idol-${n}`, imagePath: `tokens/idol-${n}.png`, nameKo: '탐험 기억 우상', bonus: 'draw_basic', textKo: '즉시 기본 발굴지 1회 발동' };
+});
+
+export const IDOL_MAP = Object.fromEntries(IDOL_DEFS.map((x) => [x.id, x]));
+
+/** 연구 보너스 토큰 19종 */
+export const RESEARCH_BONUS_DEFS: ResearchBonusDef[] = Array.from({ length: 19 }, (_, idx) => {
+  const n = idx + 1;
+  if (n <= 3) return { id: `research-${n}`, imagePath: `tokens/research-${n}.jpg`, reward: { compass: 1 }, textKo: '나침반 +1' };
+  if (n <= 6) return { id: `research-${n}`, imagePath: `tokens/research-${n}.jpg`, reward: { draw: 1 }, textKo: '카드 1장 드로우' };
+  if (n <= 9) return { id: `research-${n}`, imagePath: `tokens/research-${n}.jpg`, reward: { upgrade: 1 }, textKo: '자원 1단계 업그레이드' };
+  if (n <= 12) return { id: `research-${n}`, imagePath: `tokens/research-${n}.jpg`, reward: { coin: 1 }, textKo: '코인 +1' };
+  if (n <= 15) return { id: `research-${n}`, imagePath: `tokens/research-${n}.jpg`, reward: { tablet: 1 }, textKo: '석판 +1' };
+  if (n <= 18) return { id: `research-${n}`, imagePath: `tokens/research-${n}.jpg`, reward: { exile: 1 }, textKo: '카드 1장 추방' };
+  return { id: `research-${n}`, imagePath: `tokens/research-${n}.jpg`, reward: { jewel: 1 }, textKo: '보석 +1' };
+});
+
+export const RESEARCH_BONUS_MAP = Object.fromEntries(RESEARCH_BONUS_DEFS.map((r) => [r.id, r]));
+
+/** 새 사원 & 뱀 사원 연구 트랙 (0=시작 .. 8=잃어버린 사원) */
+export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
+  bird: [
+    {
+      tier: 0,
+      costs: [],
+      glassVp: 0,
+      glassReward: {},
+      glassTextKo: '시작점',
+      bookVp: 0,
+      bookReward: {},
+      bookTextKo: '시작점',
+    },
+    {
+      tier: 1,
+      costs: [{ compass: 1, arrowhead: 1 }, { jewel: 1 }],
+      glassVp: 1,
+      glassReward: { coin: 1 },
+      glassTextKo: '1VP · 코인 +1',
+      bookVp: 0,
+      bookReward: { hireAssistant: true },
+      bookTextKo: '0VP · 실버 조수 고용',
+    },
+    {
+      tier: 2,
+      costs: [{ jewel: 1 }, { tablet: 1, arrowhead: 1 }],
+      glassVp: 2,
+      glassReward: { compass: 1 },
+      glassTextKo: '2VP · 나침반 +1',
+      bookVp: 1,
+      bookReward: { hireAssistant: true },
+      bookTextKo: '1VP · 실버 조수 고용',
+    },
+    {
+      tier: 3,
+      costs: [{ tablet: 2, arrowhead: 1 }],
+      glassVp: 4,
+      glassReward: { compass: 1 },
+      glassTextKo: '4VP · 나침반 +1',
+      bookVp: 2,
+      bookReward: { upgradeAssistant: true },
+      bookTextKo: '2VP · 조수 골드 업그레이드',
+    },
+    {
+      tier: 4,
+      costs: [
+        { coin: 1, tablet: 1, arrowhead: 1 },
+        { tablet: 1, jewel: 1 },
+        { arrowhead: 2 },
+      ],
+      glassVp: 6,
+      glassReward: { compass: 1 },
+      glassTextKo: '6VP · 나침반 +1',
+      bookVp: 4,
+      bookReward: { upgradeAssistant: true },
+      bookTextKo: '4VP · 조수 골드 업그레이드',
+    },
+    {
+      tier: 5,
+      costs: [{ coin: 1, jewel: 1 }],
+      glassVp: 9,
+      glassReward: { compass: 1 },
+      glassTextKo: '9VP · 나침반 +1',
+      bookVp: 6,
+      bookReward: { compass: 3 },
+      bookTextKo: '6VP · 나침반 +3',
+    },
+    {
+      tier: 6,
+      costs: [{ compass: 1, jewel: 1 }, { tablet: 2, arrowhead: 1 }],
+      glassVp: 12,
+      glassReward: { draw: 1 },
+      glassTextKo: '12VP · 카드 1드로우',
+      bookVp: 8,
+      bookReward: { freeArtifact: true },
+      bookTextKo: '8VP · 유물 무료 획득',
+    },
+    {
+      tier: 7,
+      costs: [{ coin: 1, tablet: 1, arrowhead: 1 }, { tablet: 1, jewel: 1 }],
+      glassVp: 16,
+      glassReward: { compass: 1 },
+      glassTextKo: '16VP · 나침반 +1',
+      bookVp: 10,
+      bookReward: { freeGuardian: true },
+      bookTextKo: '10VP · 수호자 무료 극복',
+    },
+    {
+      tier: 8,
+      costs: [{ coin: 1, compass: 1, jewel: 1 }],
+      glassVp: 23,
+      glassReward: {},
+      glassTextKo: '사원 정상! (23/21/20/19 VP)',
+      bookVp: 10,
+      bookReward: {},
+      bookTextKo: '노트북 최대 단계 도달',
+    },
+  ],
+  snake: [
+    {
+      tier: 0,
+      costs: [],
+      glassVp: 0,
+      glassReward: {},
+      glassTextKo: '시작점',
+      bookVp: 0,
+      bookReward: {},
+      bookTextKo: '시작점',
+    },
+    {
+      tier: 1,
+      costs: [{ compass: 1, tablet: 2 }, { jewel: 1 }],
+      glassVp: 1,
+      glassReward: { coin: 1 },
+      glassTextKo: '1VP · 코인 +1',
+      bookVp: 0,
+      bookReward: { hireAssistant: true },
+      bookTextKo: '0VP · 실버 조수 고용',
+    },
+    {
+      tier: 2,
+      costs: [
+        { coin: 1, compass: 1, arrowhead: 1 },
+        { tablet: 1, jewel: 1 },
+        { arrowhead: 2 },
+      ],
+      glassVp: 2,
+      glassReward: { coin: 2 },
+      glassTextKo: '2VP · 코인 +2',
+      bookVp: 3,
+      bookReward: { exile: 1 },
+      bookTextKo: '3VP · 카드 1장 추방',
+    },
+    {
+      tier: 3,
+      costs: [{ tablet: 2, arrowhead: 1 }, { coin: 1, jewel: 1 }],
+      glassVp: 3,
+      glassReward: { draw: 1 },
+      glassTextKo: '3VP · 카드 1드로우',
+      bookVp: 4,
+      bookReward: { upgradeAssistant: true },
+      bookTextKo: '4VP · 조수 골드 업그레이드',
+    },
+    {
+      tier: 4,
+      costs: [{ idol: 1 }],
+      glassVp: 4,
+      glassReward: { hireAssistant: true } as unknown as ResearchTierDef['glassReward'],
+      glassTextKo: '4VP · 실버 조수 고용',
+      bookVp: 5,
+      bookReward: { freeArtifact: true },
+      bookTextKo: '5VP · 유물 무료 획득',
+    },
+    {
+      tier: 5,
+      costs: [{ arrowhead: 2 }, { tablet: 1, jewel: 1 }],
+      glassVp: 5,
+      glassReward: { upgrade: 1 },
+      glassTextKo: '5VP · 자원 업그레이드',
+      bookVp: 8,
+      bookReward: { activateLevel1: true },
+      bookTextKo: '8VP · I단계 발굴지 무료 발동',
+    },
+    {
+      tier: 6,
+      costs: [{ tablet: 1, jewel: 1 }, { compass: 1, tablet: 3 }],
+      glassVp: 10,
+      glassReward: { fear: 1 },
+      glassTextKo: '10VP · 공포 카드 +1',
+      bookVp: 12,
+      bookReward: { draw: 1 },
+      bookTextKo: '12VP · 카드 1드로우',
+    },
+    {
+      tier: 7,
+      costs: [{ coin: 1, tablet: 1, arrowhead: 1 }],
+      glassVp: 15,
+      glassReward: { fear: 1 },
+      glassTextKo: '15VP · 공포 카드 +1',
+      bookVp: 15,
+      bookReward: { jewel: 1 },
+      bookTextKo: '15VP · 보석 +1',
+    },
+    {
+      tier: 8,
+      costs: [{ compass: 1, arrowhead: 1, jewel: 1 }],
+      glassVp: 23,
+      glassReward: {},
+      glassTextKo: '사원 정상! (23/21/20/19 VP)',
+      bookVp: 15,
+      bookReward: {},
+      bookTextKo: '노트북 최대 단계 도달',
+    },
+  ],
+};
+
+/** 사원 정상(Tier 8) 도달자용 사원 승점 타일 비용 */
+export const TEMPLE_TILE_COSTS: Record<
+  TempleBoardId,
+  Record<11 | 6 | 2, Partial<Record<'coin' | 'compass' | 'tablet' | 'arrowhead' | 'jewel', number>>>
+> = {
+  bird: {
+    11: { coin: 1, tablet: 2 },
+    6: { jewel: 1 },
+    2: { compass: 1, arrowhead: 1 },
+  },
+  snake: {
+    11: { compass: 1, tablet: 2 },
+    6: { jewel: 1 },
+    2: { coin: 1, arrowhead: 1 },
+  },
+};
+
+export const TEMPLE_REACH_VP = [23, 21, 20, 19] as const;
+
+/** 공식 솔로 라이벌 타일 세트 */
+export const RIVAL_BASE_TILES: RivalTileDef[] = [
+  {
+    id: 'solo-1-base',
+    difficulty: 'green',
+    kind: 'base',
+    imagePath: 'solo/solo-1-base.jpg',
+    titleKo: '라이벌 캠프 탐사 (코인)',
+    descKo: '코인 캠프에 탐험가 1명을 배치합니다.',
+    resource: 'coin',
+  },
+  {
+    id: 'solo-2-base',
+    difficulty: 'green',
+    kind: 'base',
+    imagePath: 'solo/solo-2-base.jpg',
+    titleKo: '라이벌 캠프 탐사 (나침반)',
+    descKo: '나침반 캠프에 탐험가 1명을 배치합니다.',
+    resource: 'compass',
+  },
+  {
+    id: 'solo-3-base',
+    difficulty: 'green',
+    kind: 'base',
+    imagePath: 'solo/solo-3-base.jpg',
+    titleKo: '라이벌 캠프 탐사 (석판)',
+    descKo: '석판 캠프에 탐험가 1명을 배치합니다.',
+    resource: 'tablet',
+  },
+  {
+    id: 'solo-4-base',
+    difficulty: 'green',
+    kind: 'base',
+    imagePath: 'solo/solo-4-base.jpg',
+    titleKo: '라이벌 캠프 탐사 (화살촉)',
+    descKo: '화살촉 캠프에 탐험가 1명을 배치합니다.',
+    resource: 'arrowhead',
+  },
+  {
+    id: 'solo-5-base',
+    difficulty: 'green',
+    kind: 'base',
+    imagePath: 'solo/solo-5-base.jpg',
+    titleKo: '라이벌 캠프 탐사 (보석)',
+    descKo: '보석 캠프에 탐험가 1명을 배치합니다.',
+    resource: 'jewel',
+  },
+];
+
+export const RIVAL_ACTION_TILES: Record<1 | 2 | 3 | 4 | 5, Record<'green' | 'red' | 'purple', RivalTileDef>> = {
+  1: {
+    green: {
+      id: 'solo-1-green',
+      difficulty: 'green',
+      kind: 'dig',
+      imagePath: 'solo/solo-1.jpg',
+      titleKo: '라이벌 유적지 발굴',
+      descKo: '라운드별 발굴지(I~III: I단계+우상, IV: II단계, V: 행동 없음)에 탐험가를 보냅니다.',
+    },
+    red: {
+      id: 'solo-1-red',
+      difficulty: 'red',
+      kind: 'dig',
+      imagePath: 'solo/solo-1-red.jpg',
+      titleKo: '정예 라이벌 유적지 발굴',
+      descKo: '전 라운드에 걸쳐 높은 단계 발굴지를 점유하고 우상을 가져갑니다.',
+    },
+    purple: {
+      id: 'solo-1-purple',
+      difficulty: 'purple',
+      kind: 'dig',
+      imagePath: 'solo/solo-1-purple.jpg',
+      titleKo: '마스터 라이벌 유적지 발굴',
+      descKo: '발굴지 점유 및 보너스 점수를 획득합니다.',
+    },
+  },
+  2: {
+    green: {
+      id: 'solo-2-green',
+      difficulty: 'green',
+      kind: 'research',
+      imagePath: 'solo/solo-2.jpg',
+      titleKo: '라이벌 연구 & 조수 확보',
+      descKo: '연구 트랙 돋보기 1칸 전진 + 공급처 조수 1명 제거 (5라운드 제외).',
+    },
+    red: {
+      id: 'solo-2-red',
+      difficulty: 'red',
+      kind: 'research',
+      imagePath: 'solo/solo-2-red.jpg',
+      titleKo: '정예 라이벌 연구 & 조수 확보',
+      descKo: '전 라운드 돋보기 전진 + 공급처 조수 제거.',
+    },
+    purple: {
+      id: 'solo-2-purple',
+      difficulty: 'purple',
+      kind: 'research',
+      imagePath: 'solo/solo-2-purple.jpg',
+      titleKo: '마스터 라이벌 2칸 연구',
+      descKo: '5라운드 포함 돋보기·노트북 전진 및 조수 제거.',
+    },
+  },
+  3: {
+    green: {
+      id: 'solo-3-green',
+      difficulty: 'green',
+      kind: 'guardian',
+      imagePath: 'solo/solo-3.jpg',
+      titleKo: '라이벌 수호자 극복',
+      descKo: '보드 위 수호자 1마리를 제거(또는 돋보기 전진)합니다.',
+    },
+    red: {
+      id: 'solo-3-red',
+      difficulty: 'red',
+      kind: 'guardian',
+      imagePath: 'solo/solo-3-red.jpg',
+      titleKo: '정예 라이벌 수호자 극복',
+      descKo: '전 라운드 수호자 1마리를 제거하거나 연구를 전진합니다.',
+    },
+    purple: {
+      id: 'solo-3-purple',
+      difficulty: 'purple',
+      kind: 'guardian',
+      imagePath: 'solo/solo-3-purple.jpg',
+      titleKo: '마스터 라이벌 수호자 & 노트북',
+      descKo: '수호자 극복과 노트북 전진을 동시에 시도합니다.',
+    },
+  },
+  4: {
+    green: {
+      id: 'solo-4-green',
+      difficulty: 'green',
+      kind: 'exile_item',
+      imagePath: 'solo/solo-4.jpg',
+      titleKo: '라이벌 도구 시장 견제',
+      descKo: '도구 시장에서 1장을 추방하고(2VP), 보라 타일 조건 시 추가 추방합니다.',
+    },
+    red: {
+      id: 'solo-4-red',
+      difficulty: 'red',
+      kind: 'exile_item',
+      imagePath: 'solo/solo-4-red.jpg',
+      titleKo: '정예 라이벌 도구 견제',
+      descKo: '도구 시장 최고가 카드를 추방합니다.',
+    },
+    purple: {
+      id: 'solo-4-purple',
+      difficulty: 'purple',
+      kind: 'exile_item',
+      imagePath: 'solo/solo-4-purple.jpg',
+      titleKo: '마스터 라이벌 도구·유물 견제',
+      descKo: '도구 1장 추방 + 유물 1장 추가 견제.',
+    },
+  },
+  5: {
+    green: {
+      id: 'solo-5-green',
+      difficulty: 'green',
+      kind: 'exile_artifact',
+      imagePath: 'solo/solo-5.jpg',
+      titleKo: '라이벌 유물 시장 견제',
+      descKo: '유물 시장에서 1장을 추방하고 2VP를 얻습니다.',
+    },
+    red: {
+      id: 'solo-5-red',
+      difficulty: 'red',
+      kind: 'exile_artifact',
+      imagePath: 'solo/solo-5-red.jpg',
+      titleKo: '정예 라이벌 유물 견제',
+      descKo: '유물 시장 카드를 추방하고 점수를 얻습니다.',
+    },
+    purple: {
+      id: 'solo-5-purple',
+      difficulty: 'purple',
+      kind: 'exile_artifact',
+      imagePath: 'solo/solo-5-purple.jpg',
+      titleKo: '마스터 라이벌 유물·도구 견제',
+      descKo: '유물 1장 추방 + 도구 1장 추가 견제.',
+    },
+  },
+};
+
+export const RIVAL_OBJECTIVES = [
+  { id: 'obj-1', imagePath: 'solo/obj-1.jpg', titleKo: '목표: 조수 2명 이상 확보', vp: 2 },
+  { id: 'obj-2', imagePath: 'solo/obj-2.jpg', titleKo: '목표: 도구 4장 이상 견제', vp: 2 },
+  { id: 'obj-3', imagePath: 'solo/obj-3.jpg', titleKo: '목표: 유물 4장 이상 견제', vp: 2 },
+  { id: 'obj-4', imagePath: 'solo/obj-4.jpg', titleKo: '목표: 우상 다수 확보', vp: 2 },
+  { id: 'obj-5', imagePath: 'solo/obj-5.jpg', titleKo: '목표: 연구 트랙 선두', vp: 2 },
+];

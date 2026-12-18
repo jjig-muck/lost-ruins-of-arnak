@@ -1,0 +1,441 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArnakBoardStage } from './components/ArnakBoardStage';
+import { CampDrawer, type DrawerTab } from './components/CampDrawer';
+import { type BoardActionDialog, CardTravelModal } from './components/CardTravelModal';
+import { ChoiceModal } from './components/ChoiceModal';
+import { FinalScoreModal } from './components/FinalScoreModal';
+import { type ArnakHoverTarget, HoverPreviewOverlay } from './components/HoverPreviewOverlay';
+import { LobbyScreen } from './components/LobbyScreen';
+import { MobileHandDock } from './components/MobileHandDock';
+import { MobileHud } from './components/MobileHud';
+import { ALL_CARD_DEFS } from './data/arnakCards';
+import {
+  createInitialGame,
+  executeBuyCard,
+  executeBuyTempleTile,
+  executeDig,
+  executeDiscover,
+  executeEndTurn,
+  executeOvercomeGuardian,
+  executePass,
+  executePlaceIdolBonus,
+  executePlayCard,
+  executeResearch,
+  executeUseAssistant,
+  executeUseGuardianBoon,
+  getActivePlayer,
+  resolvePendingChoice,
+} from './engine/arnakEngine';
+import type { ArnakGameState, BoardSlotSiteState, GameMode, TempleBoardId } from './types/arnak';
+import { flyCardEffect, isFxOn, setFxOn, spawnBurstEffect } from './utils/arnakFx';
+import { assetUrl } from './utils/assets';
+import { isSoundEnabled, playSound, setSoundEnabled } from './utils/soundFx';
+import {
+  type SavedArnakSummary,
+  clearArnakSave,
+  loadArnakGame,
+  saveArnakGame,
+} from './utils/storage';
+
+export function App() {
+  const initialSave = useMemo(() => loadArnakGame(), []);
+  const [savedSummary, setSavedSummary] = useState<SavedArnakSummary | null>(
+    initialSave?.summary ?? null,
+  );
+  const [lobbyBoard, setLobbyBoard] = useState<TempleBoardId>('bird');
+  const [lobbyMode, setLobbyMode] = useState<GameMode>('solo');
+  const [lobbyDiff, setLobbyDiff] = useState<number>(2);
+
+  const [gameState, setGameState] = useState<ArnakGameState | null>(null);
+  const [history, setHistory] = useState<ArnakGameState[]>([]);
+
+  const [selectedCardUid, setSelectedCardUid] = useState<string | null>(null);
+  const [boardDialog, setBoardDialog] = useState<BoardActionDialog | null>(null);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab | null>(null);
+  const [hoverTarget, setHoverTarget] = useState<ArnakHoverTarget | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
+  const [fxOn, setFxOnState] = useState(() => isFxOn());
+  const toastTimer = useRef<number | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToastMsg(null), 2600);
+  }, []);
+
+  const commitState = useCallback((next: ArnakGameState, pushUndo = true) => {
+    setGameState((prev) => {
+      if (prev && pushUndo) {
+        setHistory((h) => [...h.slice(-24), prev]);
+      }
+      return next;
+    });
+    saveArnakGame(next);
+    setSavedSummary({
+      savedAt: Date.now(),
+      boardId: next.boardId,
+      mode: next.mode,
+      round: next.round,
+      difficulty: next.rival.difficulty,
+      idols: next.players[0]?.idolsOnBoard ?? 0,
+    });
+  }, []);
+
+  // 사운드 & 선택 카드 정리
+  useEffect(() => {
+    if (!gameState) return;
+    const p = getActivePlayer(gameState);
+    if (selectedCardUid && !p.hand.some((c) => c.uid === selectedCardUid)) {
+      setSelectedCardUid(null);
+    }
+  }, [gameState, selectedCardUid]);
+
+  const handleStartNew = () => {
+    playSound('round');
+    const fresh = createInitialGame({
+      boardId: lobbyBoard,
+      mode: lobbyMode,
+      difficulty: lobbyDiff,
+    });
+    setHistory([]);
+    setSelectedCardUid(null);
+    setBoardDialog(null);
+    setDrawerTab(null);
+    setGameState(fresh);
+    saveArnakGame(fresh);
+  };
+
+  const handleResume = () => {
+    const loaded = loadArnakGame();
+    if (!loaded) {
+      showToast('저장된 게임을 찾을 수 없습니다.');
+      return;
+    }
+    playSound('tap');
+    setHistory([]);
+    setSelectedCardUid(null);
+    setBoardDialog(null);
+    setDrawerTab(null);
+    setGameState(loaded.state);
+  };
+
+  const handleTapSite = (site: BoardSlotSiteState) => {
+    if (!gameState) return;
+    playSound('tap');
+    if (
+      gameState.pendingChoice?.kind === 'activate_site_free' ||
+      gameState.pendingChoice?.kind === 'relocate_worker' ||
+      gameState.pendingChoice?.kind === 'overcome_guardian_free'
+    ) {
+      const res = resolvePendingChoice(gameState, { slotId: site.slotId });
+      if (!res.ok) showToast(res.error ?? '해당 위치를 선택할 수 없습니다.');
+      else {
+        playSound('discover');
+        commitState(res.state);
+      }
+      return;
+    }
+    setBoardDialog({ kind: 'site', site });
+  };
+
+  const handleTapMarketCard = (marketIndex: number) => {
+    if (!gameState) return;
+    playSound('tap');
+    if (gameState.pendingChoice?.kind === 'buy_with_discount') {
+      const res = resolvePendingChoice(gameState, { marketIndex });
+      if (!res.ok) showToast(res.error ?? '할인 구매할 수 없는 카드입니다.');
+      else {
+        playSound('card');
+        commitState(res.state);
+      }
+      return;
+    }
+    setBoardDialog({ kind: 'market', marketIndex });
+  };
+
+  const handlePlaySelectedCard = (uid: string, el: HTMLElement | null) => {
+    if (!gameState) return;
+    const p = getActivePlayer(gameState);
+    const c = p.hand.find((h) => h.uid === uid);
+    const def = c ? ALL_CARD_DEFS[c.defId] : null;
+    const res = executePlayCard(gameState, uid);
+    if (!res.ok) {
+      showToast(res.error ?? '카드를 사용할 수 없습니다.');
+      return;
+    }
+    playSound(def?.isFreeAction ? 'resource' : 'card');
+    if (el && def) {
+      const stage = document.querySelector<HTMLElement>('.ak-board-stage');
+      flyCardEffect(el, stage, assetUrl(def.imagePath));
+      spawnBurstEffect(stage, def.nameKo, '#facc15', !def.isFreeAction);
+    }
+    setSelectedCardUid(null);
+    commitState(res.state);
+  };
+
+  const handleEndTurn = () => {
+    if (!gameState) return;
+    const prevRivalCount = gameState.rival.revealed.length;
+    const prevRound = gameState.round;
+    const next = executeEndTurn(gameState);
+    if (next.round !== prevRound) {
+      playSound('round');
+      showToast(`${next.round}라운드가 시작되었습니다!`);
+    } else if (next.rival.revealed.length > prevRivalCount) {
+      const latestRival = next.rival.revealed[next.rival.revealed.length - 1];
+      playSound('tap');
+      showToast(`라이벌: ${latestRival.titleKo}`);
+    } else {
+      playSound('tap');
+    }
+    commitState(next);
+  };
+
+  const handlePass = () => {
+    if (!gameState) return;
+    const prevRound = gameState.round;
+    const res = executePass(gameState);
+    if (!res.ok) {
+      showToast(res.error ?? '패스할 수 없습니다.');
+      return;
+    }
+    playSound('round');
+    if (res.state.round !== prevRound) {
+      showToast(`라운드 종료 → ${res.state.round}라운드 시작!`);
+    } else if (res.state.phase === 'game_over') {
+      showToast('모든 탐험이 완료되었습니다!');
+    }
+    commitState(res.state);
+  };
+
+  const handleUndo = () => {
+    if (history.length === 0) return;
+    const prev = history[history.length - 1];
+    setHistory((h) => h.slice(0, -1));
+    setGameState(prev);
+    saveArnakGame(prev);
+    setSelectedCardUid(null);
+    setBoardDialog(null);
+    playSound('tap');
+    showToast('이전 상태로 되돌렸습니다.');
+  };
+
+  if (!gameState) {
+    return (
+      <div className="ak-device-shell">
+        <div className="ak-mobile-frame">
+          <LobbyScreen
+            boardId={lobbyBoard}
+            mode={lobbyMode}
+            difficulty={lobbyDiff}
+            savedSummary={savedSummary}
+            onChangeBoard={setLobbyBoard}
+            onChangeMode={setLobbyMode}
+            onChangeDifficulty={setLobbyDiff}
+            onStartNew={handleStartNew}
+            onResume={handleResume}
+            onDiscardSave={() => {
+              clearArnakSave();
+              setSavedSummary(null);
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="ak-device-shell">
+      <div className="ak-mobile-frame">
+        <MobileHud
+          state={gameState}
+          canUndo={history.length > 0}
+          soundOn={soundOn}
+          onUndo={handleUndo}
+          onToggleSound={() => {
+            const next = !soundOn;
+            setSoundEnabled(next);
+            setSoundOn(next);
+          }}
+          onOpenMenu={() => setDrawerTab('menu')}
+        />
+
+        <main className="ak-main-stage">
+          <ArnakBoardStage
+            state={gameState}
+            onTapMarketCard={handleTapMarketCard}
+            onTapSite={handleTapSite}
+            onTapResearch={() => {
+              playSound('tap');
+              setBoardDialog({ kind: 'research' });
+            }}
+            onTapTempleTile={(vp) => {
+              const res = executeBuyTempleTile(gameState, vp);
+              if (!res.ok) showToast(res.error ?? '사원 타일을 구매할 수 없습니다.');
+              else {
+                playSound('guardian');
+                commitState(res.state);
+              }
+            }}
+            onHoverTarget={setHoverTarget}
+          />
+
+          {toastMsg && (
+            <div className="ak-toast" role="alert">
+              {toastMsg}
+            </div>
+          )}
+        </main>
+
+        <MobileHandDock
+          state={gameState}
+          selectedCardUid={selectedCardUid}
+          onSelectCard={(uid) => {
+            playSound('tap');
+            setSelectedCardUid((cur) => (cur === uid ? null : uid));
+          }}
+          onPlaySelectedCard={handlePlaySelectedCard}
+          onOpenCamp={() => {
+            playSound('tap');
+            setDrawerTab('camp');
+          }}
+          onOpenResearch={() => {
+            playSound('tap');
+            setBoardDialog({ kind: 'research' });
+          }}
+          onEndTurn={handleEndTurn}
+          onPass={handlePass}
+          onHoverTarget={setHoverTarget}
+        />
+
+        <CardTravelModal
+          dialog={boardDialog}
+          state={gameState}
+          onClose={() => setBoardDialog(null)}
+          onConfirmDig={(slotId, cardUids, coins) => {
+            const res = executeDig(gameState, slotId, cardUids, coins);
+            if (!res.ok) showToast(res.error ?? '발굴 실패');
+            else {
+              playSound('resource');
+              const el = document.querySelector<HTMLElement>(`[data-site-id="${slotId}"]`);
+              spawnBurstEffect(el, '발굴 완료!', '#4ade80', true);
+              commitState(res.state);
+            }
+          }}
+          onConfirmDiscover={(slotId, cardUids, coins) => {
+            const res = executeDiscover(gameState, slotId, cardUids, coins);
+            if (!res.ok) showToast(res.error ?? '탐험 실패');
+            else {
+              playSound('discover');
+              const el = document.querySelector<HTMLElement>(`[data-site-id="${slotId}"]`);
+              spawnBurstEffect(el, '유적 발견! +우상', '#facc15', true);
+              commitState(res.state);
+            }
+          }}
+          onConfirmOvercomeGuardian={(slotId, cardUids, coins) => {
+            const res = executeOvercomeGuardian(gameState, slotId, cardUids, coins);
+            if (!res.ok) showToast(res.error ?? '수호자 극복 실패');
+            else {
+              playSound('guardian');
+              const el = document.querySelector<HTMLElement>(`[data-site-id="${slotId}"]`);
+              spawnBurstEffect(el, '수호자 극복! +5VP', '#fb923c', true);
+              commitState(res.state);
+            }
+          }}
+          onConfirmBuyMarket={(marketIndex) => {
+            const res = executeBuyCard(gameState, marketIndex);
+            if (!res.ok) showToast(res.error ?? '구매 실패');
+            else {
+              playSound('card');
+              const el = document.querySelector<HTMLElement>(`[data-market-idx="${marketIndex}"]`);
+              spawnBurstEffect(el, '구매 완료!', '#38bdf8', true);
+              commitState(res.state);
+            }
+          }}
+          onConfirmResearch={(track, optIdx) => {
+            const res = executeResearch(gameState, track, optIdx);
+            if (!res.ok) showToast(res.error ?? '연구 실패');
+            else {
+              playSound('research');
+              const stage = document.querySelector<HTMLElement>('.ak-board-stage');
+              spawnBurstEffect(stage, '연구 전진!', '#a78bfa', true);
+              commitState(res.state);
+            }
+          }}
+        />
+
+        <CampDrawer
+          openTab={drawerTab}
+          state={gameState}
+          soundOn={soundOn}
+          fxOn={fxOn}
+          onClose={() => setDrawerTab(null)}
+          onChangeTab={setDrawerTab}
+          onUseIdolBonus={(bonus) => {
+            const res = executePlaceIdolBonus(gameState, bonus);
+            if (!res.ok) showToast(res.error ?? '보너스 사용 불가');
+            else {
+              playSound('resource');
+              commitState(res.state);
+            }
+          }}
+          onUseAssistant={(idx, choice) => {
+            const res = executeUseAssistant(gameState, idx, choice);
+            if (!res.ok) showToast(res.error ?? '조수 사용 불가');
+            else {
+              playSound('resource');
+              commitState(res.state);
+            }
+          }}
+          onUseGuardianBoon={(idx) => {
+            const res = executeUseGuardianBoon(gameState, idx);
+            if (!res.ok) showToast(res.error ?? '축복 사용 불가');
+            else {
+              playSound('guardian');
+              commitState(res.state);
+            }
+          }}
+          onToggleSound={() => {
+            const next = !soundOn;
+            setSoundEnabled(next);
+            setSoundOn(next);
+          }}
+          onToggleFx={() => {
+            const next = !fxOn;
+            setFxOn(next);
+            setFxOnState(next);
+          }}
+          onRestart={handleStartNew}
+          onBackToLobby={() => {
+            setDrawerTab(null);
+            setGameState(null);
+          }}
+        />
+
+        <ChoiceModal
+          state={gameState}
+          onResolve={(payload) => {
+            const res = resolvePendingChoice(gameState, payload);
+            if (!res.ok) showToast(res.error ?? '선택을 적용할 수 없습니다.');
+            else {
+              playSound('resource');
+              commitState(res.state);
+            }
+          }}
+        />
+
+        <FinalScoreModal
+          state={gameState}
+          onRestart={handleStartNew}
+          onBackToLobby={() => setGameState(null)}
+        />
+
+        <HoverPreviewOverlay target={hoverTarget} />
+      </div>
+    </div>
+  );
+}
+
+export default App;

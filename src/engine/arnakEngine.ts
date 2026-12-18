@@ -1,0 +1,1920 @@
+import {
+  ALL_CARD_DEFS,
+  ARTIFACT_CARD_DEFS,
+  ITEM_CARD_DEFS,
+} from '../data/arnakCards';
+import {
+  ALL_SITE_DEFS,
+  ASSISTANT_DEFS,
+  ASSISTANT_MAP,
+  BASIC_CAMPS,
+  GUARDIAN_DEFS,
+  GUARDIAN_MAP,
+  IDOL_DEFS,
+  IDOL_MAP,
+  RESEARCH_BONUS_DEFS,
+  RESEARCH_BONUS_MAP,
+  RESEARCH_TRACKS,
+  SITE_L1_DEFS,
+  SITE_L2_DEFS,
+  SITE_SLOT_COSTS,
+  TEMPLE_REACH_VP,
+  TEMPLE_TILE_COSTS,
+} from '../data/arnakTiles';
+import type {
+  ActionLog,
+  ArnakCardDef,
+  ArnakGameState,
+  BoardSlotSiteState,
+  CardInstance,
+  GameMode,
+  PlayerColor,
+  PlayerState,
+  ResourceBundle,
+  ResourceKey,
+  TempleBoardId,
+  TravelIcon,
+} from '../types/arnak';
+import { buildRivalDeck, calculateRivalScore, runRivalSingleTurn } from './rivalEngine';
+
+export function createRng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffle<T>(arr: T[], rng: () => number): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function cloneArnakState(state: ArnakGameState): ArnakGameState {
+  return structuredClone(state);
+}
+
+function addLog(
+  state: ArnakGameState,
+  actorIndex: number,
+  message: string,
+  tone: ActionLog['tone'] = 'info',
+): void {
+  const actor = state.players[actorIndex];
+  const colorMap: Record<PlayerColor, string> = {
+    blue: '#38bdf8',
+    red: '#f87171',
+    green: '#4ade80',
+    yellow: '#facc15',
+  };
+  state.logs = [
+    {
+      id: `log-r${state.round}-${state.logs.length + 1}`,
+      round: state.round,
+      actorName: actor?.name ?? '탐험가',
+      actorColor: actor ? colorMap[actor.color] : '#e2e8f0',
+      message,
+      tone,
+    },
+    ...state.logs,
+  ].slice(0, 120);
+}
+
+/** 덱에서 n장 드로우 (부족 시 덱 소진까지 드로우) */
+export function drawCards(player: PlayerState, count: number): CardInstance[] {
+  const drawn: CardInstance[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const c = player.deck.shift();
+    if (!c) break;
+    player.hand.push(c);
+    drawn.push(c);
+  }
+  return drawn;
+}
+
+export interface NewArnakGameOptions {
+  boardId?: TempleBoardId;
+  mode?: GameMode;
+  difficulty?: number; // 0..5 (6 = 보라 마스터)
+  playerCount?: 1 | 2;
+  seed?: number;
+}
+
+/** 신규 아르낙 게임 생성 */
+export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameState {
+  const boardId = opts.boardId ?? 'bird';
+  const mode = opts.mode ?? 'solo';
+  const difficulty = opts.difficulty ?? 2;
+  const seed = opts.seed ?? (Date.now() % 2147483647 || 2026);
+  const rng = createRng(seed);
+
+  const playerCount = mode === 'hotseat' ? (opts.playerCount ?? 2) : 1;
+  const colors: PlayerColor[] = ['blue', 'red', 'green', 'yellow'];
+  const namesKo = ['푸른 탐험가', '붉은 탐험가', '초록 탐험가', '황금 탐험가'];
+
+  const players: PlayerState[] = Array.from({ length: playerCount }, (_, idx) => {
+    const starterIds = [
+      'starter-funding-car',
+      'starter-funding-ship',
+      'starter-explore-car',
+      'starter-explore-ship',
+      'fear',
+      'fear',
+    ];
+    const deck: CardInstance[] = shuffle(
+      starterIds.map((defId, cIdx) => ({
+        uid: `p${idx}-start-${cIdx + 1}`,
+        defId,
+      })),
+      rng,
+    );
+    const player: PlayerState = {
+      index: idx,
+      name: mode === 'solo' ? '내 탐험대' : namesKo[idx],
+      color: colors[idx],
+      resources: {
+        coin: idx === 0 ? 2 : 1,
+        compass: idx === 0 ? 0 : 1,
+        tablet: 0,
+        arrowhead: 0,
+        jewel: 0,
+      },
+      workersTotal: 2,
+      workersAvailable: 2,
+      glassTier: 0,
+      bookTier: 0,
+      templeReachOrder: null,
+      templeTiles: [],
+      deck,
+      hand: [],
+      playArea: [],
+      discard: [],
+      exiledCount: 0,
+      assistants: [],
+      idolsOnBoard: 0,
+      idolSlotsUsed: [false, false, false, false],
+      overcomeGuardians: [],
+      allTravelPlaneThisRound: false,
+      noFearThisRound: false,
+      floatingTravel: [],
+      passed: false,
+    };
+    drawCards(player, 5);
+    return player;
+  });
+
+  // 카드 시장 & 덱 셋업
+  const itemCards: CardInstance[] = shuffle(
+    ITEM_CARD_DEFS.map((d, i) => ({ uid: `it-${i + 1}`, defId: d.id })),
+    rng,
+  );
+  const artifactCards: CardInstance[] = shuffle(
+    ARTIFACT_CARD_DEFS.map((d, i) => ({ uid: `ar-${i + 1}`, defId: d.id })),
+    rng,
+  );
+
+  // 1라운드 시장: 슬롯 0 = 유물 1장, 슬롯 1..5 = 도구 5장
+  const market: Array<CardInstance | null> = [
+    artifactCards.shift() ?? null,
+    itemCards.shift() ?? null,
+    itemCards.shift() ?? null,
+    itemCards.shift() ?? null,
+    itemCards.shift() ?? null,
+    itemCards.shift() ?? null,
+  ];
+
+  // 발굴지, 수호자, 우상, 연구 토큰, 조수 셋업
+  const siteL1Deck = shuffle(SITE_L1_DEFS.map((s) => s.id), rng);
+  const siteL2Deck = shuffle(SITE_L2_DEFS.map((s) => s.id), rng);
+  const guardianDeck = shuffle(GUARDIAN_DEFS.map((g) => g.id), rng);
+  const idolDeck = shuffle(IDOL_DEFS.map((x) => x.id), rng);
+  const resTokens = shuffle(RESEARCH_BONUS_DEFS.map((r) => r.id), rng);
+  const asstIds = shuffle(ASSISTANT_DEFS.map((a) => a.id), rng);
+  const assistantStacks: Array<string[]> = [
+    asstIds.slice(0, 4),
+    asstIds.slice(4, 8),
+    asstIds.slice(8, 12),
+  ];
+
+  // 연구 트랙 보너스 토큰 배치 (1~2인: 티어별 1~2칸 배치)
+  const researchBonusSlots: ArnakGameState['researchBonusSlots'] = [];
+  const tierTokenCounts: Record<number, number> =
+    boardId === 'bird'
+      ? { 1: 1, 2: 2, 3: 1, 4: 2, 5: 1, 6: 2, 7: 1 }
+      : { 1: 1, 2: 2, 3: 2, 4: 1, 5: 2, 6: 2, 7: 1 };
+  for (let tier = 1; tier <= 7; tier += 1) {
+    const cnt = tierTokenCounts[tier] ?? 1;
+    for (let sIdx = 0; sIdx < cnt; sIdx += 1) {
+      researchBonusSlots.push({
+        tier,
+        slotIndex: sIdx,
+        tokenId: resTokens.shift() ?? null,
+      });
+    }
+  }
+
+  // 보드 발굴지 17곳 초기화 (기본 5 + I단계 8 + II단계 4)
+  const boardSites: Record<string, BoardSlotSiteState> = {};
+  for (const camp of BASIC_CAMPS) {
+    boardSites[camp.id] = {
+      slotId: camp.id,
+      tier: 'basic',
+      siteDefId: camp.id,
+      guardianId: null,
+      idolId: null,
+      occupants: [],
+    };
+  }
+  for (const [slotId, meta] of Object.entries(SITE_SLOT_COSTS)) {
+    boardSites[slotId] = {
+      slotId,
+      tier: meta.tier,
+      siteDefId: null,
+      guardianId: null,
+      idolId: idolDeck.shift() ?? null,
+      occupants: [],
+    };
+  }
+
+  // 라이벌 셋업
+  const rivalPack = buildRivalDeck(difficulty, rng);
+  const rival: ArnakGameState['rival'] = {
+    active: mode === 'solo',
+    difficulty,
+    deck: mode === 'solo' ? rivalPack.deck : [],
+    revealed: [],
+    workersAvailable: 2,
+    glassTier: 0,
+    bookTier: 0,
+    templeReachOrder: null,
+    templeTilesCount: 0,
+    sitesCount: 0,
+    guardiansCount: 0,
+    idolsCount: 0,
+    exiledItemsCount: 0,
+    exiledArtifactsCount: 0,
+    assistantsCount: 0,
+    objectives: mode === 'solo' ? rivalPack.objectives : [],
+  };
+
+  const state: ArnakGameState = {
+    id: `arnak-${seed}`,
+    boardId,
+    mode,
+    round: 1,
+    startPlayerIndex: 0,
+    currentTurnIndex: 0,
+    turnOrder: players.map((p) => p.index),
+    mainActionUsedThisTurn: false,
+    players,
+    rival,
+    market,
+    itemDeck: itemCards,
+    artifactDeck: artifactCards,
+    exilePile: [],
+    siteL1Deck,
+    siteL2Deck,
+    guardianDeck,
+    idolDeck,
+    assistantStacks,
+    researchBonusSlots,
+    templeSupply: { vp11: 4, vp6: 6, vp2: 8 },
+    boardSites,
+    pendingChoice: null,
+    phase: 'playing',
+    logs: [],
+    seed,
+  };
+
+  addLog(
+    state,
+    0,
+    `1라운드가 시작되었습니다. (${boardId === 'bird' ? '새 사원' : '뱀 사원'}${mode === 'solo' ? ` · 솔로 난이도 ${difficulty}` : ''})`,
+    'info',
+  );
+  return state;
+}
+
+export function getActivePlayer(state: ArnakGameState): PlayerState {
+  return state.players[state.currentTurnIndex] ?? state.players[0];
+}
+
+/** 이동 아이콘 지불 가능 여부 계산 (신발 < 배/차 < 비행기, 코인2=비행기1) */
+export function solveTravelPayment(
+  required: TravelIcon[],
+  providedCards: CardInstance[],
+  floatingTravel: TravelIcon[],
+  coinsSpent: number,
+  allAsPlane: boolean,
+  discountTravel: TravelIcon[] = [],
+): { ok: boolean; error?: string } {
+  // 할인 아이콘을 required에서 선차감
+  const remReq = [...required];
+  for (const disc of discountTravel) {
+    const exactIdx = remReq.indexOf(disc);
+    if (exactIdx !== -1) {
+      remReq.splice(exactIdx, 1);
+    } else if (disc === 'plane' && remReq.length > 0) {
+      remReq.shift();
+    } else if ((disc === 'car' || disc === 'ship') && remReq.includes('boot')) {
+      remReq.splice(remReq.indexOf('boot'), 1);
+    }
+  }
+
+  if (remReq.length === 0) return { ok: true };
+
+  const pool: Record<TravelIcon, number> = { boot: 0, ship: 0, car: 0, plane: 0 };
+  const addIcon = (ic: TravelIcon) => {
+    if (allAsPlane) pool.plane += 1;
+    else pool[ic] += 1;
+  };
+  for (const card of providedCards) {
+    const def = ALL_CARD_DEFS[card.defId];
+    if (def) {
+      for (const ic of def.travel) addIcon(ic);
+    }
+  }
+  for (const ic of floatingTravel) addIcon(ic);
+  pool.plane += Math.floor(coinsSpent / 2);
+
+  // 우선순위: plane -> car -> ship -> boot
+  const reqPlanes = remReq.filter((x) => x === 'plane').length;
+  if (pool.plane < reqPlanes) return { ok: false, error: '비행기 이동 아이콘이 부족합니다.' };
+  pool.plane -= reqPlanes;
+
+  const reqCars = remReq.filter((x) => x === 'car').length;
+  const useCars = Math.min(pool.car, reqCars);
+  pool.car -= useCars;
+  const needCarPlanes = reqCars - useCars;
+  if (pool.plane < needCarPlanes) return { ok: false, error: '자동차 이동 아이콘(또는 비행기)이 부족합니다.' };
+  pool.plane -= needCarPlanes;
+
+  const reqShips = remReq.filter((x) => x === 'ship').length;
+  const useShips = Math.min(pool.ship, reqShips);
+  pool.ship -= useShips;
+  const needShipPlanes = reqShips - useShips;
+  if (pool.plane < needShipPlanes) return { ok: false, error: '배 이동 아이콘(또는 비행기)이 부족합니다.' };
+  pool.plane -= needShipPlanes;
+
+  const reqBoots = remReq.filter((x) => x === 'boot').length;
+  const totalLeft = pool.boot + pool.car + pool.ship + pool.plane;
+  if (totalLeft < reqBoots) return { ok: false, error: '신발 이동 아이콘이 부족합니다.' };
+
+  return { ok: true };
+}
+
+function canPayResources(
+  player: PlayerState,
+  cost: Partial<Record<ResourceKey, number>>,
+  discount: Partial<Record<ResourceKey, number>> = {},
+): boolean {
+  for (const [k, rawVal] of Object.entries(cost)) {
+    const key = k as ResourceKey;
+    const req = Math.max(0, (rawVal ?? 0) - (discount[key] ?? 0));
+    if (player.resources[key] < req) return false;
+  }
+  return true;
+}
+
+function spendResources(
+  player: PlayerState,
+  cost: Partial<Record<ResourceKey, number>>,
+  discount: Partial<Record<ResourceKey, number>> = {},
+): void {
+  for (const [k, rawVal] of Object.entries(cost)) {
+    const key = k as ResourceKey;
+    const req = Math.max(0, (rawVal ?? 0) - (discount[key] ?? 0));
+    player.resources[key] -= req;
+  }
+}
+
+function grantResourceBundle(
+  state: ArnakGameState,
+  playerIndex: number,
+  bundle: ResourceBundle,
+  sourceLabel: string,
+): void {
+  const player = state.players[playerIndex];
+  if (bundle.coin) player.resources.coin += bundle.coin;
+  if (bundle.compass) player.resources.compass += bundle.compass;
+  if (bundle.tablet) player.resources.tablet += bundle.tablet;
+  if (bundle.arrowhead) player.resources.arrowhead += bundle.arrowhead;
+  if (bundle.jewel) player.resources.jewel += bundle.jewel;
+  if (bundle.draw) drawCards(player, bundle.draw);
+
+  if (bundle.fear && !player.noFearThisRound) {
+    for (let i = 0; i < bundle.fear; i += 1) {
+      player.discard.push({
+        uid: `fear-${state.round}-${playerIndex}-${state.logs.length}-${i}`,
+        defId: 'fear',
+      });
+    }
+  }
+
+  if (bundle.exile && bundle.exile > 0 && !state.pendingChoice) {
+    if (player.hand.length + player.playArea.length > 0) {
+      state.pendingChoice = {
+        kind: 'exile_from_hand_or_play',
+        count: bundle.exile,
+        sourceLabel,
+      };
+    }
+  } else if (bundle.upgrade && bundle.upgrade > 0 && !state.pendingChoice) {
+    if (player.resources.tablet > 0 || player.resources.arrowhead > 0) {
+      state.pendingChoice = {
+        kind: 'upgrade_resource',
+        count: bundle.upgrade,
+        sourceLabel,
+      };
+    }
+  }
+}
+
+function discardCardToPlayOrDiscard(player: PlayerState, cardUid: string, toPlayArea = false): CardInstance {
+  const idx = player.hand.findIndex((c) => c.uid === cardUid);
+  if (idx === -1) throw new Error('손패에서 카드를 찾을 수 없습니다.');
+  const [card] = player.hand.splice(idx, 1);
+  if (toPlayArea) player.playArea.push(card);
+  else player.discard.push(card);
+  return card;
+}
+
+function payTravelCost(
+  state: ArnakGameState,
+  player: PlayerState,
+  required: TravelIcon[],
+  discardCardUids: string[],
+  coinsSpent: number,
+  discountTravel: TravelIcon[] = [],
+): { ok: boolean; error?: string } {
+  const cards = discardCardUids.map((uid) => {
+    const c = player.hand.find((h) => h.uid === uid);
+    if (!c) throw new Error('선택한 이동 카드가 손패에 없습니다.');
+    return c;
+  });
+  if (coinsSpent < 0 || coinsSpent > player.resources.coin) {
+    return { ok: false, error: '비행기 대체용 코인이 부족합니다.' };
+  }
+  const check = solveTravelPayment(
+    required,
+    cards,
+    player.floatingTravel,
+    coinsSpent,
+    player.allTravelPlaneThisRound,
+    discountTravel,
+  );
+  if (!check.ok) return check;
+
+  for (const uid of discardCardUids) {
+    discardCardToPlayOrDiscard(player, uid, true);
+  }
+  player.resources.coin -= coinsSpent;
+  // 사용한 임시 floating travel 소비 (단순화를 위해 필요한 만큼 차감 또는 초기화)
+  if (player.floatingTravel.length > 0 && discardCardUids.length === 0 && coinsSpent === 0) {
+    player.floatingTravel = [];
+  } else if (player.floatingTravel.length > 0) {
+    player.floatingTravel = [];
+  }
+  void state;
+  return { ok: true };
+}
+
+export interface ActionResult {
+  ok: boolean;
+  state: ArnakGameState;
+  error?: string;
+}
+
+function ensureCanMainAction(state: ArnakGameState): string | null {
+  if (state.phase !== 'playing') return '게임 진행 중이 아닙니다.';
+  if (state.pendingChoice) return '진행 중인 선택 효과부터 완료하세요.';
+  if (state.mainActionUsedThisTurn) return '이번 턴의 주요 행동을 이미 사용했습니다. [턴 종료] 또는 ⚡ 무료 행동을 실행하세요.';
+  const p = getActivePlayer(state);
+  if (p.passed) return '이미 이번 라운드를 패스했습니다.';
+  return null;
+}
+
+/** 1. 이미 공개된 발굴지 탐험 (Dig) */
+export function executeDig(
+  prevState: ArnakGameState,
+  slotId: string,
+  discardCardUids: string[] = [],
+  coinsSpent = 0,
+): ActionResult {
+  const err = ensureCanMainAction(prevState);
+  if (err) return { ok: false, state: prevState, error: err };
+
+  const state = cloneArnakState(prevState);
+  const player = getActivePlayer(state);
+  const site = state.boardSites[slotId];
+  if (!site || !site.siteDefId) {
+    return { ok: false, state: prevState, error: '아직 개척되지 않은 발굴지입니다.' };
+  }
+  if (site.occupants.length > 0) {
+    return { ok: false, state: prevState, error: '이미 다른 탐험가가 점유한 발굴지입니다.' };
+  }
+  if (player.workersAvailable <= 0) {
+    return { ok: false, state: prevState, error: '배치할 수 있는 탐험가 말이 없습니다.' };
+  }
+
+  const def = ALL_SITE_DEFS[site.siteDefId];
+  const payRes = payTravelCost(state, player, def.travelCost, discardCardUids, coinsSpent);
+  if (!payRes.ok) return { ok: false, state: prevState, error: payRes.error };
+
+  site.occupants.push(player.index);
+  player.workersAvailable -= 1;
+  state.mainActionUsedThisTurn = true;
+  grantResourceBundle(state, player.index, def.reward, def.nameKo);
+  addLog(state, player.index, `${def.nameKo} 발굴 완료!`, 'good');
+  return { ok: true, state };
+}
+
+/** 2. 미개척 유적지 발견 (Discover) */
+export function executeDiscover(
+  prevState: ArnakGameState,
+  slotId: string,
+  discardCardUids: string[] = [],
+  coinsSpent = 0,
+  compassDiscount = 0,
+  travelDiscount: TravelIcon[] = [],
+): ActionResult {
+  const err = ensureCanMainAction(prevState);
+  if (err) return { ok: false, state: prevState, error: err };
+
+  const state = cloneArnakState(prevState);
+  const player = getActivePlayer(state);
+  const site = state.boardSites[slotId];
+  if (!site || site.siteDefId !== null) {
+    return { ok: false, state: prevState, error: '이미 공개된 발굴지입니다.' };
+  }
+  if (player.workersAvailable <= 0) {
+    return { ok: false, state: prevState, error: '배치할 수 있는 탐험가 말이 없습니다.' };
+  }
+  const slotMeta = SITE_SLOT_COSTS[slotId];
+  if (!slotMeta) return { ok: false, state: prevState, error: '유효하지 않은 발굴지 슬롯입니다.' };
+
+  const needCompass = Math.max(0, slotMeta.compassCost - compassDiscount);
+  if (player.resources.compass < needCompass) {
+    return { ok: false, state: prevState, error: `나침반이 부족합니다 (필요 ${needCompass}개).` };
+  }
+
+  const payRes = payTravelCost(
+    state,
+    player,
+    slotMeta.travelCost,
+    discardCardUids,
+    coinsSpent,
+    travelDiscount,
+  );
+  if (!payRes.ok) return { ok: false, state: prevState, error: payRes.error };
+
+  player.resources.compass -= needCompass;
+  const newSiteId =
+    slotMeta.tier === 'level2' ? state.siteL2Deck.shift() : state.siteL1Deck.shift();
+  if (!newSiteId) {
+    return { ok: false, state: prevState, error: '해당 단계 발굴지 타일이 모두 소진되었습니다.' };
+  }
+
+  site.siteDefId = newSiteId;
+  site.occupants.push(player.index);
+  player.workersAvailable -= 1;
+  state.mainActionUsedThisTurn = true;
+
+  // 우상 획득 및 즉시 보너스 발동
+  let idolMsg = '';
+  if (site.idolId) {
+    const idol = IDOL_MAP[site.idolId];
+    player.idolsOnBoard += 1;
+    site.idolId = null;
+    if (idol) {
+      idolMsg = ` + 우상 [${idol.nameKo}] (${idol.textKo})`;
+      if (idol.bonus === 'coin') player.resources.coin += 1;
+      if (idol.bonus === 'compass') player.resources.compass += 1;
+      if (idol.bonus === 'tablet') player.resources.tablet += 1;
+      if (idol.bonus === 'upgrade') {
+        grantResourceBundle(state, player.index, { upgrade: 1 }, idol.nameKo);
+      }
+      if (idol.bonus === 'exile') {
+        grantResourceBundle(state, player.index, { exile: 1 }, idol.nameKo);
+      }
+      if (idol.bonus === 'draw_basic') {
+        state.pendingChoice = {
+          kind: 'activate_site_free',
+          allowedTiers: ['basic'],
+          mustBeEmpty: false,
+          times: 1,
+          sourceLabel: idol.nameKo,
+        };
+      }
+    }
+  }
+
+  // 수호자 등장
+  let guardMsg = '';
+  if (state.guardianDeck.length > 0) {
+    site.guardianId = state.guardianDeck.shift() ?? null;
+    if (site.guardianId) {
+      guardMsg = ` · 수호자 [${GUARDIAN_MAP[site.guardianId].nameKo}] 출현!`;
+    }
+  }
+
+  const def = ALL_SITE_DEFS[newSiteId];
+  grantResourceBundle(state, player.index, def.reward, def.nameKo);
+  addLog(state, player.index, `미개척지 [${def.nameKo}] 발견!${idolMsg}${guardMsg}`, 'good');
+  return { ok: true, state };
+}
+
+/** 3. 수호자 극복 (Overcome Guardian) */
+export function executeOvercomeGuardian(
+  prevState: ArnakGameState,
+  slotId: string,
+  discardCardUids: string[] = [],
+  coinsSpent = 0,
+  free = false,
+): ActionResult {
+  if (!free) {
+    const err = ensureCanMainAction(prevState);
+    if (err) return { ok: false, state: prevState, error: err };
+  }
+
+  const state = cloneArnakState(prevState);
+  const player = getActivePlayer(state);
+  const site = state.boardSites[slotId];
+  if (!site || !site.guardianId) {
+    return { ok: false, state: prevState, error: '해당 위치에 극복할 수호자가 없습니다.' };
+  }
+  if (!free && !site.occupants.includes(player.index)) {
+    return { ok: false, state: prevState, error: '내 탐험가가 배치된 유적지의 수호자만 극복할 수 있습니다.' };
+  }
+
+  const guard = GUARDIAN_MAP[site.guardianId];
+  if (!free) {
+    const cost = guard.overcomeCost;
+    if (cost.resources && !canPayResources(player, cost.resources)) {
+      return { ok: false, state: prevState, error: '수호자 극복에 필요한 자원이 부족합니다.' };
+    }
+    if (cost.travel && cost.travel.length > 0) {
+      const payRes = payTravelCost(state, player, cost.travel, discardCardUids, coinsSpent);
+      if (!payRes.ok) return { ok: false, state: prevState, error: payRes.error };
+    } else if (cost.discard && cost.discard > 0) {
+      const availableDiscard = discardCardUids.filter((u) => player.hand.some((h) => h.uid === u));
+      if (availableDiscard.length < cost.discard) {
+        return { ok: false, state: prevState, error: `버릴 카드 ${cost.discard}장을 선택해야 합니다.` };
+      }
+      for (const uid of availableDiscard.slice(0, cost.discard)) {
+        discardCardToPlayOrDiscard(player, uid, true);
+      }
+    }
+    if (cost.resources) spendResources(player, cost.resources);
+    state.mainActionUsedThisTurn = true;
+  }
+
+  site.guardianId = null;
+  player.overcomeGuardians.push({ defId: guard.id, boonUsed: false });
+  addLog(state, player.index, `수호자 [${guard.nameKo}] 극복! (+5 VP · ${guard.boonTextKo})`, 'vp');
+  return { ok: true, state };
+}
+
+/** 4. 카드 구매 (도구 -> 덱 맨 아래 / 유물 -> 즉시 무료 발동 후 플레이 영역) */
+export function executeBuyCard(
+  prevState: ArnakGameState,
+  marketIndex: number | null,
+  fromDeckTopKind?: 'item' | 'artifact',
+  discount = 0,
+  isFreeActionOverride = false,
+): ActionResult {
+  if (!isFreeActionOverride) {
+    const err = ensureCanMainAction(prevState);
+    if (err) return { ok: false, state: prevState, error: err };
+  }
+
+  const state = cloneArnakState(prevState);
+  const player = getActivePlayer(state);
+
+  let boughtCard: CardInstance | null = null;
+  let def: ArnakCardDef | null = null;
+
+  if (marketIndex !== null) {
+    const card = state.market[marketIndex];
+    if (!card) return { ok: false, state: prevState, error: '해당 시장 슬롯이 비어 있습니다.' };
+    boughtCard = card;
+    def = ALL_CARD_DEFS[card.defId];
+  } else if (fromDeckTopKind === 'item') {
+    const card = state.itemDeck.shift();
+    if (!card) return { ok: false, state: prevState, error: '도구 덱이 비어 있습니다.' };
+    boughtCard = card;
+    def = ALL_CARD_DEFS[card.defId];
+  } else if (fromDeckTopKind === 'artifact') {
+    const card = state.artifactDeck.shift();
+    if (!card) return { ok: false, state: prevState, error: '유물 덱이 비어 있습니다.' };
+    boughtCard = card;
+    def = ALL_CARD_DEFS[card.defId];
+  }
+
+  if (!boughtCard || !def) {
+    return { ok: false, state: prevState, error: '구매할 카드를 찾을 수 없습니다.' };
+  }
+
+  const actualCost = Math.max(0, def.cost - discount);
+  if (def.kind === 'item') {
+    if (player.resources.coin < actualCost) {
+      return { ok: false, state: prevState, error: `코인이 부족합니다 (필요 ${actualCost}개).` };
+    }
+    player.resources.coin -= actualCost;
+    player.deck.push(boughtCard); // 도구는 덱 맨 아래
+  } else if (def.kind === 'artifact') {
+    if (player.resources.compass < actualCost) {
+      return { ok: false, state: prevState, error: `나침반이 부족합니다 (필요 ${actualCost}개).` };
+    }
+    player.resources.compass -= actualCost;
+    player.playArea.push(boughtCard); // 유물은 즉시 발동
+  }
+
+  if (marketIndex !== null) {
+    const deck = def.kind === 'artifact' ? state.artifactDeck : state.itemDeck;
+    state.market[marketIndex] = deck.shift() ?? null;
+  }
+
+  if (!isFreeActionOverride) {
+    state.mainActionUsedThisTurn = true;
+  }
+
+  addLog(
+    state,
+    player.index,
+    `${def.kind === 'item' ? '도구' : '유물'} [${def.nameKo}] 구매 (${actualCost}${def.kind === 'item' ? '코인' : '나침반'})`,
+    'good',
+  );
+
+  // 유물 구매 시 즉시 무료 효과 발동
+  if (def.kind === 'artifact') {
+    applyCardEffect(state, player.index, boughtCard, def, true);
+  }
+  return { ok: true, state };
+}
+
+/** 5. 손패 카드 플레이 (⚡ 무료 또는 주요 행동 · 유물은 석판 1개 지불) */
+export function executePlayCard(prevState: ArnakGameState, cardUid: string): ActionResult {
+  if (prevState.phase !== 'playing') {
+    return { ok: false, state: prevState, error: '게임 진행 중이 아닙니다.' };
+  }
+  if (prevState.pendingChoice) {
+    return { ok: false, state: prevState, error: '진행 중인 선택 효과부터 완료하세요.' };
+  }
+
+  const playerOrig = getActivePlayer(prevState);
+  const cardOrig = playerOrig.hand.find((c) => c.uid === cardUid);
+  if (!cardOrig) return { ok: false, state: prevState, error: '손패에서 카드를 찾을 수 없습니다.' };
+  const def = ALL_CARD_DEFS[cardOrig.defId];
+  if (!def || def.kind === 'fear') {
+    return { ok: false, state: prevState, error: '공포 카드는 효과로 사용할 수 없고 이동 아이콘(신발)으로만 버릴 수 있습니다.' };
+  }
+
+  if (!def.isFreeAction && prevState.mainActionUsedThisTurn) {
+    return { ok: false, state: prevState, error: '이번 턴의 주요 행동을 이미 사용했습니다.' };
+  }
+  if (def.kind === 'artifact' && playerOrig.resources.tablet < 1) {
+    return { ok: false, state: prevState, error: '유물을 손에서 사용하려면 석판 1개가 필요합니다.' };
+  }
+
+  const state = cloneArnakState(prevState);
+  const player = getActivePlayer(state);
+  const idx = player.hand.findIndex((c) => c.uid === cardUid);
+  const [played] = player.hand.splice(idx, 1);
+
+  if (def.kind === 'artifact') {
+    player.resources.tablet -= 1;
+  }
+
+  const selfExileCodes = new Set([
+    'exile_self_plane_dig',
+    'exile_self_free_research',
+    'exile_self_3_compass',
+    'exile_self_artifact_4_discount',
+    'exile_self_gain_item',
+    'exile_self_overcome_guardian',
+    'exile_self_draw_3',
+  ]);
+
+  if (selfExileCodes.has(def.effectCode)) {
+    state.exilePile.push(played);
+    player.exiledCount += 1;
+  } else {
+    player.playArea.push(played);
+  }
+
+  if (!def.isFreeAction) {
+    state.mainActionUsedThisTurn = true;
+  }
+
+  addLog(state, player.index, `${def.isFreeAction ? '⚡ ' : ''}[${def.nameKo}] 사용`, 'info');
+  applyCardEffect(state, player.index, played, def, false);
+  return { ok: true, state };
+}
+
+function applyCardEffect(
+  state: ArnakGameState,
+  playerIndex: number,
+  _card: CardInstance,
+  def: ArnakCardDef,
+  _fromMarketBuy: boolean,
+): void {
+  const player = state.players[playerIndex];
+
+  switch (def.effectCode) {
+    case 'funding':
+    case 'art_no_fear_round':
+      if (def.effectCode === 'funding') player.resources.coin += 1;
+      else player.noFearThisRound = true;
+      break;
+    case 'explore':
+      player.resources.compass += 1;
+      break;
+    case 'free_2_compass':
+      player.resources.compass += 2;
+      break;
+    case 'free_2_coins_or_pass_3':
+      player.resources.coin += 2;
+      break;
+    case 'free_coin_compass':
+    case 'free_coin_compass_or_pass_3':
+      player.resources.coin += 1;
+      player.resources.compass += 1;
+      break;
+    case 'free_2_tablets':
+    case 'art_2_tablets_or_pass_jewel':
+      player.resources.tablet += 2;
+      break;
+    case 'draw_2':
+      drawCards(player, 2);
+      break;
+    case 'art_draw_1':
+      drawCards(player, 1);
+      break;
+    case 'draw_1_coin_compass':
+      drawCards(player, 1);
+      player.resources.coin += 1;
+      player.resources.compass += 1;
+      break;
+    case 'art_draw_1_coin':
+      drawCards(player, 1);
+      player.resources.coin += 1;
+      break;
+    case 'art_draw_1_exile':
+      drawCards(player, 1);
+      grantResourceBundle(state, playerIndex, { exile: 1 }, def.nameKo);
+      break;
+    case 'exile_compass':
+      grantResourceBundle(state, playerIndex, { exile: 1, compass: 1 }, def.nameKo);
+      break;
+    case 'exile_2_compass':
+      grantResourceBundle(state, playerIndex, { exile: 1, compass: 2 }, def.nameKo);
+      break;
+    case 'exile_tablet':
+      grantResourceBundle(state, playerIndex, { exile: 1, tablet: 1 }, def.nameKo);
+      break;
+    case 'exile_self_3_compass':
+      player.resources.compass += 3;
+      break;
+    case 'exile_self_draw_3':
+      drawCards(player, 3);
+      break;
+    case 'exile_self_free_research':
+      if (player.bookTier < player.glassTier && player.bookTier < 7) {
+        advanceResearchInternal(state, playerIndex, 'book', 0, true);
+      } else {
+        player.resources.compass += 1;
+      }
+      break;
+    case 'compass_per_idol':
+      player.resources.compass += Math.min(3, player.idolsOnBoard);
+      break;
+    case 'compass_per_guardian':
+      player.resources.compass += Math.min(3, player.overcomeGuardians.length);
+      break;
+    case 'coin_and_compass_per_worker': {
+      const placed = player.workersTotal - player.workersAvailable;
+      player.resources.coin += 1;
+      player.resources.compass += placed;
+      break;
+    }
+    case 'compass_to_jewel':
+      if (player.resources.compass >= 1) {
+        player.resources.compass -= 1;
+        player.resources.jewel += 1;
+      }
+      break;
+    case 'compass_to_tablet_arrowhead':
+      if (player.resources.compass >= 1) {
+        player.resources.compass -= 1;
+        player.resources.tablet += 1;
+        player.resources.arrowhead += 1;
+      }
+      break;
+    case 'compass_to_guardian':
+      if (player.resources.compass >= 1) {
+        player.resources.compass -= 1;
+        state.pendingChoice = {
+          kind: 'overcome_guardian_free',
+          requireUnoccupiedByOthers: false,
+          sourceLabel: def.nameKo,
+        };
+      }
+      break;
+    case 'exile_self_overcome_guardian':
+      state.pendingChoice = {
+        kind: 'overcome_guardian_free',
+        requireUnoccupiedByOthers: true,
+        sourceLabel: def.nameKo,
+      };
+      break;
+    case 'art_overcome_guardian':
+      state.pendingChoice = {
+        kind: 'overcome_guardian_free',
+        requireUnoccupiedByOthers: false,
+        sourceLabel: def.nameKo,
+      };
+      break;
+    case 'discard_draw_exile':
+      state.pendingChoice = {
+        kind: 'discard_from_hand',
+        count: 1,
+        sourceLabel: def.nameKo,
+        thenReward: { draw: 1, exile: 1 },
+      };
+      break;
+    case 'discard_to_jewel':
+      state.pendingChoice = {
+        kind: 'discard_from_hand',
+        count: 1,
+        sourceLabel: def.nameKo,
+        thenReward: { jewel: 1 },
+      };
+      break;
+    case 'discard_draw_2':
+    case 'art_discard_draw_2_exile':
+      state.pendingChoice = {
+        kind: 'discard_from_hand',
+        count: 1,
+        sourceLabel: def.nameKo,
+        thenReward: { draw: 2 },
+      };
+      break;
+    case 'army_knife':
+      player.resources.coin += 1;
+      player.resources.tablet += 1;
+      break;
+    case 'activate_unoccupied_basic':
+      player.resources.compass += 1;
+      state.pendingChoice = {
+        kind: 'activate_site_free',
+        allowedTiers: ['basic'],
+        mustBeEmpty: true,
+        times: 1,
+        sourceLabel: def.nameKo,
+      };
+      break;
+    case 'activate_any_basic':
+      state.pendingChoice = {
+        kind: 'activate_site_free',
+        allowedTiers: ['basic'],
+        mustBeEmpty: false,
+        times: 1,
+        sourceLabel: def.nameKo,
+      };
+      break;
+    case 'activate_any_l1':
+      state.pendingChoice = {
+        kind: 'activate_site_free',
+        allowedTiers: ['level1'],
+        mustBeEmpty: false,
+        times: 1,
+        sourceLabel: def.nameKo,
+      };
+      break;
+    case 'activate_occupied_site': {
+      // 점유 중인 내 발굴지 발동 (기본 우선 또는 I단계)
+      const occupied = Object.values(state.boardSites).find(
+        (s) => s.occupants.includes(playerIndex) && s.siteDefId,
+      );
+      if (occupied && occupied.siteDefId) {
+        const sDef = ALL_SITE_DEFS[occupied.siteDefId];
+        if (occupied.tier === 'level2' && player.resources.compass >= 2) {
+          player.resources.compass -= 2;
+        }
+        grantResourceBundle(state, playerIndex, sDef.reward, def.nameKo);
+      }
+      break;
+    }
+    case 'plane_dig_discount':
+      player.floatingTravel.push('plane');
+      player.resources.compass += 2;
+      break;
+    case 'exile_self_plane_dig':
+      player.floatingTravel.push('plane');
+      player.resources.compass += 3;
+      break;
+    case 'draw_1_ship_discount_dig':
+      drawCards(player, 1);
+      player.floatingTravel.push('ship');
+      break;
+    case 'draw_1_car_discount_dig':
+      drawCards(player, 1);
+      player.floatingTravel.push('car');
+      break;
+    case 'compass_1_boot_dig':
+      player.resources.compass += 1;
+      player.floatingTravel.push('boot', 'boot');
+      break;
+    case 'buy_item_3_discount':
+      state.pendingChoice = {
+        kind: 'buy_with_discount',
+        cardKind: 'item',
+        discount: 3,
+        includeDeckTop: true,
+        sourceLabel: def.nameKo,
+      };
+      break;
+    case 'buy_artifact_3_discount':
+      state.pendingChoice = {
+        kind: 'buy_with_discount',
+        cardKind: 'artifact',
+        discount: 3,
+        includeDeckTop: true,
+        sourceLabel: def.nameKo,
+      };
+      break;
+    case 'exile_self_artifact_4_discount':
+      state.pendingChoice = {
+        kind: 'buy_with_discount',
+        cardKind: 'artifact',
+        discount: 4,
+        includeDeckTop: false,
+        sourceLabel: def.nameKo,
+      };
+      break;
+    case 'exile_self_gain_item':
+      state.pendingChoice = {
+        kind: 'buy_with_discount',
+        cardKind: 'item',
+        discount: 99,
+        includeDeckTop: true,
+        sourceLabel: def.nameKo,
+      };
+      break;
+    case 'coin_1_draw_bottom':
+      player.resources.coin += 1;
+      if (player.deck.length > 0) {
+        const bottom = player.deck.pop()!;
+        player.hand.push(bottom);
+      }
+      break;
+    case 'art_gain_item_top': {
+      const topItem = state.itemDeck.shift();
+      if (topItem) player.deck.unshift(topItem);
+      break;
+    }
+    case 'art_exile_2_coins':
+      grantResourceBundle(state, playerIndex, { exile: 1, coin: 2 }, def.nameKo);
+      break;
+    case 'art_exile_arrowhead':
+      grantResourceBundle(state, playerIndex, { exile: 1, arrowhead: 1 }, def.nameKo);
+      break;
+    case 'art_exile_activate_basic':
+      grantResourceBundle(state, playerIndex, { exile: 1 }, def.nameKo);
+      break;
+    case 'art_fear_4_coins':
+      grantResourceBundle(state, playerIndex, { fear: 1, coin: 4 }, def.nameKo);
+      break;
+    case 'art_fear_jewel':
+      grantResourceBundle(state, playerIndex, { fear: 1, jewel: 1 }, def.nameKo);
+      break;
+    case 'art_fear_coin_3_tablets':
+      grantResourceBundle(state, playerIndex, { fear: 1, coin: 1, tablet: 3 }, def.nameKo);
+      break;
+    case 'art_fear_2_arrowheads':
+      grantResourceBundle(state, playerIndex, { fear: 1, arrowhead: 2 }, def.nameKo);
+      break;
+    case 'art_upgrade_3_coins':
+      player.resources.coin += 3;
+      grantResourceBundle(state, playerIndex, { upgrade: 1 }, def.nameKo);
+      break;
+    case 'art_upgrade_2_coins':
+      player.resources.coin += 2;
+      grantResourceBundle(state, playerIndex, { upgrade: 1 }, def.nameKo);
+      break;
+    case 'art_return_idol_placeholder': {
+      const lastUsed = player.idolSlotsUsed.lastIndexOf(true);
+      if (lastUsed !== -1) player.idolSlotsUsed[lastUsed] = false;
+      break;
+    }
+    case 'art_recall_worker_plane': {
+      const occ = Object.values(state.boardSites).find((s) => s.occupants.includes(playerIndex));
+      if (occ) {
+        occ.occupants = occ.occupants.filter((x) => x !== playerIndex);
+        player.workersAvailable += 1;
+      }
+      player.allTravelPlaneThisRound = true;
+      break;
+    }
+    case 'art_relocate_l1_basic':
+      state.pendingChoice = {
+        kind: 'relocate_worker',
+        allowedTiers: ['basic', 'level1'],
+        mustBeEmpty: true,
+        sourceLabel: def.nameKo,
+      };
+      break;
+    case 'art_relocate_basic':
+      state.pendingChoice = {
+        kind: 'relocate_worker',
+        allowedTiers: ['basic'],
+        mustBeEmpty: true,
+        sourceLabel: def.nameKo,
+      };
+      break;
+    case 'art_move_guardian_activate':
+      state.pendingChoice = {
+        kind: 'relocate_worker',
+        allowedTiers: ['basic', 'level1'],
+        mustBeEmpty: true,
+        noGuardian: true,
+        sourceLabel: def.nameKo,
+      };
+      break;
+    case 'art_free_basic_twice':
+      state.pendingChoice = {
+        kind: 'activate_site_free',
+        allowedTiers: ['basic'],
+        mustBeEmpty: false,
+        times: 2,
+        sourceLabel: def.nameKo,
+      };
+      break;
+    case 'art_l1_stack_top': {
+      const topL1 = state.siteL1Deck.shift();
+      if (topL1) {
+        grantResourceBundle(state, playerIndex, ALL_SITE_DEFS[topL1].reward, def.nameKo);
+        state.siteL1Deck.push(topL1);
+      }
+      break;
+    }
+    case 'art_pay_compass_l2_stack':
+      if (player.resources.compass >= 1) {
+        player.resources.compass -= 1;
+        const topL2 = state.siteL2Deck.shift();
+        if (topL2) {
+          grantResourceBundle(state, playerIndex, ALL_SITE_DEFS[topL2].reward, def.nameKo);
+          state.siteL2Deck.push(topL2);
+        }
+      }
+      break;
+    case 'art_pay_coin_2_basic':
+      if (player.resources.coin >= 1) {
+        player.resources.coin -= 1;
+        grantResourceBundle(state, playerIndex, BASIC_CAMPS[0].reward, def.nameKo);
+        grantResourceBundle(state, playerIndex, BASIC_CAMPS[1].reward, def.nameKo);
+      }
+      break;
+    case 'art_draw_2_bottom_keep_1':
+      if (player.deck.length > 0) {
+        const picked: CardInstance[] = [];
+        for (let i = 0; i < 2 && player.deck.length > 0; i += 1) {
+          picked.push(player.deck.pop()!);
+        }
+        state.pendingChoice = {
+          kind: 'pick_card_from_list',
+          cards: picked,
+          keepCount: 1,
+          topDeckCount: 0,
+          discardRest: true,
+          sourceLabel: def.nameKo,
+        };
+      }
+      break;
+    case 'art_draw_3_keep_1_top_1':
+      if (player.deck.length > 0) {
+        const picked = player.deck.splice(0, 3);
+        state.pendingChoice = {
+          kind: 'pick_card_from_list',
+          cards: picked,
+          keepCount: 1,
+          topDeckCount: 1,
+          discardRest: true,
+          sourceLabel: def.nameKo,
+        };
+      }
+      break;
+    default:
+      // 나머지 유물(연구 할인, 조수 연계, 시장 추방 등)은 핵심 보상 처리
+      if (def.effectCode === 'art_use_gold_supply_assistant') player.resources.coin += 2;
+      if (def.effectCode === 'art_2_coins_silver_supply_assistant') player.resources.coin += 3;
+      if (def.effectCode === 'art_research_discount') player.resources.tablet += 2;
+      if (def.effectCode === 'art_research_jewel_discount') player.resources.jewel += 1;
+      if (def.effectCode === 'art_exchange_assistant' && player.assistants[0]) {
+        player.assistants[0].exhausted = false;
+      }
+      if (def.effectCode === 'art_exile_market_item_gain_exiled') {
+        const mCard = state.market[5];
+        if (mCard) {
+          state.exilePile.push(mCard);
+          state.market[5] = state.itemDeck.shift() ?? null;
+        }
+      }
+      if (def.effectCode === 'art_return_to_deck_top' && player.discard.length > 0) {
+        player.deck.unshift(player.discard.pop()!);
+      }
+      break;
+  }
+}
+
+function advanceResearchInternal(
+  state: ArnakGameState,
+  playerIndex: number,
+  track: 'glass' | 'book',
+  costIndex: number,
+  free = false,
+): { ok: boolean; error?: string } {
+  const player = state.players[playerIndex];
+  const curTier = track === 'glass' ? player.glassTier : player.bookTier;
+  const maxTier = track === 'glass' ? 8 : 7;
+  if (curTier >= maxTier) return { ok: false, error: '이미 최대 연구 단계입니다.' };
+
+  const nextTier = curTier + 1;
+  if (track === 'book' && nextTier > player.glassTier) {
+    return { ok: false, error: '노트북은 돋보기보다 앞설 수 없습니다.' };
+  }
+
+  const tierDef = RESEARCH_TRACKS[state.boardId][nextTier];
+  if (!free) {
+    const costOpt = tierDef.costs[costIndex] ?? tierDef.costs[0];
+    if (costOpt.idol) {
+      if (player.idolsOnBoard < costOpt.idol) {
+        return { ok: false, error: '우상 1개가 필요합니다.' };
+      }
+      player.idolsOnBoard -= costOpt.idol;
+    } else if (!canPayResources(player, costOpt)) {
+      return { ok: false, stateError: '연구 비용 자원이 부족합니다.' } as unknown as {
+        ok: boolean;
+        error: string;
+      };
+    }
+    if (!costOpt.idol) spendResources(player, costOpt);
+  }
+
+  if (track === 'glass') {
+    player.glassTier = nextTier;
+    if (nextTier === 8 && player.templeReachOrder === null) {
+      const taken =
+        state.players.filter((p) => p.templeReachOrder !== null).length +
+        (state.rival.active && state.rival.templeReachOrder !== null ? 1 : 0);
+      player.templeReachOrder = Math.min(3, taken);
+      const vp = TEMPLE_REACH_VP[player.templeReachOrder];
+      addLog(state, playerIndex, `잃어버린 사원 정상 도달! (${vp} VP)`, 'vp');
+    }
+    if ((tierDef.glassReward as unknown as { hireAssistant?: boolean }).hireAssistant) {
+      if (player.assistants.length < 2) {
+        state.pendingChoice = { kind: 'hire_assistant', sourceLabel: '연구 보상' };
+      }
+    } else {
+      grantResourceBundle(state, playerIndex, tierDef.glassReward, '연구 보상');
+    }
+  } else {
+    player.bookTier = nextTier;
+    const br = tierDef.bookReward;
+    grantResourceBundle(state, playerIndex, br, '연구 보상');
+    if (br.hireAssistant && player.assistants.length < 2) {
+      state.pendingChoice = { kind: 'hire_assistant', sourceLabel: '노트북 연구' };
+    }
+    if (br.upgradeAssistant && player.assistants.some((a) => !a.gold)) {
+      state.pendingChoice = { kind: 'upgrade_assistant', sourceLabel: '노트북 연구' };
+    }
+    if (br.freeArtifact) {
+      const art = state.artifactDeck.shift();
+      if (art) {
+        player.playArea.push(art);
+        applyCardEffect(state, playerIndex, art, ALL_CARD_DEFS[art.defId], true);
+      }
+    }
+    if (br.freeGuardian) {
+      state.pendingChoice = {
+        kind: 'overcome_guardian_free',
+        requireUnoccupiedByOthers: false,
+        sourceLabel: '노트북 연구',
+      };
+    }
+    if (br.activateLevel1) {
+      state.pendingChoice = {
+        kind: 'activate_site_free',
+        allowedTiers: ['level1'],
+        mustBeEmpty: false,
+        times: 1,
+        sourceLabel: '뱀 사원 연구',
+      };
+    }
+  }
+
+  // 연구 보너스 토큰 선점 처리
+  const bonusSlot = state.researchBonusSlots.find(
+    (s) => s.tier === nextTier && s.tokenId !== null,
+  );
+  if (bonusSlot && bonusSlot.tokenId) {
+    const token = RESEARCH_BONUS_MAP[bonusSlot.tokenId];
+    bonusSlot.tokenId = null;
+    if (token) {
+      grantResourceBundle(state, playerIndex, token.reward, `연구 토큰 (${token.textKo})`);
+      addLog(state, playerIndex, `연구 보너스 토큰 획득: ${token.textKo}`, 'good');
+    }
+  }
+
+  return { ok: true };
+}
+
+/** 6. 연구 트랙 전진 (Research) */
+export function executeResearch(
+  prevState: ArnakGameState,
+  track: 'glass' | 'book',
+  costIndex = 0,
+): ActionResult {
+  const err = ensureCanMainAction(prevState);
+  if (err) return { ok: false, state: prevState, error: err };
+
+  const state = cloneArnakState(prevState);
+  const player = getActivePlayer(state);
+  const res = advanceResearchInternal(state, player.index, track, costIndex, false);
+  if (!res.ok) return { ok: false, state: prevState, error: res.error ?? '연구를 진행할 수 없습니다.' };
+
+  state.mainActionUsedThisTurn = true;
+  addLog(
+    state,
+    player.index,
+    `${track === 'glass' ? '돋보기' : '노트북'} ${track === 'glass' ? player.glassTier : player.bookTier}단계로 연구 전진!`,
+    'vp',
+  );
+  return { ok: true, state };
+}
+
+/** 7. 사원 승점 타일 구매 (정상 도달자 전용) */
+export function executeBuyTempleTile(prevState: ArnakGameState, vp: 11 | 6 | 2): ActionResult {
+  const err = ensureCanMainAction(prevState);
+  if (err) return { ok: false, state: prevState, error: err };
+
+  const state = cloneArnakState(prevState);
+  const player = getActivePlayer(state);
+  if (player.glassTier < 8) {
+    return { ok: false, state: prevState, error: '돋보기가 사원 정상(8단계)에 도달해야 사원 타일을 구매할 수 있습니다.' };
+  }
+  const key = vp === 11 ? 'vp11' : vp === 6 ? 'vp6' : 'vp2';
+  if (state.templeSupply[key] <= 0) {
+    return { ok: false, state: prevState, error: `${vp}점 사원 타일이 모두 소진되었습니다.` };
+  }
+  const cost = TEMPLE_TILE_COSTS[state.boardId][vp];
+  if (!canPayResources(player, cost)) {
+    return { ok: false, state: prevState, error: '사원 타일 구매 자원이 부족합니다.' };
+  }
+
+  spendResources(player, cost);
+  state.templeSupply[key] -= 1;
+  player.templeTiles.push({
+    vp,
+    imagePath: `tokens/temple-${vp}-1.png`,
+  });
+  state.mainActionUsedThisTurn = true;
+  addLog(state, player.index, `사원 타일 (+${vp} VP) 획득!`, 'vp');
+  return { ok: true, state };
+}
+
+/** ⚡ 무료 행동: 조수 사용 */
+export function executeUseAssistant(
+  prevState: ArnakGameState,
+  assistantIdx: number,
+  choice: 'resource' | 'travel' = 'resource',
+): ActionResult {
+  if (prevState.phase !== 'playing' || prevState.pendingChoice) {
+    return { ok: false, state: prevState, error: '지금은 조수를 사용할 수 없습니다.' };
+  }
+  const state = cloneArnakState(prevState);
+  const player = getActivePlayer(state);
+  const inst = player.assistants[assistantIdx];
+  if (!inst || inst.exhausted) {
+    return { ok: false, state: prevState, error: '이미 이번 라운드에 사용한 조수입니다.' };
+  }
+  const def = ASSISTANT_MAP[inst.defId];
+  if (!def.isFreeAction && state.mainActionUsedThisTurn) {
+    return { ok: false, state: prevState, error: '암시장 중개인은 주요 행동으로만 사용할 수 있습니다.' };
+  }
+
+  inst.exhausted = true;
+  if (!def.isFreeAction) {
+    state.mainActionUsedThisTurn = true;
+  }
+
+  switch (def.id) {
+    case 'assistant-1':
+      player.resources.coin += inst.gold ? 3 : 2;
+      break;
+    case 'assistant-2':
+      player.resources.tablet += 1;
+      if (inst.gold) player.resources.coin += 1;
+      break;
+    case 'assistant-3':
+      player.resources.arrowhead += 1;
+      break;
+    case 'assistant-4':
+      if (player.resources.coin >= 1) {
+        player.resources.coin -= 1;
+        if (inst.gold && choice === 'travel') player.resources.jewel += 1;
+        else player.resources.arrowhead += 1;
+      }
+      break;
+    case 'assistant-5':
+      if (inst.gold) player.resources.compass += 1;
+      grantResourceBundle(state, player.index, { exile: 1 }, def.nameKo);
+      break;
+    case 'assistant-6':
+      drawCards(player, 1);
+      if (!inst.gold) {
+        state.pendingChoice = { kind: 'discard_from_hand', count: 1, sourceLabel: def.nameKo };
+      }
+      break;
+    case 'assistant-7':
+      if (choice === 'travel') player.floatingTravel.push('plane');
+      else player.resources.coin += inst.gold ? 2 : 1;
+      break;
+    case 'assistant-8':
+      if (choice === 'travel') player.floatingTravel.push('car');
+      else player.resources.compass += 1;
+      break;
+    case 'assistant-9':
+      if (choice === 'travel') player.floatingTravel.push('ship');
+      else {
+        player.resources.compass += 1;
+        if (inst.gold) player.resources.coin += 1;
+      }
+      break;
+    case 'assistant-10':
+      state.pendingChoice = {
+        kind: 'buy_with_discount',
+        cardKind: choice === 'travel' ? 'artifact' : 'item',
+        discount: inst.gold ? 2 : 1,
+        includeDeckTop: false,
+        sourceLabel: def.nameKo,
+      };
+      break;
+    case 'assistant-11':
+      if (inst.gold) player.resources.compass += 1;
+      grantResourceBundle(state, player.index, { upgrade: 1 }, def.nameKo);
+      break;
+    case 'assistant-12':
+      player.resources.compass += inst.gold ? 2 : 1;
+      break;
+  }
+
+  addLog(state, player.index, `조수 [${def.nameKo}] 사용 (${inst.gold ? '골드' : '실버'})`, 'good');
+  return { ok: true, state };
+}
+
+/** ⚡ 무료 행동: 우상 보너스 슬롯 발동 */
+export function executePlaceIdolBonus(
+  prevState: ArnakGameState,
+  bonusKind: 'coin_jewel' | 'arrowhead' | 'tablets' | 'coin_compass' | 'draw',
+): ActionResult {
+  if (prevState.phase !== 'playing' || prevState.pendingChoice) {
+    return { ok: false, state: prevState, error: '현재 우상 보너스를 사용할 수 없습니다.' };
+  }
+  const state = cloneArnakState(prevState);
+  const player = getActivePlayer(state);
+  const usedCount = player.idolSlotsUsed.filter(Boolean).length;
+  if (player.idolsOnBoard - usedCount <= 0) {
+    return { ok: false, state: prevState, error: '개인 보드에 배치할 여분의 우상이 없습니다.' };
+  }
+  const emptyIdx = player.idolSlotsUsed.findIndex((x) => !x);
+  if (emptyIdx === -1) {
+    return { ok: false, state: prevState, error: '우상 슬롯 4칸을 모두 사용했습니다.' };
+  }
+  if (bonusKind === 'coin_jewel' && player.resources.coin < 1) {
+    return { ok: false, state: prevState, error: '보석 교환에는 코인 1개가 필요합니다.' };
+  }
+
+  player.idolSlotsUsed[emptyIdx] = true;
+  if (bonusKind === 'coin_jewel') {
+    player.resources.coin -= 1;
+    player.resources.jewel += 1;
+  } else if (bonusKind === 'arrowhead') {
+    player.resources.arrowhead += 1;
+  } else if (bonusKind === 'tablets') {
+    player.resources.tablet += 2;
+  } else if (bonusKind === 'coin_compass') {
+    player.resources.coin += 1;
+    player.resources.compass += 1;
+  } else if (bonusKind === 'draw') {
+    drawCards(player, 1);
+  }
+
+  addLog(state, player.index, `⚡ 우상 슬롯 #${emptyIdx + 1} 발동`, 'good');
+  return { ok: true, state };
+}
+
+/** ⚡ 무료 행동: 극복한 수호자 축복 사용 */
+export function executeUseGuardianBoon(prevState: ArnakGameState, guardianIdx: number): ActionResult {
+  if (prevState.phase !== 'playing' || prevState.pendingChoice) {
+    return { ok: false, state: prevState, error: '지금은 수호자 축복을 사용할 수 없습니다.' };
+  }
+  const state = cloneArnakState(prevState);
+  const player = getActivePlayer(state);
+  const gInst = player.overcomeGuardians[guardianIdx];
+  if (!gInst || gInst.boonUsed) {
+    return { ok: false, state: prevState, error: '이미 사용한 수호자 축복입니다.' };
+  }
+  const gDef = GUARDIAN_MAP[gInst.defId];
+  gInst.boonUsed = true;
+
+  if (gDef.boonType === 'free_exile_draw') drawCards(player, 1);
+  else if (gDef.boonType === 'free_upgrade') grantResourceBundle(state, player.index, { upgrade: 1 }, gDef.nameKo);
+  else if (gDef.boonType === 'free_exile') grantResourceBundle(state, player.index, { exile: 1 }, gDef.nameKo);
+  else if (gDef.boonType === 'travel_plane') player.floatingTravel.push('plane');
+  else if (gDef.boonType === 'travel_ship') player.floatingTravel.push('ship');
+  else if (gDef.boonType === 'travel_car') player.floatingTravel.push('car');
+  else if (gDef.boonType === 'travel_boot') player.floatingTravel.push('boot');
+
+  addLog(state, player.index, `수호자 축복 발동: ${gDef.nameKo} (${gDef.boonTextKo})`, 'good');
+  return { ok: true, state };
+}
+
+/** 선택형 모달(PendingChoice) 해결 */
+export function resolvePendingChoice(
+  prevState: ArnakGameState,
+  payload: {
+    cardUid?: string;
+    cardUids?: string[];
+    fromArea?: 'hand' | 'playArea';
+    upgradeDir?: 'tablet_to_arrow' | 'arrow_to_jewel';
+    stackIndex?: number;
+    assistantIdx?: number;
+    slotId?: string;
+    marketIndex?: number | null;
+    fromDeckTopKind?: 'item' | 'artifact';
+    skip?: boolean;
+  },
+): ActionResult {
+  const pc = prevState.pendingChoice;
+  if (!pc) return { ok: true, state: prevState };
+
+  const state = cloneArnakState(prevState);
+  const player = getActivePlayer(state);
+
+  if (payload.skip) {
+    state.pendingChoice = null;
+    return { ok: true, state };
+  }
+
+  switch (pc.kind) {
+    case 'exile_from_hand_or_play': {
+      const uid = payload.cardUid;
+      if (!uid) return { ok: false, state: prevState, error: '추방할 카드를 선택하세요.' };
+      const hIdx = player.hand.findIndex((c) => c.uid === uid);
+      const pIdx = player.playArea.findIndex((c) => c.uid === uid);
+      let exiled: CardInstance | undefined;
+      if (hIdx !== -1) [exiled] = player.hand.splice(hIdx, 1);
+      else if (pIdx !== -1) [exiled] = player.playArea.splice(pIdx, 1);
+      if (!exiled) return { ok: false, state: prevState, error: '카드를 찾을 수 없습니다.' };
+      state.exilePile.push(exiled);
+      player.exiledCount += 1;
+      addLog(state, player.index, `[${ALL_CARD_DEFS[exiled.defId].nameKo}] 추방`, 'info');
+      state.pendingChoice = null;
+      if (pc.thenReward) grantResourceBundle(state, player.index, pc.thenReward, pc.sourceLabel);
+      return { ok: true, state };
+    }
+
+    case 'discard_from_hand': {
+      const uid = payload.cardUid;
+      if (!uid) return { ok: false, state: prevState, error: '버릴 카드를 선택하세요.' };
+      discardCardToPlayOrDiscard(player, uid, true);
+      state.pendingChoice = null;
+      if (pc.thenReward) grantResourceBundle(state, player.index, pc.thenReward, pc.sourceLabel);
+      return { ok: true, state };
+    }
+
+    case 'upgrade_resource': {
+      if (payload.upgradeDir === 'arrow_to_jewel' && player.resources.arrowhead >= 1) {
+        player.resources.arrowhead -= 1;
+        player.resources.jewel += 1;
+      } else if (player.resources.tablet >= 1) {
+        player.resources.tablet -= 1;
+        player.resources.arrowhead += 1;
+      } else if (player.resources.arrowhead >= 1) {
+        player.resources.arrowhead -= 1;
+        player.resources.jewel += 1;
+      } else {
+        return { ok: false, state: prevState, error: '업그레이드할 석판이나 화살촉이 없습니다.' };
+      }
+      state.pendingChoice = null;
+      return { ok: true, state };
+    }
+
+    case 'hire_assistant': {
+      const sIdx = payload.stackIndex ?? state.assistantStacks.findIndex((s) => s.length > 0);
+      const stack = state.assistantStacks[sIdx];
+      if (!stack || stack.length === 0) {
+        state.pendingChoice = null;
+        return { ok: true, state };
+      }
+      const asstId = stack.shift()!;
+      player.assistants.push({ defId: asstId, gold: false, exhausted: false });
+      addLog(state, player.index, `조수 [${ASSISTANT_MAP[asstId].nameKo}] 고용!`, 'good');
+      state.pendingChoice = null;
+      return { ok: true, state };
+    }
+
+    case 'upgrade_assistant': {
+      const aIdx = payload.assistantIdx ?? player.assistants.findIndex((a) => !a.gold);
+      const asst = player.assistants[aIdx];
+      if (asst && !asst.gold) {
+        asst.gold = true;
+        asst.exhausted = false;
+        addLog(state, player.index, `조수 [${ASSISTANT_MAP[asst.defId].nameKo}] 골드 등급 승급!`, 'good');
+      }
+      state.pendingChoice = null;
+      return { ok: true, state };
+    }
+
+    case 'activate_site_free': {
+      const site = payload.slotId ? state.boardSites[payload.slotId] : null;
+      if (!site || !site.siteDefId) {
+        return { ok: false, state: prevState, error: '활성화할 유적지를 선택하세요.' };
+      }
+      const def = ALL_SITE_DEFS[site.siteDefId];
+      const times = pc.times ?? 1;
+      state.pendingChoice = null;
+      for (let t = 0; t < times; t += 1) {
+        grantResourceBundle(state, player.index, def.reward, pc.sourceLabel);
+      }
+      addLog(state, player.index, `${def.nameKo} 무료 발동 (${times}회)!`, 'good');
+      return { ok: true, state };
+    }
+
+    case 'buy_with_discount': {
+      state.pendingChoice = null;
+      return executeBuyCard(
+        state,
+        payload.marketIndex ?? null,
+        payload.fromDeckTopKind,
+        pc.discount,
+        true,
+      );
+    }
+
+    case 'overcome_guardian_free': {
+      if (!payload.slotId) return { ok: false, state: prevState, error: '수호자가 있는 유적지를 선택하세요.' };
+      state.pendingChoice = null;
+      return executeOvercomeGuardian(state, payload.slotId, [], 0, true);
+    }
+
+    case 'relocate_worker': {
+      const targetSite = payload.slotId ? state.boardSites[payload.slotId] : null;
+      if (!targetSite || !targetSite.siteDefId || targetSite.occupants.length > 0) {
+        return { ok: false, state: prevState, error: '이동할 빈 발굴지를 선택하세요.' };
+      }
+      const fromSite = Object.values(state.boardSites).find((s) => s.occupants.includes(player.index));
+      if (fromSite) {
+        fromSite.occupants = fromSite.occupants.filter((x) => x !== player.index);
+      }
+      targetSite.occupants.push(player.index);
+      const def = ALL_SITE_DEFS[targetSite.siteDefId];
+      state.pendingChoice = null;
+      grantResourceBundle(state, player.index, def.reward, pc.sourceLabel);
+      addLog(state, player.index, `탐험가를 [${def.nameKo}]로 이동하여 발동!`, 'good');
+      return { ok: true, state };
+    }
+
+    case 'pick_card_from_list': {
+      const chosenUid = payload.cardUid ?? pc.cards[0]?.uid;
+      const keep = pc.cards.find((c) => c.uid === chosenUid) ?? pc.cards[0];
+      if (keep) player.hand.push(keep);
+      for (const rest of pc.cards) {
+        if (!keep || rest.uid !== keep.uid) player.discard.push(rest);
+      }
+      state.pendingChoice = null;
+      return { ok: true, state };
+    }
+
+    default:
+      state.pendingChoice = null;
+      return { ok: true, state };
+  }
+}
+
+/** 턴 종료 (다음 플레이어 또는 라이벌 1수, 모두 패스 시 라운드 정산) */
+export function executeEndTurn(prevState: ArnakGameState): ArnakGameState {
+  if (prevState.phase !== 'playing' || prevState.pendingChoice) return prevState;
+  let state = cloneArnakState(prevState);
+  const player = getActivePlayer(state);
+  player.floatingTravel = [];
+  state.mainActionUsedThisTurn = false;
+
+  // 패스 보너스 카드(시계/크로노/해시계) 처리? 간단하게 패스 시점에 1회 체크 가능
+  if (state.mode === 'solo' && state.rival.active) {
+    if (!player.passed) {
+      if (state.rival.deck.length > 0) {
+        state = runRivalSingleTurn(state);
+      }
+      return state;
+    }
+    // 플레이어가 패스했으면 남은 라이벌 턴 전부 진행 후 라운드 종료
+    while (state.rival.deck.length > 0) {
+      state = runRivalSingleTurn(state);
+    }
+    return finishRound(state);
+  }
+
+  // 2인 핫시트: 다음 미패스 플레이어 탐색
+  if (state.players.every((p) => p.passed)) {
+    return finishRound(state);
+  }
+  const n = state.players.length;
+  for (let step = 1; step <= n; step += 1) {
+    const nextIdx = (state.currentTurnIndex + step) % n;
+    if (!state.players[nextIdx].passed) {
+      state.currentTurnIndex = nextIdx;
+      return state;
+    }
+  }
+  return finishRound(state);
+}
+
+/** 라운드 패스 (해당 라운드 종료 시까지 추가 턴 없음) */
+export function executePass(prevState: ArnakGameState): ActionResult {
+  const err = ensureCanMainAction(prevState);
+  if (err) return { ok: false, state: prevState, error: err };
+
+  const state = cloneArnakState(prevState);
+  const player = getActivePlayer(state);
+  player.passed = true;
+  state.mainActionUsedThisTurn = false;
+  addLog(state, player.index, `${player.name}이(가) ${state.round}라운드를 패스했습니다.`, 'info');
+  return { ok: true, state: executeEndTurn(state) };
+}
+
+function finishRound(state: ArnakGameState): ArnakGameState {
+  const rng = createRng(state.seed + state.round * 1009);
+
+  // 1. 탐험가 말 회수 & 미극복 수호자 공포 페널티
+  for (const site of Object.values(state.boardSites)) {
+    if (site.occupants.length > 0) {
+      for (const pIdx of site.occupants) {
+        if (pIdx >= 0 && state.players[pIdx]) {
+          if (site.guardianId && !state.players[pIdx].noFearThisRound) {
+            state.players[pIdx].discard.push({
+              uid: `fear-g-${state.round}-${pIdx}-${site.slotId}`,
+              defId: 'fear',
+            });
+            addLog(
+              state,
+              pIdx,
+              `${GUARDIAN_MAP[site.guardianId].nameKo}를 극복하지 못해 공포 카드를 받았습니다.`,
+              'warn',
+            );
+          }
+          state.players[pIdx].workersAvailable += 1;
+        }
+      }
+      site.occupants = [];
+    }
+  }
+
+  // 5라운드 완료 시 게임 종료
+  if (state.round >= 5) {
+    state.phase = 'game_over';
+    addLog(state, 0, '5라운드가 종료되었습니다! 최종 탐험 점수를 확인하세요.', 'vp');
+    return state;
+  }
+
+  // 2. 플레이 카드 + 손패 -> 셔플 후 덱 맨 아래에 넣고 5장 드로우
+  for (const p of state.players) {
+    const pile = shuffle([...p.playArea, ...p.hand, ...p.discard], rng);
+    p.playArea = [];
+    p.hand = [];
+    p.discard = [];
+    p.deck.push(...pile);
+    p.passed = false;
+    p.allTravelPlaneThisRound = false;
+    p.noFearThisRound = false;
+    p.floatingTravel = [];
+    for (const a of p.assistants) a.exhausted = false;
+    for (const g of p.overcomeGuardians) g.boonUsed = false;
+    drawCards(p, 5);
+  }
+
+  // 3. 달 지팡이 전진 & 시장 중앙 2장 추방 후 리필
+  const moonIdx = state.round; // 현재 round=1이면 staff는 slot 0과 1 사이 -> 0과 1 추방
+  const leftCard = state.market[moonIdx - 1];
+  const rightCard = state.market[moonIdx];
+  if (leftCard) state.exilePile.push(leftCard);
+  if (rightCard) state.exilePile.push(rightCard);
+
+  state.round += 1;
+  // 새 라운드 R 기준: 0..R-1 = 유물, R..5 = 도구
+  for (let i = 0; i < 6; i += 1) {
+    if (i < state.round) {
+      const cur = state.market[i];
+      if (!cur || i === moonIdx - 1 || i === moonIdx || ALL_CARD_DEFS[cur.defId]?.kind !== 'artifact') {
+        state.market[i] = state.artifactDeck.shift() ?? null;
+      }
+    } else {
+      const cur = state.market[i];
+      if (!cur || i === moonIdx - 1 || i === moonIdx || ALL_CARD_DEFS[cur.defId]?.kind !== 'item') {
+        state.market[i] = state.itemDeck.shift() ?? null;
+      }
+    }
+  }
+
+  // 4. 라이벌 덱 재셔플
+  if (state.rival.active) {
+    state.rival.deck = shuffle([...state.rival.deck, ...state.rival.revealed], rng);
+    state.rival.revealed = [];
+    state.rival.workersAvailable = 2;
+  }
+
+  // 5. 선 플레이어 교대
+  state.startPlayerIndex = (state.startPlayerIndex + 1) % state.players.length;
+  state.currentTurnIndex = state.startPlayerIndex;
+  state.mainActionUsedThisTurn = false;
+
+  addLog(state, state.currentTurnIndex, `${state.round}라운드가 시작되었습니다!`, 'info');
+  return state;
+}
+
+export interface PlayerFinalScore {
+  name: string;
+  isRival: boolean;
+  researchVp: number;
+  templeVp: number;
+  idolVp: number;
+  guardianVp: number;
+  cardsVp: number;
+  fearPenalty: number;
+  total: number;
+}
+
+/** 최종 점수 집계 */
+export function calculateFinalScores(state: ArnakGameState): PlayerFinalScore[] {
+  const track = RESEARCH_TRACKS[state.boardId];
+  const scores: PlayerFinalScore[] = state.players.map((p) => {
+    const glassVp =
+      p.glassTier === 8 && p.templeReachOrder !== null
+        ? TEMPLE_REACH_VP[p.templeReachOrder]
+        : track[p.glassTier].glassVp;
+    const bookVp = track[p.bookTier].bookVp;
+    const researchVp = glassVp + bookVp;
+    const templeVp = p.templeTiles.reduce((s, t) => s + t.vp, 0);
+    const emptySlotBonus = p.idolSlotsUsed.reduce((s, used, idx) => s + (used ? 0 : idx + 1), 0);
+    const idolVp = p.idolsOnBoard * 3 + emptySlotBonus;
+    const guardianVp = p.overcomeGuardians.length * 5;
+
+    const allCards = [...p.deck, ...p.hand, ...p.playArea, ...p.discard];
+    let cardsVp = 0;
+    let fearPenalty = 0;
+    for (const c of allCards) {
+      const def = ALL_CARD_DEFS[c.defId];
+      if (!def) continue;
+      if (def.vp >= 0) cardsVp += def.vp;
+      else fearPenalty += def.vp;
+    }
+
+    return {
+      name: p.name,
+      isRival: false,
+      researchVp,
+      templeVp,
+      idolVp,
+      guardianVp,
+      cardsVp,
+      fearPenalty,
+      total: researchVp + templeVp + idolVp + guardianVp + cardsVp + fearPenalty,
+    };
+  });
+
+  if (state.rival.active) {
+    const rv = calculateRivalScore(state);
+    scores.push({
+      name: `라이벌 (난이도 ${state.rival.difficulty})`,
+      isRival: true,
+      researchVp: rv.researchVp,
+      templeVp: rv.templeVp,
+      idolVp: rv.idolVp,
+      guardianVp: rv.guardianVp,
+      cardsVp: rv.cardsVp,
+      fearPenalty: 0,
+      total: rv.total,
+    });
+  }
+
+  return scores.sort((a, b) => b.total - a.total);
+}

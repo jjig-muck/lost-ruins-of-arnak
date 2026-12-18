@@ -1,0 +1,335 @@
+import { useState } from 'react';
+import { BookOpen, Bot, Home, RotateCcw, Sparkles, Tent, Volume2, VolumeX, X } from 'lucide-react';
+import { ASSISTANT_MAP, GUARDIAN_MAP } from '../data/arnakTiles';
+import { getActivePlayer } from '../engine/arnakEngine';
+import type { ArnakGameState } from '../types/arnak';
+import { assetUrl, getPlayerBoardImage } from '../utils/assets';
+
+export type DrawerTab = 'camp' | 'rival' | 'menu';
+
+interface CampDrawerProps {
+  openTab: DrawerTab | null;
+  state: ArnakGameState;
+  soundOn: boolean;
+  fxOn: boolean;
+  onClose: () => void;
+  onChangeTab: (t: DrawerTab) => void;
+  onUseIdolBonus: (bonus: 'coin_jewel' | 'arrowhead' | 'tablets' | 'coin_compass' | 'draw') => void;
+  onUseAssistant: (idx: number, choice: 'resource' | 'travel') => void;
+  onUseGuardianBoon: (idx: number) => void;
+  onToggleSound: () => void;
+  onToggleFx: () => void;
+  onRestart: () => void;
+  onBackToLobby: () => void;
+}
+
+const IDOL_BONUSES: Array<{
+  id: 'coin_jewel' | 'arrowhead' | 'tablets' | 'coin_compass' | 'draw';
+  label: string;
+  iconPath: string;
+}> = [
+  { id: 'coin_jewel', label: '코인1 → 보석1', iconPath: 'tokens/jewel.png' },
+  { id: 'arrowhead', label: '화살촉 +1', iconPath: 'tokens/arrowhead.png' },
+  { id: 'tablets', label: '석판 +2', iconPath: 'tokens/tablet.png' },
+  { id: 'coin_compass', label: '코인1+나침반1', iconPath: 'tokens/compass.png' },
+  { id: 'draw', label: '카드 1드로우', iconPath: 'cards/back.jpg' },
+];
+
+export function CampDrawer({
+  openTab,
+  state,
+  soundOn,
+  fxOn,
+  onClose,
+  onChangeTab,
+  onUseIdolBonus,
+  onUseAssistant,
+  onUseGuardianBoon,
+  onToggleSound,
+  onToggleFx,
+  onRestart,
+  onBackToLobby,
+}: CampDrawerProps) {
+  const [dualChoiceIds] = useState(new Set(['assistant-4', 'assistant-7', 'assistant-8', 'assistant-9', 'assistant-10']));
+
+  if (!openTab) return null;
+  const player = getActivePlayer(state);
+  const usedIdols = player.idolSlotsUsed.filter(Boolean).length;
+  const availIdols = Math.max(0, player.idolsOnBoard - usedIdols);
+  const hasEmptyIdolSlot = player.idolSlotsUsed.some((x) => !x);
+
+  return (
+    <div className="ak-sheet-backdrop" onClick={onClose}>
+      <div className="ak-sheet-panel" onClick={(e) => e.stopPropagation()}>
+        <div className="ak-sheet-head">
+          <div className="ak-sheet-tabs">
+            <button
+              type="button"
+              className={`ak-stab ${openTab === 'camp' ? 'is-active' : ''}`}
+              onClick={() => onChangeTab('camp')}
+            >
+              <Tent size={14} />
+              <span>내 캠프</span>
+            </button>
+            <button
+              type="button"
+              className={`ak-stab ${openTab === 'rival' ? 'is-active' : ''}`}
+              onClick={() => onChangeTab('rival')}
+            >
+              <Bot size={14} />
+              <span>라이벌·공급</span>
+            </button>
+            <button
+              type="button"
+              className={`ak-stab ${openTab === 'menu' ? 'is-active' : ''}`}
+              onClick={() => onChangeTab('menu')}
+            >
+              <BookOpen size={14} />
+              <span>기록·설정</span>
+            </button>
+          </div>
+          <button type="button" className="ak-icon-btn" onClick={onClose} aria-label="닫기">
+            <X size={17} />
+          </button>
+        </div>
+
+        <div className="ak-sheet-body">
+          {openTab === 'camp' && (
+            <div className="ak-camp-wrap">
+              <div className="ak-camp-board-card">
+                <img
+                  src={getPlayerBoardImage(player.color)}
+                  alt="내 개인 보드"
+                  className="ak-camp-board-img"
+                />
+                <div className="ak-idol-slots-row">
+                  {player.idolSlotsUsed.map((used, idx) => (
+                    <div key={idx} className={`ak-idol-slot-pip ${used ? 'is-used' : ''}`}>
+                      {used ? (
+                        <img src={assetUrl('tokens/idol-back.png')} alt="사용됨" />
+                      ) : (
+                        <span>+{idx + 1}VP</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 우상 보너스 발동 */}
+              <section className="ak-camp-sec">
+                <div className="ak-sec-head">
+                  <strong>우상 슬롯 보너스 (보유 우상 {availIdols}개 배치 가능)</strong>
+                  <span>빈 슬롯 점수 대신 ⚡보너스 획득</span>
+                </div>
+                <div className="ak-idol-bonus-grid">
+                  {IDOL_BONUSES.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      className="ak-bonus-btn"
+                      disabled={availIdols <= 0 || !hasEmptyIdolSlot || (b.id === 'coin_jewel' && player.resources.coin < 1)}
+                      onClick={() => onUseIdolBonus(b.id)}
+                    >
+                      <img src={assetUrl(b.iconPath)} alt="" className="ak-mini-ic" />
+                      <span>{b.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              {/* 내 조수 목록 */}
+              <section className="ak-camp-sec">
+                <div className="ak-sec-head">
+                  <strong>고용한 조수 ({player.assistants.length}/2)</strong>
+                  <span>라운드당 1회 사용</span>
+                </div>
+                {player.assistants.length === 0 ? (
+                  <p className="ak-empty-note">아직 고용한 조수가 없습니다. 연구 트랙(노트북 1~2단계)에서 고용하세요.</p>
+                ) : (
+                  <div className="ak-asst-list">
+                    {player.assistants.map((inst, idx) => {
+                      const def = ASSISTANT_MAP[inst.defId];
+                      const img = inst.gold ? def.goldImagePath : def.silverImagePath;
+                      const txt = inst.gold ? def.goldTextKo : def.silverTextKo;
+                      const isDual = dualChoiceIds.has(def.id);
+                      const disabled =
+                        inst.exhausted || (!def.isFreeAction && state.mainActionUsedThisTurn);
+
+                      return (
+                        <div key={`${inst.defId}-${idx}`} className={`ak-asst-card ${inst.exhausted ? 'is-used' : ''}`}>
+                          <img src={assetUrl(img)} alt={def.nameKo} />
+                          <div className="ak-asst-info">
+                            <strong>
+                              {def.nameKo} ({inst.gold ? '골드' : '실버'})
+                            </strong>
+                            <span>{txt}</span>
+                            <div className="ak-asst-btns">
+                              <button
+                                type="button"
+                                className="ak-btn ak-btn-gold ak-xs-btn"
+                                disabled={disabled}
+                                onClick={() => onUseAssistant(idx, 'resource')}
+                              >
+                                {inst.exhausted ? '사용 완료' : isDual ? '자원·도구' : '발동'}
+                              </button>
+                              {isDual && !inst.exhausted && (
+                                <button
+                                  type="button"
+                                  className="ak-btn ak-btn-ghost ak-xs-btn"
+                                  disabled={disabled}
+                                  onClick={() => onUseAssistant(idx, 'travel')}
+                                >
+                                  이동·유물
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* 극복한 수호자 ⚡축복 */}
+              <section className="ak-camp-sec">
+                <div className="ak-sec-head">
+                  <strong>극복한 수호자 ({player.overcomeGuardians.length}마리 · 각 +5 VP)</strong>
+                </div>
+                {player.overcomeGuardians.length === 0 ? (
+                  <p className="ak-empty-note">극복한 수호자가 없습니다.</p>
+                ) : (
+                  <div className="ak-guard-list">
+                    {player.overcomeGuardians.map((g, idx) => {
+                      const def = GUARDIAN_MAP[g.defId];
+                      return (
+                        <div key={`${g.defId}-${idx}`} className={`ak-guard-chip ${g.boonUsed ? 'is-used' : ''}`}>
+                          <img src={assetUrl(def.imagePath)} alt={def.nameKo} />
+                          <div>
+                            <strong>{def.nameKo}</strong>
+                            <small>{def.boonTextKo}</small>
+                          </div>
+                          <button
+                            type="button"
+                            className="ak-btn ak-btn-gold ak-xs-btn"
+                            disabled={g.boonUsed}
+                            onClick={() => onUseGuardianBoon(idx)}
+                          >
+                            {g.boonUsed ? '사용함' : '⚡축복'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              <div className="ak-deck-stats">
+                <span>덱 남은 카드: {player.deck.length}장</span>
+                <span>플레이 영역: {player.playArea.length}장</span>
+                <span>버림 더미: {player.discard.length}장</span>
+                <span>추방됨: {player.exiledCount}장</span>
+              </div>
+            </div>
+          )}
+
+          {openTab === 'rival' && (
+            <div className="ak-rival-wrap">
+              {state.rival.active ? (
+                <>
+                  <div className="ak-camp-sec">
+                    <div className="ak-sec-head">
+                      <strong>라이벌 AI 현황 (난이도 {state.rival.difficulty})</strong>
+                      <span>남은 타일 {state.rival.deck.length}/10</span>
+                    </div>
+                    <div className="ak-rival-stats">
+                      <span>연구 {state.rival.glassTier}단계</span>
+                      <span>우상 {state.rival.idolsCount}개</span>
+                      <span>수호자 {state.rival.guardiansCount}마리</span>
+                      <span>발굴지 {state.rival.sitesCount}곳</span>
+                      <span>견제 카드 {state.rival.exiledItemsCount + state.rival.exiledArtifactsCount}장</span>
+                    </div>
+                  </div>
+
+                  <div className="ak-camp-sec">
+                    <div className="ak-sec-head">
+                      <strong>이번 라운드 공개된 라이벌 타일</strong>
+                    </div>
+                    {state.rival.revealed.length === 0 ? (
+                      <p className="ak-empty-note">아직 공개된 라이벌 타일이 없습니다.</p>
+                    ) : (
+                      <div className="ak-rival-tiles">
+                        {state.rival.revealed.map((rt, i) => (
+                          <div key={`${rt.id}-${i}`} className="ak-rtile">
+                            <img src={assetUrl(rt.imagePath)} alt={rt.titleKo} />
+                            <span>{rt.titleKo}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <p className="ak-empty-note">2인 로컬 핫시트 모드 진행 중입니다.</p>
+              )}
+
+              <div className="ak-camp-sec">
+                <div className="ak-sec-head">
+                  <strong>시장 덱 · 사원 타일 잔여</strong>
+                </div>
+                <div className="ak-rival-stats">
+                  <span>도구 덱: {state.itemDeck.length}장</span>
+                  <span>유물 덱: {state.artifactDeck.length}장</span>
+                  <span>사원 11/6/2점: {state.templeSupply.vp11}/{state.templeSupply.vp6}/{state.templeSupply.vp2}</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {openTab === 'menu' && (
+            <div className="ak-menu-wrap">
+              <div className="ak-menu-btns">
+                <button type="button" className="ak-btn ak-btn-ghost" onClick={onToggleSound}>
+                  {soundOn ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                  <span>효과음 {soundOn ? '켜짐' : '꺼짐'}</span>
+                </button>
+                <button type="button" className="ak-btn ak-btn-ghost" onClick={onToggleFx}>
+                  <Sparkles size={15} />
+                  <span>이펙트 {fxOn ? '켜짐' : '꺼짐'}</span>
+                </button>
+                <button type="button" className="ak-btn ak-btn-ghost" onClick={onRestart}>
+                  <RotateCcw size={15} />
+                  <span>새로 시작</span>
+                </button>
+                <button type="button" className="ak-btn ak-btn-ghost" onClick={onBackToLobby}>
+                  <Home size={15} />
+                  <span>로비</span>
+                </button>
+              </div>
+
+              <div className="ak-camp-sec">
+                <strong>모바일 조작 & 핵심 규칙</strong>
+                <ul className="ak-rule-list">
+                  <li>상단 카메라 버튼(전체/시장·달/발굴지/연구·사원)으로 원하는 구역을 즉시 확대합니다.</li>
+                  <li>카드나 발굴지를 길게 누르면(160ms) 한국어 상세 설명이 뜨고 손을 떼면 사라집니다.</li>
+                  <li>이동 아이콘: 비행기(✈️)는 모든 이동을, 자동차(🚙)·배(⛵)는 신발(🥾)을 대신할 수 있으며 코인 2개는 비행기 1개로 씁니다.</li>
+                  <li>도구 구매 → 덱 맨 아래, 유물 구매 → 즉시 무료 1회 발동, 손패 유물 사용 → 석판 1개 지불.</li>
+                </ul>
+              </div>
+
+              <div className="ak-log-list">
+                {state.logs.map((l) => (
+                  <div key={l.id} className={`ak-log-item is-${l.tone}`}>
+                    <span className="ak-log-r">{l.round}R</span>
+                    <strong>{l.actorName}</strong>
+                    <span>{l.message}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
