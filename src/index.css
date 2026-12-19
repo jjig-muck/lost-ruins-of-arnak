@@ -630,12 +630,32 @@ button:disabled {
   font-weight: 800;
 }
 
-.ak-site-idol {
+.ak-site-idol-wrap {
   position: absolute;
   top: -4px;
   right: -4px;
   width: 34%;
+  pointer-events: none;
+}
+
+.ak-site-idol {
+  width: 100%;
+  display: block;
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.8));
+}
+
+.ak-site-idol-cnt {
+  position: absolute;
+  bottom: -2px;
+  right: -3px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #b45309;
+  border: 1px solid #fef08a;
+  color: #fef9c3;
+  font-size: clamp(5px, 1.1cqh, 8px);
+  font-weight: 900;
+  line-height: 1.15;
 }
 
 .ak-site-guardian {
@@ -763,8 +783,19 @@ button:disabled {
   position: absolute;
   transform: translate(-50%, -50%);
   width: 8.6%;
-  z-index: 12;
-  pointer-events: none;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  z-index: 16;
+  pointer-events: auto;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.ak-board-assistant:hover,
+.ak-board-assistant:focus-visible {
+  transform: translate(-50%, -50%) scale(1.08);
+  filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.85));
 }
 
 .ak-board-assistant img {
@@ -1684,4 +1715,108 @@ button:disabled {
     transform: translate(var(--dx, 24px), var(--dy, -24px)) scale(0.2);
     opacity: 0;
   }
+}
+
+/* ===== 감사 수정 신규 UI 스타일 ===== */
+.ak-dig-discount-banner {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 42;
+  width: min(94%, 360px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(15, 29, 20, 0.94);
+  border: 1px solid #facc15;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+  color: #fef08a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ak-disc-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.ak-stack-rem {
+  color: #fde047 !important;
+  font-weight: 700;
+}
+
+.ak-choice-card-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 7px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  text-align: center;
+}
+
+.ak-choice-card-wrap img {
+  width: 100%;
+  max-width: 84px;
+  border-radius: 6px;
+}
+
+.ak-choice-card-wrap strong {
+  font-size: 11px;
+  color: #fef08a;
+}
+
+.ak-choice-card-wrap small {
+  font-size: 10px;
+  color: var(--ak-sub);
+}
+
+.ak-supply-asst-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.ak-supply-asst-card,
+.ak-supply-asst-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  text-align: center;
+}
+
+.ak-supply-asst-card img {
+  width: 100%;
+  max-width: 68px;
+  border-radius: 5px;
+}
+
+.ak-supply-asst-card strong,
+.ak-supply-asst-empty strong {
+  font-size: 11px;
+  color: #f8fafc;
+}
+
+.ak-supply-asst-card small,
+.ak-supply-asst-empty span {
+  font-size: 9px;
+  color: var(--ak-sub);
+  line-height: 1.25;
+}
+
+.ak-supply-asst-card .ak-sa-eff.is-gold {
+  color: #fde047;
 }

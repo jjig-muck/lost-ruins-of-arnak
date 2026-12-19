@@ -525,7 +525,7 @@ export const ITEM_CARD_DEFS: ArnakCardDef[] = [
     vp: 1,
     travel: ['ship'],
     isFreeAction: true,
-    effectCode: 'free_2_coins_or_pass_3',
+    effectCode: 'free_2_coins',
     effectTextKo: '⚡ 코인 2개를 즉시 획득합니다.',
   },
   {
@@ -854,8 +854,8 @@ export const ARTIFACT_CARD_DEFS: ArnakCardDef[] = [
     vp: 1,
     travel: ['car'],
     isFreeAction: false,
-    effectCode: 'art_discard_draw_2_exile',
-    effectTextKo: '카드 1장을 버리고 2장 드로우(덱 맨 위 또는 아래 선택)합니다.',
+    effectCode: 'art_discard_refresh_2_asst',
+    effectTextKo: '카드 1장을 버리고 소진된 조수를 최대 2명 재준비합니다.',
   },
   {
     id: 'artifact-21',
@@ -1036,8 +1036,8 @@ export const ARTIFACT_CARD_DEFS: ArnakCardDef[] = [
     vp: 2,
     travel: ['ship'],
     isFreeAction: false,
-    effectCode: 'art_return_to_deck_top',
-    effectTextKo: '손이나 버림 더미의 카드 1장을 덱 맨 위에 놓습니다.',
+    effectCode: 'art_refresh_assistant',
+    effectTextKo: '소진된 조수 1명을 즉시 재준비합니다.',
   },
   {
     id: 'artifact-35',

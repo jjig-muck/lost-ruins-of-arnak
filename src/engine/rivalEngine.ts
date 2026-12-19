@@ -5,8 +5,8 @@ import {
   RIVAL_ACTION_TILES,
   RIVAL_BASE_TILES,
   RIVAL_OBJECTIVES,
-  SITE_SLOT_COSTS,
   TEMPLE_REACH_VP,
+  getSiteSlotMeta,
 } from '../data/arnakTiles';
 import type { ArnakGameState, RivalTileDef } from '../types/arnak';
 
@@ -143,13 +143,13 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
         const isUnexplored = candidate.siteDefId === null;
         if (isUnexplored) {
           const deck =
-            SITE_SLOT_COSTS[candidate.slotId]?.tier === 'level2'
+            getSiteSlotMeta(state.boardId, candidate.slotId)?.tier === 'level2'
               ? state.siteL2Deck
               : state.siteL1Deck;
           candidate.siteDefId = deck.shift() ?? null;
-          if (candidate.idolId) {
-            state.rival.idolsCount += 1;
-            candidate.idolId = null;
+          if (candidate.idolIds.length > 0) {
+            state.rival.idolsCount += candidate.idolIds.length;
+            candidate.idolIds = [];
           }
           if (state.guardianDeck.length > 0 && !candidate.guardianId) {
             candidate.guardianId = state.guardianDeck.shift() ?? null;

@@ -5,7 +5,7 @@ import {
   ALL_SITE_DEFS,
   GUARDIAN_MAP,
   RESEARCH_TRACKS,
-  SITE_SLOT_COSTS,
+  getSiteSlotMeta,
 } from '../data/arnakTiles';
 import { getActivePlayer, solveTravelPayment } from '../engine/arnakEngine';
 import type { ArnakGameState, BoardSlotSiteState, ResourceKey, TravelIcon } from '../types/arnak';
@@ -214,9 +214,10 @@ export function CardTravelModal({
   const { site } = dialog;
   const isUnexplored = site.siteDefId === null;
   const def = site.siteDefId ? ALL_SITE_DEFS[site.siteDefId] : null;
-  const slotMeta = SITE_SLOT_COSTS[site.slotId];
+  const slotMeta = getSiteSlotMeta(state.boardId, site.slotId);
   const guard = site.guardianId ? GUARDIAN_MAP[site.guardianId] : null;
   const isMyOccupied = site.occupants.includes(player.index);
+  const digDiscount = state.pendingDigDiscount;
 
   // 내 탐험가가 있고 수호자가 있으면 -> 수호자 극복 모드 우선 표시!
   const mode: 'discover' | 'dig' | 'overcome' =
@@ -227,9 +228,11 @@ export function CardTravelModal({
       ? guard.overcomeCost.travel ?? []
       : mode === 'discover' && slotMeta
         ? slotMeta.travelCost
-        : def
-          ? def.travelCost
-          : [];
+        : slotMeta
+          ? slotMeta.travelCost
+          : def
+            ? def.travelCost
+            : [];
 
   const requiredDiscardCount =
     mode === 'overcome' && guard ? guard.overcomeCost.discard ?? 0 : 0;
@@ -237,6 +240,11 @@ export function CardTravelModal({
   const pickedCards = pickedCardUids
     .map((u) => player.hand.find((c) => c.uid === u))
     .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+  const discountTravel = mode !== 'overcome' ? (digDiscount?.travelDiscount ?? []) : [];
+  const compassDiscount = mode === 'discover' ? (digDiscount?.compassDiscount ?? 0) : 0;
+  const needCompass =
+    mode === 'discover' && slotMeta ? Math.max(0, slotMeta.compassCost - compassDiscount) : 0;
 
   const travelCheck =
     requiredTravel.length > 0
@@ -246,11 +254,13 @@ export function CardTravelModal({
           player.floatingTravel,
           coinsForPlanes,
           player.allTravelPlaneThisRound,
+          discountTravel,
         )
       : { ok: pickedCards.length >= requiredDiscardCount };
 
-  const hasEnoughCompass =
-    mode === 'discover' && slotMeta ? player.resources.compass >= slotMeta.compassCost : true;
+  const hasEnoughCompass = mode === 'discover' ? player.resources.compass >= needCompass : true;
+  const isRedCave = mode === 'dig' && site.slotId === 'basic-5';
+  const redCaveMissingDiscard = isRedCave && player.hand.length - pickedCardUids.length < 1;
   const hasWorker = mode === 'overcome' ? true : player.workersAvailable > 0;
   const isOccupiedByOther = mode !== 'overcome' && site.occupants.length > 0;
   const guardResourceOk =
@@ -301,8 +311,28 @@ export function CardTravelModal({
             )}
 
             <div className="ak-sd-meta">
+              {mode !== 'overcome' && digDiscount && (
+                <div className="ak-float-travel-note">
+                  할인 적용 중 ({digDiscount.sourceLabel}): 이동{' '}
+                  {digDiscount.travelDiscount.map((t) => TRAVEL_EMOJI[t]).join('')}
+                  {digDiscount.compassDiscount > 0 ? ` · 신규 나침반 -${digDiscount.compassDiscount}` : ''}
+                </div>
+              )}
               {mode === 'discover' && slotMeta && (
-                <div>필요 나침반: {slotMeta.compassCost}개 (보유 {player.resources.compass}개)</div>
+                <div>
+                  필요 나침반: {needCompass}개
+                  {compassDiscount > 0 ? ` (기본 ${slotMeta.compassCost} - ${compassDiscount})` : ''} (보유{' '}
+                  {player.resources.compass}개)
+                </div>
+              )}
+              {isRedCave && (
+                <div className="ak-reward-line">보상: 손패 1장 버리기 → 보석 1개 획득</div>
+              )}
+              {redCaveMissingDiscard && (
+                <div className="ak-warn-box">
+                  <ShieldAlert size={13} />
+                  <span>이동 지불 후 버릴 손패가 없으면 보석을 얻지 못합니다.</span>
+                </div>
               )}
               {requiredTravel.length > 0 && (
                 <div>

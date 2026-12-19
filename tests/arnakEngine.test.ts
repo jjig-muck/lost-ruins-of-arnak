@@ -14,11 +14,13 @@ import {
   executePlaceIdolBonus,
   executePlayCard,
   executeResearch,
+  executeUseAssistant,
   executeUseGuardianBoon,
   getActivePlayer,
   resolvePendingChoice,
   solveTravelPayment,
 } from '../src/engine/arnakEngine';
+import { GUARDIAN_MAP, RESEARCH_BONUS_DEFS, SITE_L1_DEFS, SITE_L2_DEFS, getSiteSlotMeta } from '../src/data/arnakTiles';
 import { runRivalSingleTurn } from '../src/engine/rivalEngine';
 
 describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
@@ -103,14 +105,14 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     const site = disc.state.boardSites['l1-1'];
     assert.ok(site.siteDefId);
     assert.ok(site.guardianId);
-    assert.equal(site.idolId, null);
+    assert.equal(site.idolIds.length, 0);
     assert.equal(disc.state.players[0].idolsOnBoard, 1);
     assert.equal(disc.state.players[0].workersAvailable, 1);
   });
 
   it('6. 수호자를 극복하면 +5 VP 대상 목록에 오르고 1회 ⚡축복을 발동할 수 있다', () => {
     let s = createInitialGame({ seed: 606 });
-    s.boardSites['l1-1'].siteDefId = 'site-l6-1';
+    s.boardSites['l1-1'].siteDefId = 'site-l10-1';
     s.boardSites['l1-1'].guardianId = 'guardian-1'; // 버림1 + 나침반1 + 화살촉1
     s.boardSites['l1-1'].occupants = [0];
     s.players[0].resources.compass = 1;
@@ -249,5 +251,187 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     const finalScores = calculateFinalScores(s);
     assert.equal(finalScores.length, 2);
     assert.ok(finalScores.every((x) => typeof x.total === 'number'));
+  });
+
+  it('13. 붉은 동굴(basic-5)은 공포 없이 손패 1장을 버리고 보석 1개를 획득한다', () => {
+    const s = createInitialGame({ seed: 1313 });
+    const moveUid = s.players[0].hand[0].uid;
+    const discardCountBefore = s.players[0].discard.length;
+
+    const dig = executeDig(s, 'basic-5', [moveUid], 0);
+    assert.equal(dig.ok, true);
+    assert.equal(dig.state.players[0].discard.length, discardCountBefore); // 공포 없음
+    assert.equal(dig.state.players[0].resources.jewel, 0);
+    assert.equal(dig.state.pendingChoice?.kind, 'discard_from_hand');
+
+    const discardUid = dig.state.players[0].hand[0].uid;
+    const resolved = resolvePendingChoice(dig.state, { cardUid: discardUid });
+    assert.equal(resolved.ok, true);
+    assert.equal(resolved.state.players[0].resources.jewel, 1);
+    assert.equal(resolved.state.players[0].discard.length, 0);
+  });
+
+  it('14. 연구 할인 유물(고대 문양 단검·아라아누의 우상)은 구매 즉시 할인 연구 선택 모달이 열린다', () => {
+    const s = createInitialGame({ boardId: 'bird', seed: 1414 });
+    s.players[0].resources = { coin: 5, compass: 10, tablet: 0, arrowhead: 0, jewel: 0 };
+    s.market[0] = { uid: 'buy-blade', defId: 'artifact-10' }; // 화살촉1 or 석판2 할인
+    // 돋보기 1단계 비용 옵션 0: 나침반1+화살촉1 -> 화살촉1 할인 시 나침반1만 지불
+    const buyBlade = executeBuyCard(s, 0);
+    assert.equal(buyBlade.ok, true);
+    assert.equal(buyBlade.state.pendingChoice?.kind, 'research_with_discount');
+
+    const res1 = resolvePendingChoice(buyBlade.state, {
+      researchTrack: 'glass',
+      costIndex: 0,
+      discountIndex: 0,
+    });
+    assert.equal(res1.ok, true);
+    assert.equal(res1.state.players[0].glassTier, 1);
+
+    // 아라아누의 우상 (보석 1 할인) -> 돋보기 2단계 비용 옵션 0(보석 1) 무료 전진!
+    const s2 = cloneArnakState(res1.state);
+    s2.mainActionUsedThisTurn = false;
+    s2.pendingChoice = null;
+    s2.players[0].resources.compass = 5;
+    s2.market[0] = { uid: 'buy-ara', defId: 'artifact-27' };
+    const buyAra = executeBuyCard(s2, 0);
+    assert.equal(buyAra.ok, true);
+    assert.equal(buyAra.state.pendingChoice?.kind, 'research_with_discount');
+    const res2 = resolvePendingChoice(buyAra.state, {
+      researchTrack: 'glass',
+      costIndex: 0,
+      discountIndex: 0,
+    });
+    assert.equal(res2.ok, true);
+    assert.equal(res2.state.players[0].glassTier, 2);
+  });
+
+  it('15. 발굴 할인 도구(비행기)는 주요 행동을 소모하지 않고 할인 상태로 발굴/개척을 이어서 실행한다', () => {
+    const s = createInitialGame({ boardId: 'bird', seed: 1515 });
+    s.players[0].hand[0] = { uid: 'plane-card', defId: 'item-4' };
+    s.players[0].resources.compass = 1; // I단계 기본 3 - 비행기 할인 2 = 1
+    // 우상 및 발굴지 보상과 분리해 정확한 비용 차감(1 -> 0)을 검증
+    s.boardSites['l1-1'].idolIds = ['idol-1']; // 코인 +1
+    s.siteL1Deck[0] = 'site-l10-7'; // 보석 +1
+
+    const played = executePlayCard(s, 'plane-card');
+    assert.equal(played.ok, true);
+    assert.equal(played.state.mainActionUsedThisTurn, false);
+    assert.deepEqual(played.state.pendingDigDiscount?.travelDiscount, ['plane']);
+    assert.equal(played.state.pendingDigDiscount?.compassDiscount, 2);
+
+    const disc = executeDiscover(played.state, 'l1-1', [], 0);
+    assert.equal(disc.ok, true);
+    assert.equal(disc.state.pendingDigDiscount, null);
+    assert.equal(disc.state.mainActionUsedThisTurn, true);
+    assert.equal(disc.state.players[0].resources.compass, 0);
+    assert.equal(disc.state.players[0].resources.jewel, 1);
+  });
+
+  it('16. I단계(10장)/II단계(6장) 덱 분리, II단계 우상 2개, 뱀 사원 슬롯 비용 및 5단계 효과가 정확하다', () => {
+    assert.equal(SITE_L1_DEFS.length, 10);
+    assert.equal(SITE_L2_DEFS.length, 6);
+    assert.ok(SITE_L1_DEFS.every((d) => d.id.startsWith('site-l10-')));
+    assert.ok(SITE_L2_DEFS.every((d) => d.id.startsWith('site-l6-')));
+
+    assert.deepEqual(getSiteSlotMeta('bird', 'l2-2')?.travelCost, ['car', 'car']);
+    assert.deepEqual(getSiteSlotMeta('snake', 'l1-2')?.travelCost, ['boot', 'boot']);
+    assert.deepEqual(getSiteSlotMeta('snake', 'l2-2')?.travelCost, ['boot', 'plane']);
+
+    const snake = createInitialGame({ boardId: 'snake', seed: 1616 });
+    assert.equal(snake.boardSites['l2-1'].idolIds.length, 2);
+    assert.equal(snake.boardSites['l1-1'].idolIds.length, 1);
+
+    snake.players[0].resources.compass = 6;
+    snake.players[0].hand[0] = { uid: 'p1', defId: 'item-4' }; // plane 2
+    const disc2 = executeDiscover(snake, 'l2-1', ['p1'], 0);
+    assert.equal(disc2.ok, true);
+    assert.equal(disc2.state.players[0].idolsOnBoard, 2);
+    assert.equal(disc2.state.boardSites['l2-1'].idolIds.length, 0);
+
+    // 뱀 사원 돋보기 5단계: 조수 골드 업그레이드 / 노트북 5단계: 조수 재준비
+    const s5 = createInitialGame({ boardId: 'snake', seed: 1617 });
+    s5.players[0].glassTier = 4;
+    s5.players[0].bookTier = 4;
+    s5.players[0].assistants = [{ defId: 'assistant-1', gold: false, exhausted: true }];
+    s5.players[0].resources = { coin: 5, compass: 5, tablet: 5, arrowhead: 5, jewel: 5 };
+    const r5g = executeResearch(s5, 'glass', 0);
+    assert.equal(r5g.ok, true);
+    assert.equal(r5g.state.pendingChoice?.kind, 'upgrade_assistant');
+    const up = resolvePendingChoice(r5g.state, { assistantIdx: 0 });
+    assert.equal(up.state.players[0].assistants[0].gold, true);
+
+    const s5b = cloneArnakState(up.state);
+    s5b.mainActionUsedThisTurn = false;
+    s5b.players[0].assistants[0].exhausted = true;
+    const r5b = executeResearch(s5b, 'book', 0);
+    assert.equal(r5b.ok, true);
+    assert.equal(r5b.state.players[0].assistants[0].exhausted, false);
+  });
+
+  it('17. 조수 12종(3더미×4장), assistant-3 신발 지불, 공급처 조수 연계 유물이 동작한다', () => {
+    const s = createInitialGame({ seed: 1717 });
+    assert.equal(s.assistantStacks.length, 3);
+    assert.equal(s.assistantStacks.reduce((sum, st) => sum + st.length, 0), 12);
+
+    // assistant-3 실버: 신발 지불 후 화살촉 획득
+    s.players[0].assistants = [{ defId: 'assistant-3', gold: false, exhausted: false }];
+    const use3 = executeUseAssistant(s, 0, 'resource');
+    assert.equal(use3.ok, true);
+    assert.equal(use3.state.pendingChoice?.kind, 'pay_boot_for_arrowhead');
+    const paid = resolvePendingChoice(use3.state, { cardUid: use3.state.players[0].hand[0].uid });
+    assert.equal(paid.ok, true);
+    assert.equal(paid.state.players[0].resources.arrowhead, 1);
+
+    // assistant-7 골드 이동: 비행기 2개
+    const s7 = cloneArnakState(paid.state);
+    s7.players[0].assistants = [{ defId: 'assistant-7', gold: true, exhausted: false }];
+    const use7 = executeUseAssistant(s7, 0, 'travel');
+    assert.deepEqual(use7.state.players[0].floatingTravel, ['plane', 'plane']);
+
+    // artifact-6(고대 항아리 와인): 코인 +1 + 공급처 조수 골드 효과
+    const sWine = createInitialGame({ seed: 1718 });
+    sWine.assistantStacks[0][0] = 'assistant-1'; // 골드: 코인 +3
+    sWine.players[0].resources.compass = 5;
+    sWine.market[0] = { uid: 'wine', defId: 'artifact-6' };
+    const buyWine = executeBuyCard(sWine, 0);
+    assert.equal(buyWine.ok, true);
+    assert.equal(buyWine.state.players[0].resources.coin, 3); // 기본2 + 와인1
+    assert.equal(buyWine.state.pendingChoice?.kind, 'use_supply_assistant');
+    const useSup = resolvePendingChoice(buyWine.state, { stackIndex: 0 });
+    assert.equal(useSup.state.players[0].resources.coin, 6); // +3
+  });
+
+  it('18. 연구 보너스 18개(뒷면 제외), 수호자 12/15 코인 비용, 다용도 칼 및 별자리판이 정확하다', () => {
+    assert.equal(RESEARCH_BONUS_DEFS.length, 18);
+    assert.equal(GUARDIAN_MAP['guardian-12'].overcomeCost.resources?.coin, 1);
+    assert.equal(GUARDIAN_MAP['guardian-15'].overcomeCost.resources?.coin, 1);
+
+    // 다용도 칼: 서로 다른 2개 선택
+    const s = createInitialGame({ seed: 1818 });
+    s.players[0].hand[0] = { uid: 'knife', defId: 'item-24' };
+    const k1 = executePlayCard(s, 'knife');
+    assert.equal(k1.state.pendingChoice?.kind, 'army_knife_pick');
+    const k2 = resolvePendingChoice(k1.state, { optionId: 'coin' });
+    const k3 = resolvePendingChoice(k2.state, { optionId: 'tablet' });
+    assert.equal(k3.state.players[0].resources.coin, 3);
+    assert.equal(k3.state.players[0].resources.tablet, 1);
+    assert.equal(k3.state.pendingChoice, null);
+
+    // 별자리판: 코인1 지불 후 서로 다른 기본 캠프 2곳 선택
+    const sStar = createInitialGame({ seed: 1819 });
+    sStar.players[0].resources.coin = 2;
+    sStar.players[0].hand[0] = { uid: 'star', defId: 'artifact-30' };
+    sStar.players[0].resources.tablet = 1;
+    const st1 = executePlayCard(sStar, 'star');
+    assert.equal(st1.state.pendingChoice?.kind, 'activate_site_free');
+    const st2 = resolvePendingChoice(st1.state, { slotId: 'basic-1' });
+    assert.equal(st2.state.pendingChoice?.kind, 'activate_site_free');
+    const dupBlocked = resolvePendingChoice(st2.state, { slotId: 'basic-1' });
+    assert.equal(dupBlocked.ok, false);
+    const st3 = resolvePendingChoice(st2.state, { slotId: 'basic-2' });
+    assert.equal(st3.ok, true);
+    assert.equal(st3.state.players[0].resources.coin, 3); // 2-1+2
+    assert.equal(st3.state.players[0].resources.compass, 2);
   });
 });

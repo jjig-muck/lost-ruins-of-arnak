@@ -1,18 +1,20 @@
 import { ALL_CARD_DEFS } from '../data/arnakCards';
-import { ALL_SITE_DEFS, GUARDIAN_MAP, IDOL_MAP, SITE_SLOT_COSTS } from '../data/arnakTiles';
-import type { BoardSlotSiteState } from '../types/arnak';
+import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP, IDOL_MAP, getSiteSlotMeta } from '../data/arnakTiles';
+import type { BoardSlotSiteState, TempleBoardId } from '../types/arnak';
 import { TRAVEL_EMOJI, TRAVEL_LABEL_KO, assetUrl } from '../utils/assets';
 
 export type ArnakHoverTarget =
   | { kind: 'card'; defId: string }
   | { kind: 'site'; site: BoardSlotSiteState }
-  | { kind: 'guardian'; guardianId: string };
+  | { kind: 'guardian'; guardianId: string }
+  | { kind: 'assistant'; defId: string; remaining: number };
 
 interface HoverPreviewOverlayProps {
   target: ArnakHoverTarget | null;
+  boardId?: TempleBoardId;
 }
 
-export function HoverPreviewOverlay({ target }: HoverPreviewOverlayProps) {
+export function HoverPreviewOverlay({ target, boardId = 'bird' }: HoverPreviewOverlayProps) {
   if (!target) return null;
 
   if (target.kind === 'card') {
@@ -62,11 +64,29 @@ export function HoverPreviewOverlay({ target }: HoverPreviewOverlayProps) {
     );
   }
 
+  if (target.kind === 'assistant') {
+    const asst = ASSISTANT_MAP[target.defId];
+    if (!asst) return null;
+    return (
+      <div className="ak-hover-overlay">
+        <div className="ak-hover-box">
+          <img src={assetUrl(asst.silverImagePath)} alt={asst.nameKo} className="ak-hover-sq-img" />
+          <div className="ak-hover-meta">
+            <span className="ak-hover-tag">조수 · 더미 {target.remaining}명 남음</span>
+            <strong>{asst.nameKo}</strong>
+            <p>실버: {asst.silverTextKo}</p>
+            <p>골드: {asst.goldTextKo}</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const { site } = target;
   const def = site.siteDefId ? ALL_SITE_DEFS[site.siteDefId] : null;
-  const slotMeta = SITE_SLOT_COSTS[site.slotId];
+  const slotMeta = getSiteSlotMeta(boardId, site.slotId);
   const guard = site.guardianId ? GUARDIAN_MAP[site.guardianId] : null;
-  const idol = site.idolId ? IDOL_MAP[site.idolId] : null;
+  const idols = site.idolIds.map((id) => IDOL_MAP[id]).filter(Boolean);
 
   return (
     <div className="ak-hover-overlay">
@@ -85,13 +105,15 @@ export function HoverPreviewOverlay({ target }: HoverPreviewOverlayProps) {
           <strong>{def ? def.nameKo : '미개척 유적지'}</strong>
           <div className="ak-hover-travel">
             비용:{' '}
-            {def
-              ? def.travelCost.map((t) => `${TRAVEL_EMOJI[t]} ${TRAVEL_LABEL_KO[t]}`).join(' + ')
-              : slotMeta
-                ? `나침반 ${slotMeta.compassCost} + ${slotMeta.travelCost.map((t) => TRAVEL_EMOJI[t]).join('')}`
+            {slotMeta
+              ? `${def ? '' : `나침반 ${slotMeta.compassCost} + `}${slotMeta.travelCost.map((t) => `${TRAVEL_EMOJI[t]} ${TRAVEL_LABEL_KO[t]}`).join(' + ')}`
+              : def
+                ? def.travelCost.map((t) => `${TRAVEL_EMOJI[t]} ${TRAVEL_LABEL_KO[t]}`).join(' + ')
                 : ''}
           </div>
-          {idol && <p>발견 보너스: 우상 1개 ({idol.textKo})</p>}
+          {idols.length > 0 && (
+            <p>발견 보너스: 우상 {idols.length}개 ({idols.map((i) => i.textKo).join(', ')})</p>
+          )}
           {guard && <p className="is-warn">출현 수호자: {guard.nameKo} ({guard.boonTextKo})</p>}
         </div>
       </div>

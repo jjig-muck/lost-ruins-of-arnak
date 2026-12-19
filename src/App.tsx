@@ -11,6 +11,7 @@ import { MobileHud } from './components/MobileHud';
 import { ALL_CARD_DEFS } from './data/arnakCards';
 import { ALL_SITE_DEFS } from './data/arnakTiles';
 import {
+  clearPendingDigDiscount,
   createInitialGame,
   executeBuyCard,
   executeBuyTempleTile,
@@ -289,6 +290,14 @@ export function App() {
                 commitState(res.state);
               }
             }}
+            onTapAssistantSupply={() => {
+              playSound('tap');
+              setDrawerTab('rival');
+            }}
+            onCancelDigDiscount={() => {
+              playSound('tap');
+              commitState(clearPendingDigDiscount(gameState));
+            }}
             onHoverTarget={setHoverTarget}
           />
 
@@ -442,7 +451,7 @@ export function App() {
           onBackToLobby={() => setGameState(null)}
         />
 
-        <HoverPreviewOverlay target={hoverTarget} />
+        <HoverPreviewOverlay target={hoverTarget} boardId={gameState.boardId} />
       </div>
     </div>
   );

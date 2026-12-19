@@ -50,7 +50,7 @@ export function CampDrawer({
   onRestart,
   onBackToLobby,
 }: CampDrawerProps) {
-  const [dualChoiceIds] = useState(new Set(['assistant-4', 'assistant-7', 'assistant-8', 'assistant-9', 'assistant-10']));
+  const [dualChoiceIds] = useState(new Set(['assistant-7', 'assistant-8', 'assistant-9', 'assistant-10']));
 
   if (!openTab) return null;
   const player = getActivePlayer(state);
@@ -151,9 +151,23 @@ export function CampDrawer({
                       const def = ASSISTANT_MAP[inst.defId];
                       const img = inst.gold ? def.goldImagePath : def.silverImagePath;
                       const txt = inst.gold ? def.goldTextKo : def.silverTextKo;
-                      const isDual = dualChoiceIds.has(def.id);
+                      const isDual = dualChoiceIds.has(def.id) || (def.id === 'assistant-4' && inst.gold);
                       const disabled =
                         inst.exhausted || (!def.isFreeAction && state.mainActionUsedThisTurn);
+                      const primaryLabel =
+                        def.id === 'assistant-10'
+                          ? '도구 할인'
+                          : def.id === 'assistant-4' && inst.gold
+                            ? '화살촉'
+                            : isDual
+                              ? '자원'
+                              : '발동';
+                      const secondaryLabel =
+                        def.id === 'assistant-10'
+                          ? '유물 할인'
+                          : def.id === 'assistant-4' && inst.gold
+                            ? '보석'
+                            : '이동';
 
                       return (
                         <div key={`${inst.defId}-${idx}`} className={`ak-asst-card ${inst.exhausted ? 'is-used' : ''}`}>
@@ -170,7 +184,7 @@ export function CampDrawer({
                                 disabled={disabled}
                                 onClick={() => onUseAssistant(idx, 'resource')}
                               >
-                                {inst.exhausted ? '사용 완료' : isDual ? '자원·도구' : '발동'}
+                                {inst.exhausted ? '사용 완료' : primaryLabel}
                               </button>
                               {isDual && !inst.exhausted && (
                                 <button
@@ -179,7 +193,7 @@ export function CampDrawer({
                                   disabled={disabled}
                                   onClick={() => onUseAssistant(idx, 'travel')}
                                 >
-                                  이동·유물
+                                  {secondaryLabel}
                                 </button>
                               )}
                             </div>
@@ -283,6 +297,38 @@ export function CampDrawer({
               ) : (
                 <p className="ak-empty-note">2인 로컬 핫시트 모드 진행 중입니다.</p>
               )}
+
+              <div className="ak-camp-sec">
+                <div className="ak-sec-head">
+                  <strong>
+                    조수 공급처 ({state.assistantStacks.reduce((sum, st) => sum + st.length, 0)}/12명 남음)
+                  </strong>
+                  <span>원작 기본판 12종 (3더미×4장)</span>
+                </div>
+                <div className="ak-supply-asst-grid">
+                  {state.assistantStacks.map((stack, sIdx) => {
+                    const topId = stack[0];
+                    if (!topId) {
+                      return (
+                        <div key={sIdx} className="ak-supply-asst-empty">
+                          <strong>더미 {sIdx + 1}</strong>
+                          <span>모두 소진됨</span>
+                        </div>
+                      );
+                    }
+                    const def = ASSISTANT_MAP[topId];
+                    return (
+                      <div key={sIdx} className="ak-supply-asst-card">
+                        <img src={assetUrl(def.silverImagePath)} alt={def.nameKo} />
+                        <strong>{def.nameKo}</strong>
+                        <small>더미 {sIdx + 1} · {stack.length}명 남음</small>
+                        <small className="ak-sa-eff">실버: {def.silverTextKo}</small>
+                        <small className="ak-sa-eff is-gold">골드: {def.goldTextKo}</small>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
 
               <div className="ak-camp-sec">
                 <div className="ak-sec-head">

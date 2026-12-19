@@ -35,7 +35,21 @@ export function loadArnakGame(): { summary: SavedArnakSummary; state: ArnakGameS
     if (!parsed?.summary || !parsed?.state || !Array.isArray(parsed.state.players)) {
       return null;
     }
-    return { summary: parsed.summary, state: parsed.state };
+    const migratedState = parsed.state as ArnakGameState & {
+      boardSites: Record<string, ArnakGameState['boardSites'][string] & { idolId?: string | null }>;
+    };
+    if (migratedState.pendingDigDiscount === undefined) {
+      migratedState.pendingDigDiscount = null;
+    }
+    if (migratedState.boardSites) {
+      for (const site of Object.values(migratedState.boardSites)) {
+        if (!Array.isArray(site.idolIds)) {
+          site.idolIds = site.idolId ? [site.idolId] : [];
+          delete site.idolId;
+        }
+      }
+    }
+    return { summary: parsed.summary, state: migratedState };
   } catch {
     return null;
   }

@@ -23,6 +23,7 @@ export type CardEffectCode =
   | 'buy_artifact_3_discount' // 나침반 -3 할인으로 유물 구매 (덱 위 포함)
   | 'exile_self_plane_dig' // 자체 추방 후 비행기 할인 발굴(신규 시 나침반 -3)
   | 'free_2_coins_or_pass_3' // ⚡ 2코인 (또는 패스 시 3코인)
+  | 'free_2_coins' // ⚡ 2코인 (사금 접시)
   | 'draw_1_ship_discount_dig' // 1드로우 후 배 할인(-1) 발굴
   | 'compass_to_jewel' // 나침반 1 -> 보석 1
   | 'draw_2' // 카드 2장 드로우
@@ -71,7 +72,7 @@ export type CardEffectCode =
   | 'art_exile_arrowhead' // 1장 추방 + 화살촉 1
   | 'art_free_basic_twice' // 기본 발굴지 무료 배치 후 2회 발동
   | 'art_pay_compass_l2_stack' // 나침반 1 지불 후 II단계 더미 맨 위 발동
-  | 'art_discard_draw_2_exile' // 1버림 + 2드로우
+  | 'art_discard_refresh_2_asst' // 1버림 + 조수 최대 2명 재준비 (신성한 북)
   | 'art_2_coins_silver_supply_assistant' // 코인 2 + 공급처 조수 실버 효과
   | 'art_fear_coin_3_tablets' // 공포 1 + 코인 1 + 석판 3
   | 'art_move_guardian_activate' // 수호자 없는 비어있는 곳으로 내 탐험가 이동 + 발동
@@ -85,7 +86,7 @@ export type CardEffectCode =
   | 'art_no_fear_round' // 이번 라운드 수호자 공포 면제
   | 'art_upgrade_2_coins' // 자원 업그레이드 + 코인 2
   | 'art_fear_2_arrowheads' // 공포 1 + 화살촉 2
-  | 'art_return_to_deck_top' // 카드 1장 덱 맨 위로
+  | 'art_refresh_assistant' // 소진된 조수 1명 재준비 (의식용 딸랑이)
   | 'art_draw_3_keep_1_top_1'; // 3장 보고 1장 손에, 1장 덱 맨위, 나머지 버림
 
 export interface ArnakCardDef {
@@ -117,6 +118,11 @@ export interface ResourceBundle {
   draw?: number;
   exile?: number;
   upgrade?: number;
+  discardForReward?: ResourceBundle;
+  choiceCompass2OrFreeItem?: boolean;
+  refreshAssistant?: number;
+  hireAssistant?: boolean;
+  upgradeAssistant?: boolean;
 }
 
 export interface SiteDef {
@@ -156,7 +162,7 @@ export interface IdolDef {
   id: string;
   imagePath: string;
   nameKo: string;
-  bonus: 'coin' | 'compass' | 'tablet' | 'exile' | 'upgrade' | 'draw_basic';
+  bonus: 'coin' | 'compass' | 'tablet' | 'exile' | 'upgrade' | 'refresh_assistant';
   textKo: string;
 }
 
@@ -177,6 +183,7 @@ export interface ResearchTierDef {
   bookReward: ResourceBundle & {
     hireAssistant?: boolean;
     upgradeAssistant?: boolean;
+    refreshAssistant?: number;
     freeArtifact?: boolean;
     freeGuardian?: boolean;
     activateLevel1?: boolean;
@@ -189,7 +196,7 @@ export interface BoardSlotSiteState {
   tier: 'basic' | 'level1' | 'level2';
   siteDefId: string | null; // basic은 고정, 미개척지는 null -> 탐험 시 공개
   guardianId: string | null; // 현재 놓인 수호자
-  idolId: string | null; // 미발견 시 우상 보유 여부 (발견 시 플레이어가 획득)
+  idolIds: string[]; // 미발견 시 우상 보유 목록 (I단계 1개, II단계 2개)
   occupants: number[]; // 플레이어 인덱스 목록 (기본 캠프는 복수 가능할 때, 일반은 1명)
 }
 
@@ -209,6 +216,7 @@ export type PendingChoice =
       count: number;
       sourceLabel: string;
       thenReward?: ResourceBundle;
+      thenPendingChoice?: PendingChoice;
     }
   | {
       kind: 'discard_from_hand';
@@ -239,6 +247,9 @@ export type PendingChoice =
       allowedTiers: Array<'basic' | 'level1' | 'level2'>;
       mustBeEmpty: boolean;
       times?: number;
+      excludedSlotIds?: string[];
+      onlyMyOccupied?: boolean;
+      placeWorkerFree?: boolean;
       sourceLabel: string;
     }
   | {
@@ -266,6 +277,46 @@ export type PendingChoice =
       keepCount: number;
       topDeckCount: number;
       discardRest: boolean;
+      step?: 'keep' | 'top_deck';
+      sourceLabel: string;
+    }
+  | {
+      kind: 'research_with_discount';
+      discountOptions: Array<Partial<Record<ResourceKey, number>>>;
+      sourceLabel: string;
+    }
+  | {
+      kind: 'use_supply_assistant';
+      gold: boolean;
+      sourceLabel: string;
+    }
+  | {
+      kind: 'exchange_assistant';
+      sourceLabel: string;
+    }
+  | {
+      kind: 'pick_exiled_item';
+      sourceLabel: string;
+    }
+  | {
+      kind: 'choose_binary_option';
+      titleKo: string;
+      options: Array<{ id: string; labelKo: string }>;
+      sourceLabel: string;
+    }
+  | {
+      kind: 'army_knife_pick';
+      remaining: number;
+      chosen: Array<'exile' | 'coin' | 'tablet'>;
+      sourceLabel: string;
+    }
+  | {
+      kind: 'refresh_assistant';
+      count: number;
+      sourceLabel: string;
+    }
+  | {
+      kind: 'pay_boot_for_arrowhead';
       sourceLabel: string;
     };
 
@@ -348,6 +399,11 @@ export interface ArnakGameState {
   templeSupply: { vp11: number; vp6: number; vp2: number };
   boardSites: Record<string, BoardSlotSiteState>;
   pendingChoice: PendingChoice | null;
+  pendingDigDiscount: {
+    travelDiscount: TravelIcon[];
+    compassDiscount: number;
+    sourceLabel: string;
+  } | null;
   phase: 'playing' | 'round_end' | 'game_over';
   logs: ActionLog[];
   seed: number;

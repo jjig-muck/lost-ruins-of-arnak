@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
 import { ALL_CARD_DEFS } from '../data/arnakCards';
-import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP, RESEARCH_BONUS_MAP, SITE_SLOT_COSTS } from '../data/arnakTiles';
+import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP, RESEARCH_BONUS_MAP, getSiteSlotMeta } from '../data/arnakTiles';
 import {
   ASSISTANT_STACK_COORDS,
   BOARD_SITE_COORDS,
@@ -22,6 +22,8 @@ interface ArnakBoardStageProps {
   onTapSite: (site: BoardSlotSiteState) => void;
   onTapResearch: () => void;
   onTapTempleTile: (vp: 11 | 6 | 2) => void;
+  onTapAssistantSupply: () => void;
+  onCancelDigDiscount: () => void;
   onHoverTarget: (target: ArnakHoverTarget | null) => void;
 }
 
@@ -31,6 +33,8 @@ export function ArnakBoardStage({
   onTapSite,
   onTapResearch,
   onTapTempleTile,
+  onTapAssistantSupply,
+  onCancelDigDiscount,
   onHoverTarget,
 }: ArnakBoardStageProps) {
   const [preset, setPreset] = useState<CameraPresetId>('all');
@@ -118,6 +122,18 @@ export function ArnakBoardStage({
           </button>
         </div>
       </div>
+
+      {/* 할인 발굴 진행 중 안내 배너 */}
+      {state.pendingDigDiscount && (
+        <div className="ak-dig-discount-banner">
+          <span>
+            할인 발굴 중 ({state.pendingDigDiscount.sourceLabel}) · 보드에서 발굴지를 선택하세요
+          </span>
+          <button type="button" className="ak-btn ak-btn-ghost ak-xs-btn" onClick={onCancelDigDiscount}>
+            취소/종료
+          </button>
+        </div>
+      )}
 
       {/* 보드 뷰포트 (드래그 팬 지원) */}
       <div
@@ -216,8 +232,9 @@ export function ArnakBoardStage({
             const coord = BOARD_SITE_COORDS[site.slotId];
             if (!coord) return null;
             const def = site.siteDefId ? ALL_SITE_DEFS[site.siteDefId] : null;
-            const slotMeta = SITE_SLOT_COSTS[site.slotId];
+            const slotMeta = getSiteSlotMeta(state.boardId, site.slotId);
             const isHighlighted =
+              state.pendingDigDiscount !== null ||
               state.pendingChoice?.kind === 'activate_site_free' ||
               state.pendingChoice?.kind === 'relocate_worker' ||
               (state.pendingChoice?.kind === 'overcome_guardian_free' && site.guardianId !== null);
@@ -271,13 +288,18 @@ export function ArnakBoardStage({
                   </span>
                 )}
 
-                {site.idolId && (
-                  <img
-                    src={assetUrl('tokens/idol-back.png')}
-                    alt="우상"
-                    className="ak-site-idol"
-                    draggable={false}
-                  />
+                {site.idolIds.length > 0 && (
+                  <div className="ak-site-idol-wrap">
+                    <img
+                      src={assetUrl('tokens/idol-back.png')}
+                      alt={`우상 ${site.idolIds.length}개`}
+                      className="ak-site-idol"
+                      draggable={false}
+                    />
+                    {site.idolIds.length > 1 && (
+                      <span className="ak-site-idol-cnt">×{site.idolIds.length}</span>
+                    )}
+                  </div>
                 )}
 
                 {site.guardianId && (
@@ -402,21 +424,36 @@ export function ArnakBoardStage({
             );
           })}
 
-          {/* 조수 공급처 3더미 (우측 하단 표시) */}
+          {/* 조수 공급처 3더미 (우측 하단 클릭·호버 조회 가능) */}
           {state.assistantStacks.map((stack, sIdx) => {
             const topId = stack[0];
             const coord = ASSISTANT_STACK_COORDS[sIdx];
             if (!topId || !coord) return null;
             const def = ASSISTANT_MAP[topId];
             return (
-              <div
+              <button
                 key={sIdx}
+                type="button"
                 className="ak-board-assistant"
                 style={{ left: `${coord.x * 100}%`, top: `${coord.y * 100}%` }}
+                onClick={() => {
+                  clearHold();
+                  onTapAssistantSupply();
+                }}
+                onPointerEnter={(e) => {
+                  if (e.pointerType !== 'touch') {
+                    onHoverTarget({ kind: 'assistant', defId: topId, remaining: stack.length });
+                  }
+                }}
+                onPointerLeave={() => onHoverTarget(null)}
+                onTouchStart={() => startHold({ kind: 'assistant', defId: topId, remaining: stack.length })}
+                onTouchEnd={clearHold}
+                onTouchCancel={clearHold}
+                aria-label={`조수 공급처: ${def.nameKo} (${stack.length}명 남음)`}
               >
                 <img src={assetUrl(def.silverImagePath)} alt={def.nameKo} draggable={false} />
                 <span>{stack.length}</span>
-              </div>
+              </button>
             );
           })}
         </div>

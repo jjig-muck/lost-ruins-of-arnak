@@ -42,164 +42,195 @@ export const BASIC_CAMPS: SiteDef[] = [
   {
     id: 'basic-5',
     tier: 'basic',
-    nameKo: '붉은 동굴 (보석+공포)',
+    nameKo: '붉은 동굴 (1버림→보석)',
     travelCost: ['boot'],
-    reward: { jewel: 1, fear: 1 },
+    reward: { discardForReward: { jewel: 1 } },
   },
 ];
 
-/** 보드 미개척지 12곳의 이동 비용 규격 */
-export const SITE_SLOT_COSTS: Record<string, { tier: 'level1' | 'level2'; compassCost: number; travelCost: ('boot' | 'ship' | 'car' | 'plane')[] }> = {
-  // I단계 발굴지 상단 4곳
-  'l1-1': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
-  'l1-2': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
-  'l1-3': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
-  'l1-4': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
-  // I단계 발굴지 하단 4곳
-  'l1-5': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
-  'l1-6': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
-  'l1-7': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
-  'l1-8': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
-  // II단계 발굴지 상단 4곳
-  'l2-1': { tier: 'level2', compassCost: 6, travelCost: ['car', 'car'] },
-  'l2-2': { tier: 'level2', compassCost: 6, travelCost: ['car', 'ship'] },
-  'l2-3': { tier: 'level2', compassCost: 6, travelCost: ['ship', 'ship'] },
-  'l2-4': { tier: 'level2', compassCost: 6, travelCost: ['ship', 'ship'] },
+export type SiteSlotMeta = {
+  tier: 'level1' | 'level2';
+  compassCost: number;
+  travelCost: ('boot' | 'ship' | 'car' | 'plane')[];
 };
 
-/** I단계 발굴지 6종 (Site L6 1~6 실물 매핑) */
+/** 보드별 미개척지 12곳의 이동 비용 규격 (새 사원 / 뱀 사원 실물 보드 대조) */
+export const SITE_SLOT_COSTS_BY_BOARD: Record<TempleBoardId, Record<string, SiteSlotMeta>> = {
+  bird: {
+    // I단계 발굴지 상단 4곳
+    'l1-1': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-2': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-3': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    'l1-4': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    // I단계 발굴지 하단 4곳
+    'l1-5': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-6': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-7': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    'l1-8': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    // II단계 발굴지 상단 4곳
+    'l2-1': { tier: 'level2', compassCost: 6, travelCost: ['car', 'car'] },
+    'l2-2': { tier: 'level2', compassCost: 6, travelCost: ['car', 'car'] },
+    'l2-3': { tier: 'level2', compassCost: 6, travelCost: ['ship', 'ship'] },
+    'l2-4': { tier: 'level2', compassCost: 6, travelCost: ['ship', 'ship'] },
+  },
+  snake: {
+    // I단계 발굴지 상단 4곳
+    'l1-1': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-2': { tier: 'level1', compassCost: 3, travelCost: ['boot', 'boot'] },
+    'l1-3': { tier: 'level1', compassCost: 3, travelCost: ['plane'] },
+    'l1-4': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    // I단계 발굴지 하단 4곳
+    'l1-5': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-6': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-7': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    'l1-8': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    // II단계 발굴지 상단 4곳
+    'l2-1': { tier: 'level2', compassCost: 6, travelCost: ['car', 'car'] },
+    'l2-2': { tier: 'level2', compassCost: 6, travelCost: ['boot', 'plane'] },
+    'l2-3': { tier: 'level2', compassCost: 6, travelCost: ['car', 'ship'] },
+    'l2-4': { tier: 'level2', compassCost: 6, travelCost: ['ship', 'ship'] },
+  },
+};
+
+export const SITE_SLOT_COSTS = SITE_SLOT_COSTS_BY_BOARD.bird;
+
+export function getSiteSlotMeta(boardId: TempleBoardId, slotId: string): SiteSlotMeta | undefined {
+  return SITE_SLOT_COSTS_BY_BOARD[boardId]?.[slotId];
+}
+
+/** I단계 발굴지 10종 (Site L10 1~10 실물 PNG 1:1 매핑 — 단일 석상 아이콘) */
 export const SITE_L1_DEFS: SiteDef[] = [
   {
-    id: 'site-l6-1',
+    id: 'site-l10-1',
     tier: 'level1',
+    nameKo: '거목의 백색 첨탑',
+    imagePath: 'sites/site-l10-1.png',
+    travelCost: ['car'],
+    reward: { draw: 1, coin: 1, tablet: 1 },
+  },
+  {
+    id: 'site-l10-2',
+    tier: 'level1',
+    nameKo: '황금 문양 계단',
+    imagePath: 'sites/site-l10-2.png',
+    travelCost: ['car'],
+    reward: { tablet: 1, arrowhead: 1 },
+  },
+  {
+    id: 'site-l10-3',
+    tier: 'level1',
+    nameKo: '주홍 깃발의 동굴',
+    imagePath: 'sites/site-l10-3.png',
+    travelCost: ['car'],
+    reward: { fear: 1, tablet: 1, jewel: 1 },
+  },
+  {
+    id: 'site-l10-4',
+    tier: 'level1',
+    nameKo: '추락한 비행기 늪지',
+    imagePath: 'sites/site-l10-4.png',
+    travelCost: ['ship'],
+    reward: { choiceCompass2OrFreeItem: true },
+  },
+  {
+    id: 'site-l10-5',
+    tier: 'level1',
+    nameKo: '푸른 이끼 거석',
+    imagePath: 'sites/site-l10-5.png',
+    travelCost: ['car'],
+    reward: { coin: 1, arrowhead: 1 },
+  },
+  {
+    id: 'site-l10-6',
+    tier: 'level1',
+    nameKo: '심홍의 제사터',
+    imagePath: 'sites/site-l10-6.png',
+    travelCost: ['ship'],
+    reward: { fear: 1, compass: 1, jewel: 1 },
+  },
+  {
+    id: 'site-l10-7',
+    tier: 'level1',
+    nameKo: '붉은 수호상 유적',
+    imagePath: 'sites/site-l10-7.png',
+    travelCost: ['car'],
+    reward: { jewel: 1 },
+  },
+  {
+    id: 'site-l10-8',
+    tier: 'level1',
+    nameKo: '거대 뱀의 입구',
+    imagePath: 'sites/site-l10-8.png',
+    travelCost: ['ship'],
+    reward: { draw: 1, arrowhead: 1 },
+  },
+  {
+    id: 'site-l10-9',
+    tier: 'level1',
+    nameKo: '푸른 기둥의 성소',
+    imagePath: 'sites/site-l10-9.png',
+    travelCost: ['ship'],
+    reward: { compass: 1, arrowhead: 1 },
+  },
+  {
+    id: 'site-l10-10',
+    tier: 'level1',
+    nameKo: '고대수의 석문',
+    imagePath: 'sites/site-l10-10.png',
+    travelCost: ['ship'],
+    reward: { coin: 1, tablet: 2 },
+  },
+];
+
+/** II단계 발굴지 6종 (Site L6 1~6 실물 PNG 1:1 매핑 — 이중 석상 아이콘) */
+export const SITE_L2_DEFS: SiteDef[] = [
+  {
+    id: 'site-l6-1',
+    tier: 'level2',
     nameKo: '화살의 석탑',
     imagePath: 'sites/site-l6-1.png',
-    travelCost: ['car'],
+    travelCost: ['car', 'car'],
     reward: { arrowhead: 1, jewel: 1 },
   },
   {
     id: 'site-l6-2',
-    tier: 'level1',
+    tier: 'level2',
     nameKo: '붉은 부엉이 협곡',
     imagePath: 'sites/site-l6-2.png',
-    travelCost: ['car'],
+    travelCost: ['car', 'car'],
     reward: { tablet: 2, jewel: 1 },
   },
   {
     id: 'site-l6-3',
-    tier: 'level1',
+    tier: 'level2',
     nameKo: '석조 제단 유적',
     imagePath: 'sites/site-l6-3.png',
-    travelCost: ['ship'],
-    reward: { coin: 1, compass: 1, arrowhead: 1 },
+    travelCost: ['ship', 'ship'],
+    reward: { coin: 1, compass: 1, tablet: 1, arrowhead: 1 },
   },
   {
     id: 'site-l6-4',
-    tier: 'level1',
+    tier: 'level2',
     nameKo: '쌍둥이 돌다리',
     imagePath: 'sites/site-l6-4.png',
-    travelCost: ['ship'],
+    travelCost: ['ship', 'ship'],
     reward: { draw: 1, jewel: 1 },
   },
   {
     id: 'site-l6-5',
-    tier: 'level1',
+    tier: 'level2',
     nameKo: '신록의 침수 신전',
     imagePath: 'sites/site-l6-5.png',
-    travelCost: ['car'],
-    reward: { exile: 1, tablet: 1, arrowhead: 1 },
+    travelCost: ['car', 'car'],
+    reward: { fear: 1, tablet: 2, arrowhead: 2 },
   },
   {
     id: 'site-l6-6',
-    tier: 'level1',
+    tier: 'level2',
     nameKo: '구름 위 석성',
     imagePath: 'sites/site-l6-6.png',
-    travelCost: ['ship'],
+    travelCost: ['ship', 'ship'],
     reward: { compass: 2, jewel: 1 },
-  },
-];
-
-/** II단계 발굴지 10종 (Site L10 1~10 실물 매핑) */
-export const SITE_L2_DEFS: SiteDef[] = [
-  {
-    id: 'site-l10-1',
-    tier: 'level2',
-    nameKo: '거목의 백색 첨탑',
-    imagePath: 'sites/site-l10-1.png',
-    travelCost: ['car', 'car'],
-    reward: { draw: 1, coin: 1, jewel: 1 },
-  },
-  {
-    id: 'site-l10-2',
-    tier: 'level2',
-    nameKo: '황금 문양 계단',
-    imagePath: 'sites/site-l10-2.png',
-    travelCost: ['ship', 'ship'],
-    reward: { arrowhead: 1, jewel: 1 },
-  },
-  {
-    id: 'site-l10-3',
-    tier: 'level2',
-    nameKo: '주홍 깃발의 동굴',
-    imagePath: 'sites/site-l10-3.png',
-    travelCost: ['car', 'ship'],
-    reward: { tablet: 1, jewel: 1 },
-  },
-  {
-    id: 'site-l10-4',
-    tier: 'level2',
-    nameKo: '정글 늪지대 터',
-    imagePath: 'sites/site-l10-4.png',
-    travelCost: ['ship', 'ship'],
-    reward: { compass: 2, tablet: 1 },
-  },
-  {
-    id: 'site-l10-5',
-    tier: 'level2',
-    nameKo: '푸른 이끼 거석',
-    imagePath: 'sites/site-l10-5.png',
-    travelCost: ['car', 'car'],
-    reward: { coin: 1, arrowhead: 1, jewel: 1 },
-  },
-  {
-    id: 'site-l10-6',
-    tier: 'level2',
-    nameKo: '심홍의 제사터',
-    imagePath: 'sites/site-l10-6.png',
-    travelCost: ['car', 'ship'],
-    reward: { draw: 1, coin: 1, compass: 1, jewel: 1 },
-  },
-  {
-    id: 'site-l10-7',
-    tier: 'level2',
-    nameKo: '붉은 수호상 유적',
-    imagePath: 'sites/site-l10-7.png',
-    travelCost: ['car', 'car'],
-    reward: { jewel: 2 },
-  },
-  {
-    id: 'site-l10-8',
-    tier: 'level2',
-    nameKo: '거대 뱀의 입구',
-    imagePath: 'sites/site-l10-8.png',
-    travelCost: ['ship', 'ship'],
-    reward: { draw: 1, jewel: 1 },
-  },
-  {
-    id: 'site-l10-9',
-    tier: 'level2',
-    nameKo: '푸른 기둥의 성소',
-    imagePath: 'sites/site-l10-9.png',
-    travelCost: ['ship', 'ship'],
-    reward: { compass: 1, arrowhead: 2 },
-  },
-  {
-    id: 'site-l10-10',
-    tier: 'level2',
-    nameKo: '고대수의 석문',
-    imagePath: 'sites/site-l10-10.png',
-    travelCost: ['car', 'ship'],
-    reward: { coin: 1, tablet: 2 },
   },
 ];
 
@@ -301,7 +332,7 @@ export const GUARDIAN_DEFS: GuardianDef[] = [
     id: 'guardian-12',
     nameKo: '쌍두 늑대수',
     imagePath: 'guardians/guardian-12.png',
-    overcomeCost: { travel: ['boot'], resources: { arrowhead: 1 } },
+    overcomeCost: { travel: ['boot'], resources: { coin: 1, arrowhead: 1 } },
     boonType: 'travel_car',
     boonTextKo: '⚡ 자동차 이동 아이콘 1',
   },
@@ -325,7 +356,7 @@ export const GUARDIAN_DEFS: GuardianDef[] = [
     id: 'guardian-15',
     nameKo: '비취 거대 뱀',
     imagePath: 'guardians/guardian-15.png',
-    overcomeCost: { resources: { compass: 1, arrowhead: 1 } },
+    overcomeCost: { resources: { compass: 1, coin: 1, arrowhead: 1 } },
     boonType: 'travel_ship',
     boonTextKo: '⚡ 배 이동 아이콘 1',
   },
@@ -359,7 +390,7 @@ export const ASSISTANT_DEFS: AssistantDef[] = [
     silverImagePath: 'assistants/assistant-3.jpg',
     goldImagePath: 'assistants/assistant-3-gold.jpg',
     isFreeAction: true,
-    silverTextKo: '⚡ 신발 1 소비 → 화살촉 1 (또는 즉시 화살촉)',
+    silverTextKo: '⚡ 신발 1 소비 → 화살촉 1',
     goldTextKo: '⚡ 화살촉 1개 획득',
   },
   {
@@ -396,7 +427,7 @@ export const ASSISTANT_DEFS: AssistantDef[] = [
     goldImagePath: 'assistants/assistant-7-gold.jpg',
     isFreeAction: true,
     silverTextKo: '⚡ 코인 1 또는 비행기 1',
-    goldTextKo: '⚡ 코인 2 또는 비행기 1',
+    goldTextKo: '⚡ 코인 2 또는 비행기 2',
   },
   {
     id: 'assistant-8',
@@ -405,7 +436,7 @@ export const ASSISTANT_DEFS: AssistantDef[] = [
     goldImagePath: 'assistants/assistant-8-gold.jpg',
     isFreeAction: true,
     silverTextKo: '⚡ 나침반 1 또는 자동차 1',
-    goldTextKo: '⚡ 나침반 1 또는 자동차 1 (또는 2배)',
+    goldTextKo: '⚡ 코인 1+나침반 1 또는 자동차 2',
   },
   {
     id: 'assistant-9',
@@ -414,7 +445,7 @@ export const ASSISTANT_DEFS: AssistantDef[] = [
     goldImagePath: 'assistants/assistant-9-gold.jpg',
     isFreeAction: true,
     silverTextKo: '⚡ 나침반 1 또는 배 1',
-    goldTextKo: '⚡ 코인 1+나침반 1 또는 배 1',
+    goldTextKo: '⚡ 코인 1+나침반 1 또는 배 2',
   },
   {
     id: 'assistant-10',
@@ -465,21 +496,20 @@ export const IDOL_DEFS: IdolDef[] = Array.from({ length: 16 }, (_, idx) => {
   if (n === 10 || n === 15) {
     return { id: `idol-${n}`, imagePath: `tokens/idol-${n}.png`, nameKo: '연금 승급 우상', bonus: 'upgrade', textKo: '즉시 자원 1단계 업그레이드' };
   }
-  return { id: `idol-${n}`, imagePath: `tokens/idol-${n}.png`, nameKo: '탐험 기억 우상', bonus: 'draw_basic', textKo: '즉시 기본 발굴지 1회 발동' };
+  return { id: `idol-${n}`, imagePath: `tokens/idol-${n}.png`, nameKo: '조수 격려 우상', bonus: 'refresh_assistant', textKo: '즉시 조수 1명 재준비' };
 });
 
 export const IDOL_MAP = Object.fromEntries(IDOL_DEFS.map((x) => [x.id, x]));
 
-/** 연구 보너스 토큰 19종 */
-export const RESEARCH_BONUS_DEFS: ResearchBonusDef[] = Array.from({ length: 19 }, (_, idx) => {
+/** 연구 보너스 토큰 18종 (research-19는 뒷면 이미지이므로 제외) */
+export const RESEARCH_BONUS_DEFS: ResearchBonusDef[] = Array.from({ length: 18 }, (_, idx) => {
   const n = idx + 1;
   if (n <= 3) return { id: `research-${n}`, imagePath: `tokens/research-${n}.jpg`, reward: { compass: 1 }, textKo: '나침반 +1' };
   if (n <= 6) return { id: `research-${n}`, imagePath: `tokens/research-${n}.jpg`, reward: { draw: 1 }, textKo: '카드 1장 드로우' };
   if (n <= 9) return { id: `research-${n}`, imagePath: `tokens/research-${n}.jpg`, reward: { upgrade: 1 }, textKo: '자원 1단계 업그레이드' };
   if (n <= 12) return { id: `research-${n}`, imagePath: `tokens/research-${n}.jpg`, reward: { coin: 1 }, textKo: '코인 +1' };
   if (n <= 15) return { id: `research-${n}`, imagePath: `tokens/research-${n}.jpg`, reward: { tablet: 1 }, textKo: '석판 +1' };
-  if (n <= 18) return { id: `research-${n}`, imagePath: `tokens/research-${n}.jpg`, reward: { exile: 1 }, textKo: '카드 1장 추방' };
-  return { id: `research-${n}`, imagePath: `tokens/research-${n}.jpg`, reward: { jewel: 1 }, textKo: '보석 +1' };
+  return { id: `research-${n}`, imagePath: `tokens/research-${n}.jpg`, reward: { exile: 1 }, textKo: '카드 1장 추방' };
 });
 
 export const RESEARCH_BONUS_MAP = Object.fromEntries(RESEARCH_BONUS_DEFS.map((r) => [r.id, r]));
@@ -631,7 +661,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       tier: 4,
       costs: [{ idol: 1 }],
       glassVp: 4,
-      glassReward: { hireAssistant: true } as unknown as ResearchTierDef['glassReward'],
+      glassReward: { hireAssistant: true },
       glassTextKo: '4VP · 실버 조수 고용',
       bookVp: 5,
       bookReward: { freeArtifact: true },
@@ -641,11 +671,11 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       tier: 5,
       costs: [{ arrowhead: 2 }, { tablet: 1, jewel: 1 }],
       glassVp: 5,
-      glassReward: { upgrade: 1 },
-      glassTextKo: '5VP · 자원 업그레이드',
+      glassReward: { upgradeAssistant: true },
+      glassTextKo: '5VP · 조수 골드 업그레이드',
       bookVp: 8,
-      bookReward: { activateLevel1: true },
-      bookTextKo: '8VP · I단계 발굴지 무료 발동',
+      bookReward: { refreshAssistant: 1 },
+      bookTextKo: '8VP · 조수 1명 재준비',
     },
     {
       tier: 6,
