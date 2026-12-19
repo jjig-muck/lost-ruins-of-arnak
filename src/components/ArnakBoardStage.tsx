@@ -385,9 +385,14 @@ export function ArnakBoardStage({
             const playersGlassHere = state.players.filter((p) => p.glassTier === tier);
             const playersBookHere = state.players.filter((p) => p.bookTier === tier);
             const rivalGlassHere = state.rival.active && state.rival.glassTier === tier;
-            const bonus = state.researchBonusSlots.find(
+            const bonusTokensHere = state.researchBonusSlots.filter(
               (b) => b.tier === tier && b.tokenId !== null,
             );
+            const firstBonus = bonusTokensHere[0];
+            const snakeAsstCount =
+              state.boardId === 'snake' && tier === 4
+                ? (state.snakeTrackAssistants?.length ?? 0)
+                : 0;
 
             return (
               <button
@@ -399,13 +404,27 @@ export function ArnakBoardStage({
                 onClick={onTapResearch}
                 aria-label={`연구 트랙 ${tier}단계`}
               >
-                {bonus && bonus.tokenId && (
-                  <img
-                    src={assetUrl(RESEARCH_BONUS_MAP[bonus.tokenId].imagePath)}
-                    alt="연구 보너스"
-                    className="ak-res-token-badge"
-                    draggable={false}
-                  />
+                {firstBonus && firstBonus.tokenId && (
+                  <div className="ak-res-token-wrap">
+                    <img
+                      src={assetUrl(
+                        firstBonus.faceDown
+                          ? 'tokens/research-19.jpg'
+                          : RESEARCH_BONUS_MAP[firstBonus.tokenId].imagePath,
+                      )}
+                      alt={firstBonus.faceDown ? '사원 정상 보너스' : '연구 보너스'}
+                      className="ak-res-token-badge"
+                      draggable={false}
+                    />
+                    {bonusTokensHere.length > 1 && (
+                      <span className="ak-res-token-cnt">×{bonusTokensHere.length}</span>
+                    )}
+                  </div>
+                )}
+                {snakeAsstCount > 0 && (
+                  <span className="ak-snake-asst-pill" title="뱀 사원 4단계 구출 조수">
+                    👤×{snakeAsstCount}
+                  </span>
                 )}
                 <div className="ak-research-markers">
                   {playersGlassHere.map((p) => (

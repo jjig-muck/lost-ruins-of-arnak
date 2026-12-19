@@ -7,6 +7,7 @@ import {
   RIVAL_OBJECTIVES,
   TEMPLE_REACH_VP,
   getSiteSlotMeta,
+  summarizeTempleSupply,
 } from '../data/arnakTiles';
 import type { ArnakGameState, RivalTileDef } from '../types/arnak';
 
@@ -191,8 +192,13 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
           const vp = TEMPLE_REACH_VP[state.rival.templeReachOrder];
           appendRivalLog(state, `라이벌이 잃어버린 사원 정상에 도달했습니다! (${vp} VP)`, 'vp');
         }
-      } else if (state.templeSupply.vp6 > 0) {
-        state.templeSupply.vp6 -= 1;
+      } else if (state.templeStacks.vp6_ab > 0) {
+        state.templeStacks.vp6_ab -= 1;
+        state.templeSupply = summarizeTempleSupply(state.templeStacks);
+        state.rival.templeTilesCount += 1;
+      } else if (state.templeStacks.vp6_bc > 0) {
+        state.templeStacks.vp6_bc -= 1;
+        state.templeSupply = summarizeTempleSupply(state.templeStacks);
         state.rival.templeTilesCount += 1;
       }
 
@@ -200,11 +206,16 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
         state.rival.bookTier += 1;
       }
 
-      // 공급처 조수 1명 제거
-      const nonEmptyStack = state.assistantStacks.find((st) => st.length > 0);
-      if (nonEmptyStack) {
-        nonEmptyStack.shift();
+      // 공급처 조수 1명 제거 (뱀 사원 4단계 도달 시 연구 트랙 조수 우선 견제)
+      if (state.boardId === 'snake' && state.rival.glassTier === 4 && (state.snakeTrackAssistants?.length ?? 0) > 0) {
+        state.snakeTrackAssistants!.shift();
         state.rival.assistantsCount += 1;
+      } else {
+        const nonEmptyStack = state.assistantStacks.find((st) => st.length > 0);
+        if (nonEmptyStack) {
+          nonEmptyStack.shift();
+          state.rival.assistantsCount += 1;
+        }
       }
       appendRivalLog(
         state,

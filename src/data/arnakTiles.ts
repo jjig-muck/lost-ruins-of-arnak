@@ -4,9 +4,11 @@ import type {
   IdolDef,
   ResearchBonusDef,
   ResearchTierDef,
+  ResourceKey,
   RivalTileDef,
   SiteDef,
   TempleBoardId,
+  TempleVariantId,
 } from '../types/arnak';
 
 /** 기본 캠프 5곳 (보드 하단 고정) */
@@ -530,6 +532,10 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 1,
       costs: [{ compass: 1, arrowhead: 1 }, { jewel: 1 }],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+      ],
       glassVp: 1,
       glassReward: { coin: 1 },
       glassTextKo: '1VP · 코인 +1',
@@ -540,6 +546,10 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 2,
       costs: [{ jewel: 1 }, { tablet: 1, arrowhead: 1 }],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 1 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 1 },
+      ],
       glassVp: 2,
       glassReward: { compass: 1 },
       glassTextKo: '2VP · 나침반 +1',
@@ -550,6 +560,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 3,
       costs: [{ tablet: 2, arrowhead: 1 }],
+      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 0 }],
       glassVp: 4,
       glassReward: { compass: 1 },
       glassTextKo: '4VP · 나침반 +1',
@@ -564,6 +575,11 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
         { tablet: 1, jewel: 1 },
         { arrowhead: 2 },
       ],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 1 },
+        { fromSpaces: [0], twoPlayerTokens: 1 },
+        { fromSpaces: [0], twoPlayerTokens: 1 },
+      ],
       glassVp: 6,
       glassReward: { compass: 1 },
       glassTextKo: '6VP · 나침반 +1',
@@ -574,6 +590,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 5,
       costs: [{ coin: 1, jewel: 1 }],
+      spaces: [{ fromSpaces: [0, 1, 2], twoPlayerTokens: 0 }],
       glassVp: 9,
       glassReward: { compass: 1 },
       glassTextKo: '9VP · 나침반 +1',
@@ -584,26 +601,35 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 6,
       costs: [{ compass: 1, jewel: 1 }, { tablet: 2, arrowhead: 1 }],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 1 },
+        { fromSpaces: [0], twoPlayerTokens: 1 },
+      ],
       glassVp: 12,
       glassReward: { draw: 1 },
       glassTextKo: '12VP · 카드 1드로우',
       bookVp: 8,
       bookReward: { freeArtifact: true },
-      bookTextKo: '8VP · 유물 무료 획득',
+      bookTextKo: '8VP · 시장 유물 무료 획득',
     },
     {
       tier: 7,
       costs: [{ coin: 1, tablet: 1, arrowhead: 1 }, { tablet: 1, jewel: 1 }],
+      spaces: [
+        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
+        { fromSpaces: [1], twoPlayerTokens: 0 },
+      ],
       glassVp: 16,
       glassReward: { compass: 1 },
       glassTextKo: '16VP · 나침반 +1',
       bookVp: 10,
       bookReward: { freeGuardian: true },
-      bookTextKo: '10VP · 수호자 무료 극복',
+      bookTextKo: '10VP · 내 점유지 수호자 무료 극복',
     },
     {
       tier: 8,
       costs: [{ coin: 1, compass: 1, jewel: 1 }],
+      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 2, faceDown: true }],
       glassVp: 23,
       glassReward: {},
       glassTextKo: '사원 정상! (23/21/20/19 VP)',
@@ -626,6 +652,10 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 1,
       costs: [{ compass: 1, tablet: 2 }, { jewel: 1 }],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+      ],
       glassVp: 1,
       glassReward: { coin: 1 },
       glassTextKo: '1VP · 코인 +1',
@@ -640,6 +670,11 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
         { tablet: 1, jewel: 1 },
         { arrowhead: 2 },
       ],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 1 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
+        { fromSpaces: [1], twoPlayerTokens: 1 },
+      ],
       glassVp: 2,
       glassReward: { coin: 2 },
       glassTextKo: '2VP · 코인 +2',
@@ -650,6 +685,10 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 3,
       costs: [{ tablet: 2, arrowhead: 1 }, { coin: 1, jewel: 1 }],
+      spaces: [
+        { fromSpaces: [0, 1], twoPlayerTokens: 1 },
+        { fromSpaces: [1, 2], twoPlayerTokens: 1 },
+      ],
       glassVp: 3,
       glassReward: { draw: 1 },
       glassTextKo: '3VP · 카드 1드로우',
@@ -660,16 +699,21 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 4,
       costs: [{ idol: 1 }],
+      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 0 }],
       glassVp: 4,
       glassReward: { hireAssistant: true },
-      glassTextKo: '4VP · 실버 조수 고용',
+      glassTextKo: '4VP · 구출 조수 고용 (피로 상태)',
       bookVp: 5,
       bookReward: { freeArtifact: true },
-      bookTextKo: '5VP · 유물 무료 획득',
+      bookTextKo: '5VP · 시장 유물 무료 획득',
     },
     {
       tier: 5,
       costs: [{ arrowhead: 2 }, { tablet: 1, jewel: 1 }],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+      ],
       glassVp: 5,
       glassReward: { upgradeAssistant: true },
       glassTextKo: '5VP · 조수 골드 업그레이드',
@@ -680,6 +724,10 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 6,
       costs: [{ tablet: 1, jewel: 1 }, { compass: 1, tablet: 3 }],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 1 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 1 },
+      ],
       glassVp: 10,
       glassReward: { fear: 1 },
       glassTextKo: '10VP · 공포 카드 +1',
@@ -690,6 +738,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 7,
       costs: [{ coin: 1, tablet: 1, arrowhead: 1 }],
+      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 2 }],
       glassVp: 15,
       glassReward: { fear: 1 },
       glassTextKo: '15VP · 공포 카드 +1',
@@ -700,6 +749,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 8,
       costs: [{ compass: 1, arrowhead: 1, jewel: 1 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 2, faceDown: true }],
       glassVp: 23,
       glassReward: {},
       glassTextKo: '사원 정상! (23/21/20/19 VP)',
@@ -710,20 +760,133 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
   ],
 };
 
-/** 사원 정상(Tier 8) 도달자용 사원 승점 타일 비용 */
-export const TEMPLE_TILE_COSTS: Record<
+export interface TempleTileVariantDef {
+  id: TempleVariantId;
+  vp: 11 | 6 | 2;
+  labelKo: string;
+  cost: Partial<Record<ResourceKey, number>>;
+}
+
+function mergeCosts(
+  ...parts: Array<Partial<Record<ResourceKey, number>>>
+): Partial<Record<ResourceKey, number>> {
+  const out: Partial<Record<ResourceKey, number>> = {};
+  for (const part of parts) {
+    for (const [k, v] of Object.entries(part)) {
+      if (!v) continue;
+      const key = k as ResourceKey;
+      out[key] = (out[key] ?? 0) + v;
+    }
+  }
+  return out;
+}
+
+const TEMPLE_BASE_COSTS: Record<
   TempleBoardId,
-  Record<11 | 6 | 2, Partial<Record<'coin' | 'compass' | 'tablet' | 'arrowhead' | 'jewel', number>>>
+  {
+    a: Partial<Record<ResourceKey, number>>;
+    b: Partial<Record<ResourceKey, number>>;
+    c: Partial<Record<ResourceKey, number>>;
+  }
 > = {
   bird: {
-    11: { coin: 1, tablet: 2 },
-    6: { jewel: 1 },
-    2: { compass: 1, arrowhead: 1 },
+    a: { coin: 1, tablet: 2 },
+    b: { jewel: 1 },
+    c: { compass: 1, arrowhead: 1 },
   },
   snake: {
-    11: { compass: 1, tablet: 2 },
-    6: { jewel: 1 },
-    2: { coin: 1, arrowhead: 1 },
+    a: { compass: 1, tablet: 2 },
+    b: { jewel: 1 },
+    c: { coin: 1, arrowhead: 1 },
+  },
+};
+
+/** 사원 정상(Tier 8) 도달자용 사원 승점 타일 6더미 (피라미드 누적 비용) */
+export const TEMPLE_TILE_VARIANTS: Record<TempleBoardId, TempleTileVariantDef[]> = {
+  bird: [
+    {
+      id: 'vp11_abc',
+      vp: 11,
+      labelKo: '금 사원 타일 (전체 A+B+C)',
+      cost: mergeCosts(TEMPLE_BASE_COSTS.bird.a, TEMPLE_BASE_COSTS.bird.b, TEMPLE_BASE_COSTS.bird.c),
+    },
+    {
+      id: 'vp6_ab',
+      vp: 6,
+      labelKo: '은 사원 타일 좌 (A+B)',
+      cost: mergeCosts(TEMPLE_BASE_COSTS.bird.a, TEMPLE_BASE_COSTS.bird.b),
+    },
+    {
+      id: 'vp6_bc',
+      vp: 6,
+      labelKo: '은 사원 타일 우 (B+C)',
+      cost: mergeCosts(TEMPLE_BASE_COSTS.bird.b, TEMPLE_BASE_COSTS.bird.c),
+    },
+    { id: 'vp2_a', vp: 2, labelKo: '청동 사원 타일 좌 (A)', cost: TEMPLE_BASE_COSTS.bird.a },
+    { id: 'vp2_b', vp: 2, labelKo: '청동 사원 타일 중 (B)', cost: TEMPLE_BASE_COSTS.bird.b },
+    { id: 'vp2_c', vp: 2, labelKo: '청동 사원 타일 우 (C)', cost: TEMPLE_BASE_COSTS.bird.c },
+  ],
+  snake: [
+    {
+      id: 'vp11_abc',
+      vp: 11,
+      labelKo: '금 사원 타일 (전체 A+B+C)',
+      cost: mergeCosts(TEMPLE_BASE_COSTS.snake.a, TEMPLE_BASE_COSTS.snake.b, TEMPLE_BASE_COSTS.snake.c),
+    },
+    {
+      id: 'vp6_ab',
+      vp: 6,
+      labelKo: '은 사원 타일 좌 (A+B)',
+      cost: mergeCosts(TEMPLE_BASE_COSTS.snake.a, TEMPLE_BASE_COSTS.snake.b),
+    },
+    {
+      id: 'vp6_bc',
+      vp: 6,
+      labelKo: '은 사원 타일 우 (B+C)',
+      cost: mergeCosts(TEMPLE_BASE_COSTS.snake.b, TEMPLE_BASE_COSTS.snake.c),
+    },
+    { id: 'vp2_a', vp: 2, labelKo: '청동 사원 타일 좌 (A)', cost: TEMPLE_BASE_COSTS.snake.a },
+    { id: 'vp2_b', vp: 2, labelKo: '청동 사원 타일 중 (B)', cost: TEMPLE_BASE_COSTS.snake.b },
+    { id: 'vp2_c', vp: 2, labelKo: '청동 사원 타일 우 (C)', cost: TEMPLE_BASE_COSTS.snake.c },
+  ],
+};
+
+/** 2인/솔로 기본 사원 타일 더미 수량 (각 더미 2장: 11점 2, 6점 4, 2점 6) */
+export function createInitialTempleStacks(): Record<TempleVariantId, number> {
+  return {
+    vp11_abc: 2,
+    vp6_ab: 2,
+    vp6_bc: 2,
+    vp2_a: 2,
+    vp2_b: 2,
+    vp2_c: 2,
+  };
+}
+
+export function summarizeTempleSupply(
+  stacks: Record<TempleVariantId, number>,
+): { vp11: number; vp6: number; vp2: number } {
+  return {
+    vp11: stacks.vp11_abc,
+    vp6: stacks.vp6_ab + stacks.vp6_bc,
+    vp2: stacks.vp2_a + stacks.vp2_b + stacks.vp2_c,
+  };
+}
+
+/** 사원 타일 등급별 대표 최소 비용 (하위 호환용) */
+export const TEMPLE_TILE_COSTS: Record<
+  TempleBoardId,
+  Record<11 | 6 | 2, Partial<Record<ResourceKey, number>>>
+> = {
+  bird: {
+    11: mergeCosts(TEMPLE_BASE_COSTS.bird.a, TEMPLE_BASE_COSTS.bird.b, TEMPLE_BASE_COSTS.bird.c),
+    6: mergeCosts(TEMPLE_BASE_COSTS.bird.a, TEMPLE_BASE_COSTS.bird.b),
+    2: TEMPLE_BASE_COSTS.bird.b,
+  },
+  snake: {
+    11: mergeCosts(TEMPLE_BASE_COSTS.snake.a, TEMPLE_BASE_COSTS.snake.b, TEMPLE_BASE_COSTS.snake.c),
+    6: mergeCosts(TEMPLE_BASE_COSTS.snake.a, TEMPLE_BASE_COSTS.snake.b),
+    2: TEMPLE_BASE_COSTS.snake.b,
   },
 };
 

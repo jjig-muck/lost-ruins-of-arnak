@@ -115,6 +115,36 @@ export function loadArnakGame(): { summary: SavedArnakSummary; state: ArnakGameS
         }
       }
     }
+    if (!migratedState.templeStacks) {
+      const vp11 = Math.min(2, migratedState.templeSupply?.vp11 ?? 2);
+      const vp6Total = Math.min(4, migratedState.templeSupply?.vp6 ?? 4);
+      const vp2Total = Math.min(6, migratedState.templeSupply?.vp2 ?? 6);
+      const vp6_ab = Math.ceil(vp6Total / 2);
+      const vp6_bc = vp6Total - vp6_ab;
+      const vp2_a = Math.min(2, vp2Total);
+      const vp2_b = Math.min(2, Math.max(0, vp2Total - 2));
+      const vp2_c = Math.min(2, Math.max(0, vp2Total - 4));
+      migratedState.templeStacks = {
+        vp11_abc: vp11,
+        vp6_ab,
+        vp6_bc,
+        vp2_a,
+        vp2_b,
+        vp2_c,
+      };
+      migratedState.templeSupply = {
+        vp11,
+        vp6: vp6_ab + vp6_bc,
+        vp2: vp2_a + vp2_b + vp2_c,
+      };
+    }
+    for (const p of migratedState.players) {
+      if (p.glassSpace === undefined) p.glassSpace = 0;
+      if (p.bookSpace === undefined) p.bookSpace = 0;
+    }
+    if (migratedState.boardId === 'snake' && !Array.isArray(migratedState.snakeTrackAssistants)) {
+      migratedState.snakeTrackAssistants = [];
+    }
     return { summary: parsed.summary, state: migratedState };
   } catch {
     return null;

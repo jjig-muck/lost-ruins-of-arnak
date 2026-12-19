@@ -58,6 +58,10 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
   if (!pc) return null;
 
   const player = getActivePlayer(state);
+  const hideSkipButton =
+    (pc.kind === 'discard_from_hand' && pc.optional === false) ||
+    pc.kind === 'pay_boot_for_arrowhead' ||
+    (pc.kind === 'pick_card_from_list' && pc.step !== 'top_deck');
   const formatBundleLabel = (cost: Partial<Record<ResourceKey, number>>) => {
     const parts: string[] = [];
     for (const [k, v] of Object.entries(cost)) {
@@ -75,34 +79,38 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
             <Sparkles size={16} />
             <strong>{'sourceLabel' in pc ? pc.sourceLabel : '우상 선택'} · 선택 효과</strong>
           </div>
-          <button
-            type="button"
-            className="ak-icon-btn"
-            onClick={() => onResolve({ skip: true })}
-            aria-label="건너뛰기"
-          >
-            <X size={16} />
-          </button>
+          {!hideSkipButton && (
+            <button
+              type="button"
+              className="ak-icon-btn"
+              onClick={() => onResolve({ skip: true })}
+              aria-label="건너뛰기"
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
 
         {pc.kind === 'exile_from_hand_or_play' && (
           <div className="ak-choice-body">
             <p>덱에서 영구히 추방할 카드를 1장 선택하세요. (공포 카드 정리 추천)</p>
             <div className="ak-choice-grid">
-              {[...player.hand, ...player.playArea].map((c) => {
-                const def = ALL_CARD_DEFS[c.defId];
-                return (
-                  <button
-                    key={c.uid}
-                    type="button"
-                    className="ak-choice-card-btn"
-                    onClick={() => onResolve({ cardUid: c.uid })}
-                  >
-                    <img src={assetUrl(def.imagePath)} alt={def.nameKo} />
-                    <span>{def.nameKo}</span>
-                  </button>
-                );
-              })}
+              {[...player.hand, ...player.playArea]
+                .filter((c) => !pc.excludeCardUid || c.uid !== pc.excludeCardUid)
+                .map((c) => {
+                  const def = ALL_CARD_DEFS[c.defId];
+                  return (
+                    <button
+                      key={c.uid}
+                      type="button"
+                      className="ak-choice-card-btn"
+                      onClick={() => onResolve({ cardUid: c.uid })}
+                    >
+                      <img src={assetUrl(def.imagePath)} alt={def.nameKo} />
+                      <span>{def.nameKo}</span>
+                    </button>
+                  );
+                })}
             </div>
           </div>
         )}
@@ -155,26 +163,50 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
 
         {pc.kind === 'hire_assistant' && (
           <div className="ak-choice-body">
-            <p>고용할 실버 조수 1명을 선택하세요.</p>
+            <p>
+              {pc.fromSnakeTrack
+                ? state.mode !== 'campaign' || state.campaign?.chapterId !== 2
+                  ? '뱀 사원 연구 트랙에서 구출할 조수 1명을 선택하세요. (피로/소진 상태로 합류)'
+                  : '뱀 사원 연구 트랙에서 구출할 조수 1명을 선택하세요.'
+                : '고용할 실버 조수 1명을 선택하세요.'}
+            </p>
             <div className="ak-choice-grid">
-              {state.assistantStacks.map((stack, sIdx) => {
-                const top = stack[0];
-                if (!top) return null;
-                const def = ASSISTANT_MAP[top];
-                return (
-                  <button
-                    key={sIdx}
-                    type="button"
-                    className="ak-choice-card-btn"
-                    onClick={() => onResolve({ stackIndex: sIdx })}
-                  >
-                    <img src={assetUrl(def.silverImagePath)} alt={def.nameKo} />
-                    <strong>{def.nameKo}</strong>
-                    <small>{def.silverTextKo}</small>
-                    <small className="ak-stack-rem">더미 {sIdx + 1} · {stack.length}명 남음</small>
-                  </button>
-                );
-              })}
+              {pc.fromSnakeTrack
+                ? (state.snakeTrackAssistants ?? []).map((asstId, idx) => {
+                    const def = ASSISTANT_MAP[asstId];
+                    if (!def) return null;
+                    return (
+                      <button
+                        key={`${asstId}-${idx}`}
+                        type="button"
+                        className="ak-choice-card-btn"
+                        onClick={() => onResolve({ stackIndex: idx })}
+                      >
+                        <img src={assetUrl(def.silverImagePath)} alt={def.nameKo} />
+                        <strong>{def.nameKo}</strong>
+                        <small>{def.silverTextKo}</small>
+                        <small className="ak-stack-rem">구출 더미 #{idx + 1}</small>
+                      </button>
+                    );
+                  })
+                : state.assistantStacks.map((stack, sIdx) => {
+                    const top = stack[0];
+                    if (!top) return null;
+                    const def = ASSISTANT_MAP[top];
+                    return (
+                      <button
+                        key={sIdx}
+                        type="button"
+                        className="ak-choice-card-btn"
+                        onClick={() => onResolve({ stackIndex: sIdx })}
+                      >
+                        <img src={assetUrl(def.silverImagePath)} alt={def.nameKo} />
+                        <strong>{def.nameKo}</strong>
+                        <small>{def.silverTextKo}</small>
+                        <small className="ak-stack-rem">더미 {sIdx + 1} · {stack.length}명 남음</small>
+                      </button>
+                    );
+                  })}
             </div>
           </div>
         )}
@@ -388,10 +420,43 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
           );
         })()}
 
+        {pc.kind === 'recall_worker' && (() => {
+          const myWorkerSites = Object.values(state.boardSites).filter((s) =>
+            s.occupants.includes(player.index),
+          );
+          return (
+            <div className="ak-choice-body">
+              <p>회수할 내 탐험가가 있는 유적지를 선택하세요. (이번 라운드 모든 이동 아이콘이 비행기로 취급)</p>
+              <div className="ak-choice-list">
+                {myWorkerSites.map((s) => {
+                  const sDef = s.siteDefId ? ALL_SITE_DEFS[s.siteDefId] : null;
+                  return (
+                    <button
+                      key={s.slotId}
+                      type="button"
+                      className="ak-choice-site-btn"
+                      onClick={() => onResolve({ slotId: s.slotId })}
+                    >
+                      {sDef?.imagePath && (
+                        <img src={assetUrl(sDef.imagePath)} alt={sDef.nameKo} className="ak-csb-img" />
+                      )}
+                      <div className="ak-csb-meta">
+                        <strong>{sDef?.nameKo ?? s.slotId}</strong>
+                        <small>{s.guardianId ? '⚠ 수호자 있음 (회수 추천)' : '내 탐험가 배치됨'}</small>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+
         {pc.kind === 'overcome_guardian_free' && (() => {
           const targets = Object.values(state.boardSites).filter(
             (s) =>
               s.guardianId !== null &&
+              (!pc.requireMyOccupied || s.occupants.includes(player.index)) &&
               (!pc.requireUnoccupiedByOthers || !s.occupants.some((o) => o !== player.index)),
           );
           return (
@@ -504,6 +569,15 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
                 );
               })}
             </div>
+            {pc.step === 'top_deck' && (
+              <button
+                type="button"
+                className="ak-btn ak-btn-ghost ak-full-btn"
+                onClick={() => onResolve({ skip: true })}
+              >
+                덱 위에 올리지 않고 버리기
+              </button>
+            )}
           </div>
         )}
 
@@ -516,9 +590,22 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
             player.bookTier < 7 && player.bookTier < player.glassTier
               ? trackDefs[player.bookTier + 1]
               : null;
+          const availCrateIdols = Math.max(0, player.idolsOnBoard - player.idolSlotsUsed.filter(Boolean).length);
+
+          const isConnected = (track: 'glass' | 'book', nextTier: number, idx: number) => {
+            const curTier = track === 'glass' ? player.glassTier : player.bookTier;
+            if (curTier === 0) return true;
+            const spaces = trackDefs[nextTier]?.spaces;
+            if (!spaces?.[idx]) return true;
+            const curRaw = track === 'glass' ? (player.glassSpace ?? 0) : (player.bookSpace ?? 0);
+            const prevLen = trackDefs[curTier]?.spaces?.length ?? 1;
+            const curSpace = Math.min(curRaw, Math.max(0, prevLen - 1));
+            return spaces[idx].fromSpaces.includes(curSpace);
+          };
 
           const renderDiscountedCost = (cost: Partial<Record<ResourceKey, number>> & { idol?: number }) => {
-            if (cost.idol) return `🗿 우상 ${cost.idol}`;
+            if (pc.freeBookOnly) return '무료!';
+            if (cost.idol) return `🗿 상자 우상 ${cost.idol}`;
             const chips: string[] = [];
             for (const [k, raw] of Object.entries(cost)) {
               if (k === 'idol' || !raw) continue;
@@ -529,7 +616,8 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
           };
 
           const canAffordDiscounted = (cost: Partial<Record<ResourceKey, number>> & { idol?: number }) => {
-            if (cost.idol) return player.idolsOnBoard >= cost.idol;
+            if (pc.freeBookOnly) return true;
+            if (cost.idol) return availCrateIdols >= cost.idol;
             for (const [k, raw] of Object.entries(cost)) {
               if (k === 'idol' || !raw) continue;
               const req = Math.max(0, raw - (activeDiscount[k as ResourceKey] ?? 0));
@@ -540,8 +628,12 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
 
           return (
             <div className="ak-choice-body">
-              <p>할인을 적용해 즉시 연구 트랙을 전진할 수 있습니다. (원하지 않으면 닫기 X)</p>
-              {pc.discountOptions.length > 1 && (
+              <p>
+                {pc.freeBookOnly
+                  ? '전진할 노트북 연구 칸을 선택하세요. (무료 전진)'
+                  : '할인을 적용해 즉시 연구 트랙을 전진할 수 있습니다. (원하지 않으면 닫기 X)'}
+              </p>
+              {!pc.freeBookOnly && pc.discountOptions.length > 1 && (
                 <div className="ak-disc-tabs">
                   {pc.discountOptions.map((opt, idx) => (
                     <button
@@ -556,38 +648,42 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
                 </div>
               )}
 
-              <div className="ak-res-section">
-                <strong>🔍 돋보기 전진 ({player.glassTier} → {Math.min(8, player.glassTier + 1)}단계)</strong>
-                {nextGlass ? (
-                  <>
-                    <small className="ak-reward-line">보상: {nextGlass.glassTextKo}</small>
-                    <div className="ak-cost-options">
-                      {nextGlass.costs.map((raw, idx) => {
-                        const c = getEffectiveResearchCost(state, nextGlass.tier, raw);
-                        return (
-                          <button
-                            key={idx}
-                            type="button"
-                            className="ak-btn ak-btn-gold"
-                            disabled={!canAffordDiscounted(c)}
-                            onClick={() =>
-                              onResolve({
-                                researchTrack: 'glass',
-                                costIndex: idx,
-                                discountIndex: safeDiscIdx,
-                              })
-                            }
-                          >
-                            {renderDiscountedCost(c)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                ) : (
-                  <small>최대 단계 도달</small>
-                )}
-              </div>
+              {!pc.freeBookOnly && (
+                <div className="ak-res-section">
+                  <strong>🔍 돋보기 전진 ({player.glassTier} → {Math.min(8, player.glassTier + 1)}단계)</strong>
+                  {nextGlass ? (
+                    <>
+                      <small className="ak-reward-line">보상: {nextGlass.glassTextKo}</small>
+                      <div className="ak-cost-options">
+                        {nextGlass.costs.map((raw, idx) => {
+                          const c = getEffectiveResearchCost(state, nextGlass.tier, raw);
+                          const connected = isConnected('glass', nextGlass.tier, idx);
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              className="ak-btn ak-btn-gold"
+                              disabled={!connected || !canAffordDiscounted(c)}
+                              onClick={() =>
+                                onResolve({
+                                  researchTrack: 'glass',
+                                  costIndex: idx,
+                                  discountIndex: safeDiscIdx,
+                                })
+                              }
+                            >
+                              {renderDiscountedCost(c)}
+                              {!connected ? ' (미연결)' : ''}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  ) : (
+                    <small>최대 단계 도달</small>
+                  )}
+                </div>
+              )}
 
               <div className="ak-res-section">
                 <strong>📓 노트북 전진 ({player.bookTier} → {Math.min(7, player.bookTier + 1)}단계)</strong>
@@ -597,12 +693,13 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
                     <div className="ak-cost-options">
                       {nextBook.costs.map((raw, idx) => {
                         const c = getEffectiveResearchCost(state, nextBook.tier, raw);
+                        const connected = isConnected('book', nextBook.tier, idx);
                         return (
                           <button
                             key={idx}
                             type="button"
                             className="ak-btn ak-btn-gold"
-                            disabled={!canAffordDiscounted(c)}
+                            disabled={!connected || !canAffordDiscounted(c)}
                             onClick={() =>
                               onResolve({
                                 researchTrack: 'book',
@@ -612,6 +709,7 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
                             }
                           >
                             {renderDiscountedCost(c)}
+                            {!connected ? ' (미연결)' : ''}
                           </button>
                         );
                       })}
@@ -775,6 +873,14 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
                 onClick={() => onResolve({ optionId: 'coin' })}
               >
                 코인 +1
+              </button>
+              <button
+                type="button"
+                className="ak-btn ak-btn-gold"
+                disabled={pc.chosen.includes('compass')}
+                onClick={() => onResolve({ optionId: 'compass' })}
+              >
+                나침반 +1
               </button>
               <button
                 type="button"

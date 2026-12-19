@@ -301,9 +301,16 @@ export function CampDrawer({
               <div className="ak-camp-sec">
                 <div className="ak-sec-head">
                   <strong>
-                    조수 공급처 ({state.assistantStacks.reduce((sum, st) => sum + st.length, 0)}/12명 남음)
+                    조수 공급처 (
+                    {state.assistantStacks.reduce((sum, st) => sum + st.length, 0) +
+                      (state.snakeTrackAssistants?.length ?? 0)}
+                    /12명 남음)
                   </strong>
-                  <span>원작 기본판 12종 (3더미×4장)</span>
+                  <span>
+                    {state.boardId === 'snake'
+                      ? `하단 3더미 + 4단계 구출 ${state.snakeTrackAssistants?.length ?? 0}명`
+                      : '원작 기본판 12종 (3더미×4장)'}
+                  </span>
                 </div>
                 <div className="ak-supply-asst-grid">
                   {state.assistantStacks.map((stack, sIdx) => {

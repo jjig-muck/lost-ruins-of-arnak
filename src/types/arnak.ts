@@ -216,9 +216,24 @@ export interface ResearchBonusDef {
   textKo: string;
 }
 
+export type TempleVariantId =
+  | 'vp11_abc'
+  | 'vp6_ab'
+  | 'vp6_bc'
+  | 'vp2_a'
+  | 'vp2_b'
+  | 'vp2_c';
+
+export interface ResearchSpaceDef {
+  fromSpaces: number[];
+  twoPlayerTokens: number;
+  faceDown?: boolean;
+}
+
 export interface ResearchTierDef {
   tier: number;
   costs: Array<Partial<Record<ResourceKey, number>> & { idol?: number }>;
+  spaces?: ResearchSpaceDef[];
   glassVp: number;
   glassReward: ResourceBundle;
   glassTextKo: string;
@@ -259,6 +274,7 @@ export type PendingChoice =
       kind: 'exile_from_hand_or_play';
       count: number;
       sourceLabel: string;
+      excludeCardUid?: string;
       thenReward?: ResourceBundle;
       thenPendingChoice?: PendingChoice;
     }
@@ -266,6 +282,7 @@ export type PendingChoice =
       kind: 'discard_from_hand';
       count: number;
       sourceLabel: string;
+      optional?: boolean;
       thenReward?: ResourceBundle;
       thenPendingChoice?: PendingChoice;
     }
@@ -277,6 +294,7 @@ export type PendingChoice =
   | {
       kind: 'hire_assistant';
       isFree?: boolean;
+      fromSnakeTrack?: boolean;
       sourceLabel: string;
     }
   | {
@@ -309,6 +327,7 @@ export type PendingChoice =
   | {
       kind: 'overcome_guardian_free';
       requireUnoccupiedByOthers: boolean;
+      requireMyOccupied?: boolean;
       sourceLabel: string;
     }
   | {
@@ -316,6 +335,10 @@ export type PendingChoice =
       allowedTiers: Array<'basic' | 'level1' | 'level2'>;
       mustBeEmpty: boolean;
       noGuardian?: boolean;
+      sourceLabel: string;
+    }
+  | {
+      kind: 'recall_worker';
       sourceLabel: string;
     }
   | {
@@ -330,6 +353,7 @@ export type PendingChoice =
   | {
       kind: 'research_with_discount';
       discountOptions: Array<Partial<Record<ResourceKey, number>>>;
+      freeBookOnly?: boolean;
       sourceLabel: string;
     }
   | {
@@ -354,7 +378,8 @@ export type PendingChoice =
   | {
       kind: 'army_knife_pick';
       remaining: number;
-      chosen: Array<'exile' | 'coin' | 'tablet'>;
+      chosen: Array<'exile' | 'coin' | 'compass' | 'tablet'>;
+      excludeCardUid?: string;
       sourceLabel: string;
     }
   | {
@@ -379,7 +404,9 @@ export interface PlayerState {
   workersTotal: number;
   workersAvailable: number;
   glassTier: number; // 0..8
+  glassSpace?: number; // 현재 단계에서 위치한 칸 인덱스
   bookTier: number; // 0..7
+  bookSpace?: number; // 현재 단계에서 위치한 칸 인덱스
   templeReachOrder: number | null; // 23/21/20/19점 인덱스 (0..3)
   templeTiles: Array<{ vp: 2 | 6 | 11; imagePath: string }>;
   deck: CardInstance[];
@@ -447,7 +474,14 @@ export interface ArnakGameState {
   guardianDeck: string[];
   idolDeck: string[];
   assistantStacks: Array<string[]>; // 3더미
-  researchBonusSlots: Array<{ tier: number; slotIndex: number; tokenId: string | null }>;
+  snakeTrackAssistants?: string[]; // 뱀 사원 4단계 구출 조수 더미 (2인 기준 2명)
+  researchBonusSlots: Array<{
+    tier: number;
+    slotIndex: number;
+    tokenId: string | null;
+    faceDown?: boolean;
+  }>;
+  templeStacks: Record<TempleVariantId, number>;
   templeSupply: { vp11: number; vp6: number; vp2: number };
   boardSites: Record<string, BoardSlotSiteState>;
   pendingChoice: PendingChoice | null;

@@ -23,7 +23,18 @@ import {
   resolvePendingChoice,
   solveTravelPayment,
 } from '../src/engine/arnakEngine';
-import { GUARDIAN_MAP, RESEARCH_BONUS_DEFS, SITE_L1_DEFS, SITE_L2_DEFS, getSiteSlotMeta } from '../src/data/arnakTiles';
+import {
+  ALL_CARD_DEFS,
+  ARTIFACT_CARD_DEFS,
+} from '../src/data/arnakCards';
+import {
+  GUARDIAN_MAP,
+  RESEARCH_BONUS_DEFS,
+  SITE_L1_DEFS,
+  SITE_L2_DEFS,
+  TEMPLE_TILE_VARIANTS,
+  getSiteSlotMeta,
+} from '../src/data/arnakTiles';
 import { evaluateCampaignAchievements, getEffectiveResearchCost, getFloodedBasicSlots } from '../src/data/kutilCampaign';
 import { runRivalSingleTurn } from '../src/engine/rivalEngine';
 
@@ -577,7 +588,7 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
   it('24. 캠페인 제2장(생존자)은 I단계 보급 도구 8곳·라이벌 11점 타일·4단계 조수 구출을 반영한다', () => {
     let s = createInitialGame({ mode: 'campaign', campaignChapter: 2, seed: 2424 });
     assert.equal(s.boardId, 'snake');
-    assert.equal(s.templeSupply.vp11, 3);
+    assert.equal(s.templeSupply.vp11, 1);
     assert.equal(s.rival.bonusVp, 11);
     assert.ok(s.boardSites['l1-1'].bonusItemCard);
     assert.equal(s.boardSites['l1-1'].idolIds.length, 0);
@@ -673,5 +684,206 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     const reach = executeResearch(sTop, 'glass', 0);
     assert.equal(reach.ok, true);
     assert.equal(reach.state.campaign?.campaignBonusVp, 10);
+  });
+
+  it('27. 사원 승점 타일은 피라미드 누적 비용(2/6/11점) 및 2인 수량(6/4/2장)을 준수한다', () => {
+    const s = createInitialGame({ boardId: 'bird', seed: 2727 });
+    assert.deepEqual(s.templeSupply, { vp11: 2, vp6: 4, vp2: 6 });
+    assert.equal(s.templeStacks.vp11_abc, 2);
+    assert.equal(s.templeStacks.vp6_ab, 2);
+    assert.equal(s.templeStacks.vp6_bc, 2);
+    assert.equal(s.templeStacks.vp2_a, 2);
+    assert.equal(s.templeStacks.vp2_b, 2);
+    assert.equal(s.templeStacks.vp2_c, 2);
+
+    const bird11 = TEMPLE_TILE_VARIANTS.bird.find((v) => v.id === 'vp11_abc')!;
+    assert.deepEqual(bird11.cost, { coin: 1, compass: 1, tablet: 2, arrowhead: 1, jewel: 1 });
+
+    // 11점 타일을 A비용(코인1+석판2)만으로 구매 시도 -> 실패해야 함!
+    s.players[0].glassTier = 8;
+    s.players[0].resources = { coin: 1, compass: 0, tablet: 2, arrowhead: 0, jewel: 0 };
+    assert.equal(executeBuyTempleTile(s, 11, 'vp11_abc').ok, false);
+
+    // 2점 좌(A) 구매 -> 성공
+    const buy2 = executeBuyTempleTile(s, 2, 'vp2_a');
+    assert.equal(buy2.ok, true);
+    assert.equal(buy2.state.templeStacks.vp2_a, 1);
+    assert.equal(buy2.state.templeSupply.vp2, 5);
+
+    // 11점 전체 비용 지불 -> 성공
+    const s11 = cloneArnakState(buy2.state);
+    s11.mainActionUsedThisTurn = false;
+    s11.players[0].resources = { coin: 1, compass: 1, tablet: 2, arrowhead: 1, jewel: 1 };
+    const buy11 = executeBuyTempleTile(s11, 11, 'vp11_abc');
+    assert.equal(buy11.ok, true);
+    assert.equal(buy11.state.templeStacks.vp11_abc, 1);
+    assert.deepEqual(buy11.state.players[0].resources, {
+      coin: 0,
+      compass: 0,
+      tablet: 0,
+      arrowhead: 0,
+      jewel: 0,
+    });
+  });
+
+  it('28. 연구 트랙 다리 연결 제약, 칸별 토큰 선점, 사원 정상 뒷면 토큰, 노트북 시장 유물 선택이 정확하다', () => {
+    const s = createInitialGame({ boardId: 'bird', seed: 2828 });
+    s.players[0].resources = { coin: 10, compass: 10, tablet: 10, arrowhead: 10, jewel: 10 };
+
+    // bird: glass 1단계 오른쪽 칸(space 1) -> 2단계 왼쪽 칸(space 0, fromSpaces=[0]) 진입 불가!
+    const g1 = executeResearch(s, 'glass', 1);
+    assert.equal(g1.ok, true);
+    assert.equal(g1.state.players[0].glassSpace, 1);
+    const sBlocked = cloneArnakState(g1.state);
+    sBlocked.mainActionUsedThisTurn = false;
+    assert.equal(executeResearch(sBlocked, 'glass', 0).ok, false);
+
+    // 2단계 오른쪽 칸(space 1, fromSpaces=[0,1]) -> 성공 및 오른쪽 토큰만 제거
+    const g2 = executeResearch(sBlocked, 'glass', 1);
+    assert.equal(g2.ok, true);
+    const tier2Left = g2.state.researchBonusSlots.find((b) => b.tier === 2 && b.slotIndex === 0);
+    const tier2Right = g2.state.researchBonusSlots.find((b) => b.tier === 2 && b.slotIndex === 1);
+    assert.ok(tier2Left?.tokenId);
+    assert.equal(tier2Right?.tokenId, null);
+
+    // 노트북 6단계 freeArtifact: 시장 유물 선택 모달 오픈
+    const s6 = cloneArnakState(g2.state);
+    s6.mainActionUsedThisTurn = false;
+    s6.pendingChoice = null;
+    s6.players[0].glassTier = 6;
+    s6.players[0].bookTier = 5;
+    s6.players[0].bookSpace = 0;
+    s6.market[0] = { uid: 'm-art', defId: 'artifact-28' };
+    const b6 = executeResearch(s6, 'book', 0);
+    assert.equal(b6.ok, true);
+    assert.equal(b6.state.pendingChoice?.kind, 'buy_with_discount');
+    assert.equal(b6.state.pendingChoice.includeDeckTop, false);
+
+    // 정상(8단계) 돋보기 도달 시 뒷면 연구 보너스 토큰 1장 소모
+    const s8 = createInitialGame({ boardId: 'bird', seed: 2829 });
+    s8.players[0].glassTier = 7;
+    s8.players[0].glassSpace = 0;
+    s8.players[0].resources = { coin: 5, compass: 5, tablet: 5, arrowhead: 5, jewel: 5 };
+    const topBefore = s8.researchBonusSlots.filter((b) => b.tier === 8 && b.tokenId !== null).length;
+    assert.equal(topBefore, 2);
+    const r8 = executeResearch(s8, 'glass', 0);
+    assert.equal(r8.ok, true);
+    const topAfter = r8.state.researchBonusSlots.filter((b) => b.tier === 8 && b.tokenId !== null).length;
+    assert.equal(topAfter, 1);
+  });
+
+  it('29. 뱀 사원 4단계는 미배치 상자 우상만 지불 가능하며 구출 조수는 피로 상태로 합류한다', () => {
+    const s = createInitialGame({ boardId: 'snake', mode: 'solo', seed: 2929 });
+    assert.equal(s.snakeTrackAssistants?.length, 2);
+    assert.equal(s.assistantStacks.reduce((sum, st) => sum + st.length, 0), 10);
+
+    s.players[0].glassTier = 3;
+    s.players[0].glassSpace = 0;
+    s.players[0].idolsOnBoard = 1;
+    s.players[0].idolSlotsUsed = [true, false, false, false]; // 이미 슬롯에 끼워 상자에 우상 0개!
+    assert.equal(executeResearch(s, 'glass', 0).ok, false);
+
+    // 상자에 남은 우상 1개 확보 -> 통과 및 구출 조수 피로 상태 합류
+    s.players[0].idolSlotsUsed = [false, false, false, false];
+    const r4 = executeResearch(s, 'glass', 0);
+    assert.equal(r4.ok, true);
+    assert.equal(r4.state.players[0].idolsOnBoard, 0);
+    assert.equal(r4.state.pendingChoice?.kind, 'hire_assistant');
+    assert.equal(r4.state.pendingChoice.fromSnakeTrack, true);
+
+    const rescued = resolvePendingChoice(r4.state, { stackIndex: 0 });
+    assert.equal(rescued.ok, true);
+    assert.equal(rescued.state.snakeTrackAssistants?.length, 1);
+    assert.equal(rescued.state.players[0].assistants[0].exhausted, true);
+  });
+
+  it('30. floatingTravel 부분 차감, 자기 자신 추방 제외, 카드 선택 스킵 보호가 작동한다', () => {
+    // 골드 비행사 비행기 2개 중 1개만 사용 -> 1개 유지!
+    const s = createInitialGame({ seed: 3030 });
+    s.players[0].floatingTravel = ['plane', 'plane'];
+    const dig = executeDig(s, 'basic-1', [], 0);
+    assert.equal(dig.ok, true);
+    assert.deepEqual(dig.state.players[0].floatingTravel, ['plane']);
+
+    // 손도끼(item-1) 사용 시 자기 자신은 추방 불가
+    const sAxe = createInitialGame({ seed: 3031 });
+    sAxe.players[0].hand = [
+      { uid: 'axe-uid', defId: 'item-1' },
+      { uid: 'other-uid', defId: 'fear' },
+    ];
+    const pAxe = executePlayCard(sAxe, 'axe-uid');
+    assert.equal(pAxe.ok, true);
+    assert.equal(pAxe.state.pendingChoice?.kind, 'exile_from_hand_or_play');
+    assert.equal(pAxe.state.pendingChoice.excludeCardUid, 'axe-uid');
+    assert.equal(resolvePendingChoice(pAxe.state, { cardUid: 'axe-uid' }).ok, false);
+    assert.equal(resolvePendingChoice(pAxe.state, { cardUid: 'other-uid' }).ok, true);
+
+    // 흑요석 귀걸이(pick_card_from_list) keep 단계 스킵 시 카드 증발 방지
+    const sEar = createInitialGame({ seed: 3032 });
+    sEar.players[0].resources.tablet = 1;
+    sEar.players[0].deck = [
+      { uid: 'd1', defId: 'starter-funding-car' },
+      { uid: 'd2', defId: 'fear' },
+    ];
+    sEar.players[0].hand = [{ uid: 'ear', defId: 'artifact-5' }];
+    const pEar = executePlayCard(sEar, 'ear');
+    assert.equal(pEar.state.pendingChoice?.kind, 'pick_card_from_list');
+    const skipped = resolvePendingChoice(pEar.state, { skip: true });
+    assert.equal(skipped.state.players[0].hand.length + skipped.state.players[0].discard.length, 2);
+  });
+
+  it('31. 카드 75종 전수 감사 수정(유물 전원 비행기, 다용도 칼 나침반, 전쟁 가면 화살촉, 리볼버·오카리나 제한)을 검증한다', () => {
+    // 모든 유물 카드가 비행기 이동 아이콘 보유
+    assert.equal(ARTIFACT_CARD_DEFS.length, 35);
+    assert.ok(ARTIFACT_CARD_DEFS.every((a) => a.travel.every((t) => t === 'plane')));
+    assert.equal(ALL_CARD_DEFS['item-13'].cost, 1);
+    assert.equal(ALL_CARD_DEFS['item-37'].cost, 1);
+    assert.equal(ALL_CARD_DEFS['item-38'].cost, 2);
+    assert.equal(ALL_CARD_DEFS['artifact-10'].cost, 2);
+
+    // 다용도 칼: 나침반 포함 4옵션
+    const sKnife = createInitialGame({ seed: 3131 });
+    sKnife.players[0].hand[0] = { uid: 'k', defId: 'item-24' };
+    const k1 = executePlayCard(sKnife, 'k');
+    const k2 = resolvePendingChoice(k1.state, { optionId: 'compass' });
+    const k3 = resolvePendingChoice(k2.state, { optionId: 'coin' });
+    assert.equal(k3.state.players[0].resources.compass, 1);
+    assert.equal(k3.state.players[0].resources.coin, 3);
+
+    // 전쟁 가면: 화살촉 +1 & 공포 면제
+    const sMask = createInitialGame({ seed: 3132 });
+    sMask.players[0].resources.tablet = 1;
+    sMask.players[0].hand[0] = { uid: 'm', defId: 'artifact-31' };
+    const pm = executePlayCard(sMask, 'm');
+    assert.equal(pm.state.players[0].resources.arrowhead, 1);
+    assert.equal(pm.state.players[0].noFearThisRound, true);
+
+    // 리볼버·전투 곤봉: 내 점유지 없는 수호자 차단 vs 곰 덫 허용
+    const sGuard = createInitialGame({ seed: 3133 });
+    sGuard.boardSites['l1-1'].siteDefId = 'site-l10-7';
+    sGuard.boardSites['l1-1'].guardianId = 'guardian-1';
+    sGuard.players[0].resources.compass = 2;
+    sGuard.players[0].resources.tablet = 1;
+    sGuard.players[0].hand[0] = { uid: 'rev', defId: 'item-19' };
+    assert.equal(executePlayCard(sGuard, 'rev').ok, false);
+    sGuard.players[0].hand[0] = { uid: 'club', defId: 'artifact-16' };
+    assert.equal(executePlayCard(sGuard, 'club').ok, false);
+    sGuard.players[0].hand[0] = { uid: 'trap', defId: 'item-38' };
+    assert.equal(executePlayCard(sGuard, 'trap').ok, true);
+
+    // 수호자의 오카리나: 배치된 탐험가 2명일 때 회수 위치 선택 모달 오픈
+    const sOca = createInitialGame({ seed: 3134 });
+    sOca.boardSites['basic-1'].occupants = [0];
+    sOca.boardSites['basic-2'].occupants = [0];
+    sOca.players[0].workersAvailable = 0;
+    sOca.players[0].resources.tablet = 1;
+    sOca.players[0].hand[0] = { uid: 'oca', defId: 'artifact-11' };
+    const pOca = executePlayCard(sOca, 'oca');
+    assert.equal(pOca.state.pendingChoice?.kind, 'recall_worker');
+    assert.equal(pOca.state.players[0].allTravelPlaneThisRound, true);
+    const rOca = resolvePendingChoice(pOca.state, { slotId: 'basic-2' });
+    assert.equal(rOca.state.players[0].workersAvailable, 1);
+    assert.deepEqual(rOca.state.boardSites['basic-1'].occupants, [0]);
+    assert.deepEqual(rOca.state.boardSites['basic-2'].occupants, []);
   });
 });

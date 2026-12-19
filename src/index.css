@@ -732,12 +732,134 @@ button:disabled {
   justify-content: center;
 }
 
+.ak-res-token-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-right: 2px;
+}
+
 .ak-res-token-badge {
   width: clamp(8px, 4.2cqw, 18px);
   height: clamp(8px, 2.4cqh, 18px);
   border-radius: 3px;
   border: 1px solid rgba(255, 255, 255, 0.6);
+  display: block;
+}
+
+.ak-res-token-cnt {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  padding: 0 2px;
+  border-radius: 999px;
+  background: #0f172a;
+  border: 1px solid #facc15;
+  color: #fef08a;
+  font-size: clamp(4.5px, 0.95cqh, 7px);
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.ak-snake-asst-pill {
+  padding: 1px 4px;
   margin-right: 2px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid #38bdf8;
+  color: #e0f2fe;
+  font-size: clamp(5px, 1.05cqh, 8px);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.ak-temple-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.ak-temple-opt {
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(250, 204, 21, 0.25);
+  color: #f8fafc;
+  cursor: pointer;
+}
+
+.ak-temple-opt.is-focus {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.14);
+}
+
+.ak-temple-opt:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ak-temple-opt-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ak-temple-opt-top img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.ak-temple-opt-top > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ak-temple-opt-top strong {
+  font-size: 12px;
+  color: #fef08a;
+}
+
+.ak-temple-opt-top small {
+  font-size: 10.5px;
+  color: #cbd5e1;
+}
+
+.ak-temple-rem {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fde047;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.ak-res-opt-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px;
+}
+
+.ak-res-opt-btn small {
+  font-size: 9.5px;
+  font-weight: 700;
+  opacity: 0.92;
+}
+
+.ak-warn-inline {
+  display: block;
+  color: #fcd34d;
+  font-size: 10.5px;
+  margin-bottom: 4px;
 }
 
 .ak-research-markers {

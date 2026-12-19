@@ -4,18 +4,27 @@ import { ALL_CARD_DEFS } from '../data/arnakCards';
 import {
   ALL_SITE_DEFS,
   GUARDIAN_MAP,
+  RESEARCH_BONUS_MAP,
   RESEARCH_TRACKS,
+  TEMPLE_TILE_VARIANTS,
   getSiteSlotMeta,
 } from '../data/arnakTiles';
 import { getEffectiveResearchCost, getFloodedBasicSlots, isResearchTierFlooded } from '../data/kutilCampaign';
 import { getActivePlayer, solveTravelPayment } from '../engine/arnakEngine';
-import type { ArnakGameState, BoardSlotSiteState, ResourceKey, TravelIcon } from '../types/arnak';
+import type {
+  ArnakGameState,
+  BoardSlotSiteState,
+  ResourceKey,
+  TempleVariantId,
+  TravelIcon,
+} from '../types/arnak';
 import { RESOURCE_ICON_MAP, TRAVEL_EMOJI, TRAVEL_LABEL_KO, assetUrl } from '../utils/assets';
 
 export type BoardActionDialog =
   | { kind: 'site'; site: BoardSlotSiteState }
   | { kind: 'market'; marketIndex: number }
-  | { kind: 'research' };
+  | { kind: 'research' }
+  | { kind: 'temple'; initialVp?: 11 | 6 | 2 };
 
 interface CardTravelModalProps {
   dialog: BoardActionDialog | null;
@@ -26,6 +35,7 @@ interface CardTravelModalProps {
   onConfirmOvercomeGuardian: (slotId: string, cardUids: string[], coins: number) => void;
   onConfirmBuyMarket: (marketIndex: number) => void;
   onConfirmResearch: (track: 'glass' | 'book', optionIndex: number) => void;
+  onConfirmBuyTemple: (vp: 11 | 6 | 2, variantId: TempleVariantId) => void;
 }
 
 export function CardTravelModal({
@@ -37,6 +47,7 @@ export function CardTravelModal({
   onConfirmOvercomeGuardian,
   onConfirmBuyMarket,
   onConfirmResearch,
+  onConfirmBuyTemple,
 }: CardTravelModalProps) {
   const [pickedCardUids, setPickedCardUids] = useState<string[]>([]);
   const [coinsForPlanes, setCoinsForPlanes] = useState(0);
@@ -108,6 +119,71 @@ export function CardTravelModal({
     );
   }
 
+  if (dialog.kind === 'temple') {
+    const variants = TEMPLE_TILE_VARIANTS[state.boardId];
+    const reached = player.glassTier >= 8;
+    const renderCost = (cost: Partial<Record<ResourceKey, number>>) =>
+      Object.entries(cost)
+        .filter(([, v]) => Boolean(v))
+        .map(([k, v]) => `${RESOURCE_ICON_MAP[k as ResourceKey].labelKo} ${v}`)
+        .join(' + ');
+    const canAfford = (cost: Partial<Record<ResourceKey, number>>) =>
+      Object.entries(cost).every(([k, v]) => player.resources[k as ResourceKey] >= (v ?? 0));
+
+    return (
+      <div className="ak-sheet-backdrop" onClick={resetAndClose}>
+        <div className="ak-sheet-panel is-compact" onClick={(e) => e.stopPropagation()}>
+          <div className="ak-sheet-head">
+            <strong>사원 승점 타일 ({state.boardId === 'bird' ? '새 사원' : '뱀 사원'})</strong>
+            <button type="button" className="ak-icon-btn" onClick={resetAndClose}>
+              <X size={16} />
+            </button>
+          </div>
+          <div className="ak-sheet-body">
+            {!reached && (
+              <div className="ak-warn-box">
+                <ShieldAlert size={14} />
+                <span>돋보기가 사원 정상(8단계)에 도달해야 사원 타일을 구매할 수 있습니다.</span>
+              </div>
+            )}
+            <small className="ak-reward-line">
+              피라미드 누적 비용: 청동(2점)=A/B/C · 은(6점)=A+B/B+C · 금(11점)=A+B+C
+            </small>
+            <div className="ak-temple-grid">
+              {variants.map((v) => {
+                const rem = state.templeStacks[v.id] ?? 0;
+                const affordable = canAfford(v.cost);
+                const disabled = !reached || rem <= 0 || !affordable || state.mainActionUsedThisTurn;
+                const isFocus = dialog.initialVp === v.vp;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    className={`ak-temple-opt ${isFocus ? 'is-focus' : ''}`}
+                    disabled={disabled}
+                    onClick={() => {
+                      onConfirmBuyTemple(v.vp, v.id);
+                      resetAndClose();
+                    }}
+                  >
+                    <div className="ak-temple-opt-top">
+                      <img src={assetUrl(`tokens/temple-${v.vp}-1.png`)} alt={`${v.vp}점`} />
+                      <div>
+                        <strong>+{v.vp} VP · {v.labelKo}</strong>
+                        <small>{renderCost(v.cost)}</small>
+                      </div>
+                      <span className="ak-temple-rem">×{rem}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (dialog.kind === 'research') {
     const trackDefs = RESEARCH_TRACKS[state.boardId];
     const nextGlass = player.glassTier < 8 ? trackDefs[player.glassTier + 1] : null;
@@ -115,10 +191,11 @@ export function CardTravelModal({
       player.bookTier < 7 && player.bookTier < player.glassTier
         ? trackDefs[player.bookTier + 1]
         : null;
+    const availCrateIdols = Math.max(0, player.idolsOnBoard - player.idolSlotsUsed.filter(Boolean).length);
 
     const renderCostChips = (cost: Partial<Record<ResourceKey, number>> & { idol?: number }) => {
       const chips: string[] = [];
-      if (cost.idol) chips.push(`🗿 우상 ${cost.idol}`);
+      if (cost.idol) chips.push(`🗿 상자 우상 ${cost.idol}`);
       for (const [k, v] of Object.entries(cost)) {
         if (k === 'idol' || !v) continue;
         chips.push(`${RESOURCE_ICON_MAP[k as ResourceKey].labelKo} ${v}`);
@@ -134,12 +211,35 @@ export function CardTravelModal({
     const bookFlooded = nextBook ? isResearchTierFlooded(nextBook.tier, floodLevel) : false;
 
     const canAffordCost = (cost: Partial<Record<ResourceKey, number>> & { idol?: number }) => {
-      if (cost.idol && player.idolsOnBoard < cost.idol) return false;
+      if (cost.idol && availCrateIdols < cost.idol) return false;
       for (const [k, v] of Object.entries(cost)) {
         if (k === 'idol' || !v) continue;
         if (player.resources[k as ResourceKey] < v) return false;
       }
       return true;
+    };
+
+    const isSpaceConnected = (track: 'glass' | 'book', nextTier: number, costIndex: number) => {
+      const curTier = track === 'glass' ? player.glassTier : player.bookTier;
+      if (curTier === 0) return true;
+      const spaces = trackDefs[nextTier]?.spaces;
+      if (!spaces?.[costIndex]) return true;
+      const curRaw = track === 'glass' ? (player.glassSpace ?? 0) : (player.bookSpace ?? 0);
+      const prevLen = trackDefs[curTier]?.spaces?.length ?? 1;
+      const curSpace = Math.min(curRaw, Math.max(0, prevLen - 1));
+      return spaces[costIndex].fromSpaces.includes(curSpace);
+    };
+
+    const getSpaceBonusHint = (tier: number, costIndex: number, isGlass: boolean) => {
+      const slot = state.researchBonusSlots.find(
+        (b) =>
+          b.tier === tier &&
+          b.slotIndex === costIndex &&
+          b.tokenId !== null &&
+          (!b.faceDown || isGlass),
+      );
+      if (!slot || !slot.tokenId) return null;
+      return slot.faceDown ? '🎁정상토큰' : `🎁${RESEARCH_BONUS_MAP[slot.tokenId]?.textKo ?? '보너스'}`;
     };
 
     return (
@@ -163,21 +263,30 @@ export function CardTravelModal({
               {nextGlass ? (
                 <>
                   <small className="ak-reward-line">보상: {nextGlass.glassTextKo}</small>
+                  {state.boardId === 'snake' && nextGlass.tier === 4 && (
+                    <small className="ak-warn-inline">
+                      ※ 슬롯에 끼우지 않은 상자 우상만 지불 가능 (보유 {availCrateIdols}개) · 구출 조수 남은 수: {state.snakeTrackAssistants?.length ?? 0}명
+                    </small>
+                  )}
                   <div className="ak-cost-options">
                     {nextGlass.costs.map((raw, idx) => {
                       const c = getEffectiveResearchCost(state, nextGlass.tier, raw);
+                      const connected = isSpaceConnected('glass', nextGlass.tier, idx);
+                      const bonusHint = getSpaceBonusHint(nextGlass.tier, idx, true);
                       return (
                         <button
                           key={idx}
                           type="button"
-                          className="ak-btn ak-btn-gold"
-                          disabled={!canAffordCost(c) || state.mainActionUsedThisTurn}
+                          className="ak-btn ak-btn-gold ak-res-opt-btn"
+                          disabled={!connected || !canAffordCost(c) || state.mainActionUsedThisTurn}
                           onClick={() => {
                             onConfirmResearch('glass', idx);
                             resetAndClose();
                           }}
                         >
-                          {renderCostChips(c)}
+                          <span>{renderCostChips(c)}</span>
+                          {!connected && <small>(경로 미연결)</small>}
+                          {connected && bonusHint && <small>{bonusHint}</small>}
                         </button>
                       );
                     })}
@@ -196,21 +305,30 @@ export function CardTravelModal({
               {nextBook ? (
                 <>
                   <small className="ak-reward-line">보상: {nextBook.bookTextKo}</small>
+                  {state.boardId === 'snake' && nextBook.tier === 4 && (
+                    <small className="ak-warn-inline">
+                      ※ 상자에 남은 우상 {availCrateIdols}개 지불 가능
+                    </small>
+                  )}
                   <div className="ak-cost-options">
                     {nextBook.costs.map((raw, idx) => {
                       const c = getEffectiveResearchCost(state, nextBook.tier, raw);
+                      const connected = isSpaceConnected('book', nextBook.tier, idx);
+                      const bonusHint = getSpaceBonusHint(nextBook.tier, idx, false);
                       return (
                         <button
                           key={idx}
                           type="button"
-                          className="ak-btn ak-btn-gold"
-                          disabled={!canAffordCost(c) || state.mainActionUsedThisTurn}
+                          className="ak-btn ak-btn-gold ak-res-opt-btn"
+                          disabled={!connected || !canAffordCost(c) || state.mainActionUsedThisTurn}
                           onClick={() => {
                             onConfirmResearch('book', idx);
                             resetAndClose();
                           }}
                         >
-                          {renderCostChips(c)}
+                          <span>{renderCostChips(c)}</span>
+                          {!connected && <small>(경로 미연결)</small>}
+                          {connected && bonusHint && <small>{bonusHint}</small>}
                         </button>
                       );
                     })}

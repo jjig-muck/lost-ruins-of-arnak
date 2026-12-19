@@ -221,6 +221,7 @@ export function App() {
     if (
       gameState.pendingChoice?.kind === 'activate_site_free' ||
       gameState.pendingChoice?.kind === 'relocate_worker' ||
+      gameState.pendingChoice?.kind === 'recall_worker' ||
       gameState.pendingChoice?.kind === 'overcome_guardian_free'
     ) {
       const res = resolvePendingChoice(gameState, { slotId: site.slotId });
@@ -384,12 +385,8 @@ export function App() {
               setBoardDialog({ kind: 'research' });
             }}
             onTapTempleTile={(vp) => {
-              const res = executeBuyTempleTile(gameState, vp);
-              if (!res.ok) showToast(res.error ?? '사원 타일을 구매할 수 없습니다.');
-              else {
-                playSound('guardian');
-                commitState(res.state);
-              }
+              playSound('tap');
+              setBoardDialog({ kind: 'temple', initialVp: vp });
             }}
             onTapAssistantSupply={() => {
               playSound('tap');
@@ -485,6 +482,16 @@ export function App() {
               playSound('research');
               const stage = document.querySelector<HTMLElement>('.ak-board-stage');
               spawnBurstEffect(stage, '연구 전진!', '#a78bfa', true);
+              commitState(res.state);
+            }
+          }}
+          onConfirmBuyTemple={(vp, variantId) => {
+            const res = executeBuyTempleTile(gameState, vp, variantId);
+            if (!res.ok) showToast(res.error ?? '사원 타일을 구매할 수 없습니다.');
+            else {
+              playSound('guardian');
+              const stage = document.querySelector<HTMLElement>('.ak-board-stage');
+              spawnBurstEffect(stage, `사원 타일 +${vp} VP!`, '#facc15', true);
               commitState(res.state);
             }
           }}
