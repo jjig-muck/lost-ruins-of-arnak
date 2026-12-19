@@ -434,4 +434,117 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.equal(st3.state.players[0].resources.coin, 3); // 2-1+2
     assert.equal(st3.state.players[0].resources.compass, 2);
   });
+
+  it('19. 쌍안경(item-33)은 공개된 I단계 발굴지가 없으면 차단되고, 공개 후에는 정상 발동된다', () => {
+    const s = createInitialGame({ seed: 1919 });
+    s.players[0].hand[0] = { uid: 'bino', defId: 'item-33' };
+
+    const blocked = executePlayCard(s, 'bino');
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.state.mainActionUsedThisTurn, false);
+    assert.equal(blocked.state.players[0].hand[0].uid, 'bino');
+
+    // I단계 발굴지 1곳 공개
+    s.boardSites['l1-1'].siteDefId = 'site-l10-7'; // 보석 +1
+    const played = executePlayCard(s, 'bino');
+    assert.equal(played.ok, true);
+    assert.equal(played.state.pendingChoice?.kind, 'activate_site_free');
+
+    const resolved = resolvePendingChoice(played.state, { slotId: 'l1-1' });
+    assert.equal(resolved.ok, true);
+    assert.equal(resolved.state.players[0].resources.jewel, 1);
+  });
+
+  it('20. 항공 보급품(손패)·원숭이 메달(덱 맨 위)·수호자의 왕관(수호자 이동+발동)이 정확히 동작한다', () => {
+    // item-36 항공 보급품 -> 손패 획득
+    const sAir = createInitialGame({ seed: 2020 });
+    sAir.players[0].hand[0] = { uid: 'air', defId: 'item-36' };
+    sAir.market[1] = { uid: 'free-it', defId: 'item-6' };
+    const pAir = executePlayCard(sAir, 'air');
+    assert.equal(pAir.ok, true);
+    assert.equal(pAir.state.pendingChoice?.kind, 'buy_with_discount');
+    const rAir = resolvePendingChoice(pAir.state, { marketIndex: 1 });
+    assert.equal(rAir.ok, true);
+    assert.equal(rAir.state.players[0].hand.some((c) => c.uid === 'free-it'), true);
+
+    // artifact-2 원숭이 메달 -> 선택 후 덱 맨 위
+    const sMonk = createInitialGame({ seed: 2021 });
+    sMonk.players[0].resources.compass = 5;
+    sMonk.market[0] = { uid: 'monk', defId: 'artifact-2' };
+    sMonk.market[1] = { uid: 'top-it', defId: 'item-10' };
+    const bMonk = executeBuyCard(sMonk, 0);
+    assert.equal(bMonk.ok, true);
+    assert.equal(bMonk.state.pendingChoice?.kind, 'buy_with_discount');
+    const rMonk = resolvePendingChoice(bMonk.state, { marketIndex: 1 });
+    assert.equal(rMonk.ok, true);
+    assert.equal(rMonk.state.players[0].deck[0].uid, 'top-it');
+
+    // artifact-23 수호자의 왕관 -> 내 점유지 수호자를 빈 기본 캠프로 이동 + 발동
+    const sCrown = createInitialGame({ seed: 2022 });
+    sCrown.boardSites['l1-1'].siteDefId = 'site-l10-7';
+    sCrown.boardSites['l1-1'].occupants = [0];
+    sCrown.boardSites['l1-1'].guardianId = 'guardian-1';
+    sCrown.players[0].hand[0] = { uid: 'crown', defId: 'artifact-23' };
+    sCrown.players[0].resources.tablet = 1;
+    const pCrown = executePlayCard(sCrown, 'crown');
+    assert.equal(pCrown.ok, true);
+    assert.equal(pCrown.state.pendingChoice?.kind, 'move_guardian_and_activate');
+    const rCrown = resolvePendingChoice(pCrown.state, { fromSlotId: 'l1-1', slotId: 'basic-1' });
+    assert.equal(rCrown.ok, true);
+    assert.equal(rCrown.state.boardSites['l1-1'].guardianId, null);
+    assert.equal(rCrown.state.boardSites['basic-1'].guardianId, 'guardian-1');
+    assert.equal(rCrown.state.players[0].resources.coin, 4); // 기본2 + 코인캠프2
+  });
+
+  it('21. 별자리판·통로의 소라로 붉은 동굴(basic-5) 선택 시 버림→보석 이후 2회차가 끊기지 않고 연쇄된다', () => {
+    // 별자리판: basic-5(붉은 동굴) -> 버림1 -> 보석1 -> 2번째 기본 캠프 선택 연쇄
+    const sStar = createInitialGame({ seed: 2121 });
+    sStar.players[0].resources.coin = 2;
+    sStar.players[0].resources.tablet = 1;
+    sStar.players[0].hand[0] = { uid: 'star', defId: 'artifact-30' };
+    const st1 = executePlayCard(sStar, 'star');
+    const st2 = resolvePendingChoice(st1.state, { slotId: 'basic-5' });
+    assert.equal(st2.state.pendingChoice?.kind, 'discard_from_hand');
+    const st3 = resolvePendingChoice(st2.state, { cardUid: st2.state.players[0].hand[0].uid });
+    assert.equal(st3.state.players[0].resources.jewel, 1);
+    assert.equal(st3.state.pendingChoice?.kind, 'activate_site_free');
+    const st4 = resolvePendingChoice(st3.state, { slotId: 'basic-2' });
+    assert.equal(st4.state.players[0].resources.compass, 2);
+
+    // 통로의 소라: basic-5 2회 발동 -> 1회차 버림->보석 -> 2회차 버림->보석
+    const sShell = createInitialGame({ seed: 2122 });
+    sShell.players[0].resources.tablet = 1;
+    sShell.players[0].hand[0] = { uid: 'shell', defId: 'artifact-18' };
+    const sh1 = executePlayCard(sShell, 'shell');
+    const sh2 = resolvePendingChoice(sh1.state, { slotId: 'basic-5' });
+    assert.equal(sh2.state.pendingChoice?.kind, 'discard_from_hand');
+    const sh3 = resolvePendingChoice(sh2.state, { cardUid: sh2.state.players[0].hand[0].uid });
+    assert.equal(sh3.state.players[0].resources.jewel, 1);
+    assert.equal(sh3.state.pendingChoice?.kind, 'discard_from_hand');
+    const sh4 = resolvePendingChoice(sh3.state, { cardUid: sh3.state.players[0].hand[0].uid });
+    assert.equal(sh4.state.players[0].resources.jewel, 2);
+    assert.equal(sh4.state.pendingChoice, null);
+  });
+
+  it('22. 사전 조건 미충족 도구·유물은 카드나 주요 행동을 낭비하지 않고 안전하게 차단된다', () => {
+    const cases: Array<{ defId: string; setup?: (st: ReturnType<typeof createInitialGame>) => void }> = [
+      { defId: 'item-2' }, // 내 점유 발굴지 없음
+      { defId: 'item-13' }, // 나침반 0
+      { defId: 'item-19' }, // 나침반 0 / 수호자 0
+      { defId: 'item-22' }, // 돋보기 0이므로 노트북 전진 불가
+      { defId: 'item-28', setup: (st) => { st.market[0] = null; } }, // 시장 유물 없음
+      { defId: 'item-38' }, // 수호자 0
+      { defId: 'artifact-1', setup: (st) => { st.players[0].resources.tablet = 1; } }, // 배치된 탐험가 없음
+    ];
+
+    for (let i = 0; i < cases.length; i += 1) {
+      const s = createInitialGame({ seed: 2200 + i });
+      s.players[0].hand[0] = { uid: `test-${i}`, defId: cases[i].defId };
+      cases[i].setup?.(s);
+      const res = executePlayCard(s, `test-${i}`);
+      assert.equal(res.ok, false, `${cases[i].defId} should be blocked`);
+      assert.equal(res.state.mainActionUsedThisTurn, false);
+      assert.equal(res.state.players[0].hand[0].uid, `test-${i}`);
+    }
+  });
 });

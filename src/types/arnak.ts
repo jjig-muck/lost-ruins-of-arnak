@@ -223,6 +223,7 @@ export type PendingChoice =
       count: number;
       sourceLabel: string;
       thenReward?: ResourceBundle;
+      thenPendingChoice?: PendingChoice;
     }
   | {
       kind: 'upgrade_resource';
@@ -257,6 +258,8 @@ export type PendingChoice =
       cardKind: 'item' | 'artifact';
       discount: number;
       includeDeckTop: boolean;
+      toHand?: boolean;
+      toDeckTop?: boolean;
       sourceLabel: string;
     }
   | {
@@ -317,6 +320,10 @@ export type PendingChoice =
     }
   | {
       kind: 'pay_boot_for_arrowhead';
+      sourceLabel: string;
+    }
+  | {
+      kind: 'move_guardian_and_activate';
       sourceLabel: string;
     };
 

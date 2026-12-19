@@ -1820,3 +1820,47 @@ button:disabled {
 .ak-supply-asst-card .ak-sa-eff.is-gold {
   color: #fde047;
 }
+
+.ak-choice-site-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(228, 182, 76, 0.14);
+  border: 1px solid var(--ak-border-strong);
+  text-align: left;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.ak-choice-site-btn:hover,
+.ak-choice-site-btn:active {
+  background: rgba(228, 182, 76, 0.26);
+  transform: scale(0.99);
+}
+
+.ak-csb-img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.ak-csb-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ak-csb-meta strong {
+  font-size: 12px;
+  color: #fef08a;
+}
+
+.ak-csb-meta small {
+  font-size: 11px;
+  color: var(--ak-sub);
+}

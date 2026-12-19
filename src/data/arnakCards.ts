@@ -500,7 +500,7 @@ export const ITEM_CARD_DEFS: ArnakCardDef[] = [
     travel: ['ship'],
     isFreeAction: false,
     effectCode: 'activate_any_l1',
-    effectTextKo: '임의의 공개된 I단계 발굴지 1곳의 효과를 발동합니다.',
+    effectTextKo: '임의의 공개된 I단계 발굴지(나침반 3 구역) 1곳의 효과를 발동합니다.',
   },
   {
     id: 'item-34',
@@ -894,7 +894,7 @@ export const ARTIFACT_CARD_DEFS: ArnakCardDef[] = [
     travel: ['car'],
     isFreeAction: false,
     effectCode: 'art_move_guardian_activate',
-    effectTextKo: '내 탐험가를 수호자 없는 비어 있는 발굴지로 옮겨 발동합니다.',
+    effectTextKo: '내 점유지의 수호자 1마리를 수호자 없는 빈 기본/I단계 발굴지로 옮기고 그 발굴지를 발동합니다.',
   },
   {
     id: 'artifact-24',
