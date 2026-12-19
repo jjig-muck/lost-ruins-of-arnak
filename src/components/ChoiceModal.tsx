@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { ALL_CARD_DEFS } from '../data/arnakCards';
 import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP, RESEARCH_TRACKS } from '../data/arnakTiles';
+import { getEffectiveResearchCost } from '../data/kutilCampaign';
 import { getActivePlayer } from '../engine/arnakEngine';
 import type { ArnakGameState, ResourceBundle, ResourceKey } from '../types/arnak';
 import { RESOURCE_ICON_MAP, assetUrl } from '../utils/assets';
@@ -561,23 +562,26 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
                   <>
                     <small className="ak-reward-line">보상: {nextGlass.glassTextKo}</small>
                     <div className="ak-cost-options">
-                      {nextGlass.costs.map((c, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          className="ak-btn ak-btn-gold"
-                          disabled={!canAffordDiscounted(c)}
-                          onClick={() =>
-                            onResolve({
-                              researchTrack: 'glass',
-                              costIndex: idx,
-                              discountIndex: safeDiscIdx,
-                            })
-                          }
-                        >
-                          {renderDiscountedCost(c)}
-                        </button>
-                      ))}
+                      {nextGlass.costs.map((raw, idx) => {
+                        const c = getEffectiveResearchCost(state, nextGlass.tier, raw);
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            className="ak-btn ak-btn-gold"
+                            disabled={!canAffordDiscounted(c)}
+                            onClick={() =>
+                              onResolve({
+                                researchTrack: 'glass',
+                                costIndex: idx,
+                                discountIndex: safeDiscIdx,
+                              })
+                            }
+                          >
+                            {renderDiscountedCost(c)}
+                          </button>
+                        );
+                      })}
                     </div>
                   </>
                 ) : (
@@ -591,23 +595,26 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
                   <>
                     <small className="ak-reward-line">보상: {nextBook.bookTextKo}</small>
                     <div className="ak-cost-options">
-                      {nextBook.costs.map((c, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          className="ak-btn ak-btn-gold"
-                          disabled={!canAffordDiscounted(c)}
-                          onClick={() =>
-                            onResolve({
-                              researchTrack: 'book',
-                              costIndex: idx,
-                              discountIndex: safeDiscIdx,
-                            })
-                          }
-                        >
-                          {renderDiscountedCost(c)}
-                        </button>
-                      ))}
+                      {nextBook.costs.map((raw, idx) => {
+                        const c = getEffectiveResearchCost(state, nextBook.tier, raw);
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            className="ak-btn ak-btn-gold"
+                            disabled={!canAffordDiscounted(c)}
+                            onClick={() =>
+                              onResolve({
+                                researchTrack: 'book',
+                                costIndex: idx,
+                                discountIndex: safeDiscIdx,
+                              })
+                            }
+                          >
+                            {renderDiscountedCost(c)}
+                          </button>
+                        );
+                      })}
                     </div>
                   </>
                 ) : (

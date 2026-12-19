@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { BookOpen, Bot, Home, RotateCcw, Sparkles, Tent, Volume2, VolumeX, X } from 'lucide-react';
 import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP } from '../data/arnakTiles';
-import { getActivePlayer } from '../engine/arnakEngine';
+import { getActivePlayer, getMaxAssistants } from '../engine/arnakEngine';
 import type { ArnakGameState } from '../types/arnak';
 import { assetUrl, getPlayerBoardImage } from '../utils/assets';
 
@@ -140,7 +140,7 @@ export function CampDrawer({
               {/* 내 조수 목록 */}
               <section className="ak-camp-sec">
                 <div className="ak-sec-head">
-                  <strong>고용한 조수 ({player.assistants.length}/2)</strong>
+                  <strong>고용한 조수 ({player.assistants.length}/{getMaxAssistants(state)})</strong>
                   <span>라운드당 1회 사용</span>
                 </div>
                 {player.assistants.length === 0 ? (

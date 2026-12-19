@@ -4,12 +4,14 @@ import {
   calculateFinalScores,
   cloneArnakState,
   createInitialGame,
+  dismissCampaignStoryEvent,
   executeBuyCard,
   executeBuyTempleTile,
   executeDig,
   executeDiscover,
   executeEndTurn,
   executeOvercomeGuardian,
+  executeOvercomeTunnelGuardian,
   executePass,
   executePlaceIdolBonus,
   executePlayCard,
@@ -17,10 +19,12 @@ import {
   executeUseAssistant,
   executeUseGuardianBoon,
   getActivePlayer,
+  getMaxAssistants,
   resolvePendingChoice,
   solveTravelPayment,
 } from '../src/engine/arnakEngine';
 import { GUARDIAN_MAP, RESEARCH_BONUS_DEFS, SITE_L1_DEFS, SITE_L2_DEFS, getSiteSlotMeta } from '../src/data/arnakTiles';
+import { evaluateCampaignAchievements, getEffectiveResearchCost, getFloodedBasicSlots } from '../src/data/kutilCampaign';
 import { runRivalSingleTurn } from '../src/engine/rivalEngine';
 
 describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
@@ -546,5 +550,128 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
       assert.equal(res.state.mainActionUsedThisTurn, false);
       assert.equal(res.state.players[0].hand[0].uid, `test-${i}`);
     }
+  });
+
+  it('23. 캠페인 제1장(사라진 탐험대) 셋업, 스토리 마커(3·6단계) 발동 및 업적 평가가 동작한다', () => {
+    let s = createInitialGame({ mode: 'campaign', campaignChapter: 1, seed: 2323 });
+    assert.equal(s.boardId, 'bird');
+    assert.equal(s.rival.active, true);
+    assert.ok(s.campaign?.pendingStoryEvent);
+
+    s = dismissCampaignStoryEvent(s);
+    assert.equal(s.campaign?.pendingStoryEvent, null);
+
+    // 돋보기 2 -> 3단계 전진 시 스토리 마커 발동 (나침반+1, 석판+1)
+    s.players[0].glassTier = 2;
+    s.players[0].resources = { coin: 5, compass: 0, tablet: 5, arrowhead: 5, jewel: 5 };
+    const r3 = executeResearch(s, 'glass', 0);
+    assert.equal(r3.ok, true);
+    assert.equal(r3.state.campaign?.triggeredStoryTiers.includes(3), true);
+    assert.ok(r3.state.campaign?.pendingStoryEvent);
+    assert.ok(r3.state.players[0].resources.compass >= 1);
+
+    const achs = evaluateCampaignAchievements(r3.state);
+    assert.equal(achs.length, 3);
+  });
+
+  it('24. 캠페인 제2장(생존자)은 I단계 보급 도구 8곳·라이벌 11점 타일·4단계 조수 구출을 반영한다', () => {
+    let s = createInitialGame({ mode: 'campaign', campaignChapter: 2, seed: 2424 });
+    assert.equal(s.boardId, 'snake');
+    assert.equal(s.templeSupply.vp11, 3);
+    assert.equal(s.rival.bonusVp, 11);
+    assert.ok(s.boardSites['l1-1'].bonusItemCard);
+    assert.equal(s.boardSites['l1-1'].idolIds.length, 0);
+
+    // I단계 개척 시 우상 대신 보급 도구 카드 무료 획득
+    s.players[0].resources.compass = 5;
+    s.players[0].hand[0] = { uid: 'car-c2', defId: 'starter-funding-car' };
+    const expectedItemUid = s.boardSites['l1-1'].bonusItemCard!.uid;
+    const disc = executeDiscover(s, 'l1-1', ['car-c2'], 0);
+    assert.equal(disc.ok, true);
+    assert.equal(disc.state.campaign?.supplyItemsCollected, 1);
+    assert.equal(disc.state.players[0].deck.some((c) => c.uid === expectedItemUid), true);
+
+    // 돋보기 4단계 도달 시 조종사 구출 (조수 무료 고용 + rescuedAssistantDefId 기록)
+    const s4 = cloneArnakState(disc.state);
+    s4.mainActionUsedThisTurn = false;
+    s4.pendingChoice = null;
+    s4.players[0].glassTier = 3;
+    s4.players[0].idolsOnBoard = 1;
+    const r4 = executeResearch(s4, 'glass', 0);
+    assert.equal(r4.ok, true);
+    assert.equal(r4.state.pendingChoice?.kind, 'hire_assistant');
+    const hired = resolvePendingChoice(r4.state, { stackIndex: 0 });
+    assert.ok(hired.state.campaign?.rescuedAssistantDefId);
+    assert.equal(getMaxAssistants(hired.state), 3);
+  });
+
+  it('25. 캠페인 제3장(공포의 터널)은 계승 조수·도구, 최대 조수 3명, 3관문 순차 돌파 및 +8 VP를 적용한다', () => {
+    let s = createInitialGame({
+      mode: 'campaign',
+      campaignChapter: 3,
+      seed: 2525,
+      carryOver: {
+        carriedItemDefIds: ['item-4'],
+        rescuedAssistantDefId: 'assistant-1',
+      },
+    });
+    assert.equal(getMaxAssistants(s), 3);
+    assert.equal(s.players[0].assistants[0]?.defId, 'assistant-1');
+    assert.equal(s.players[0].deck.some((c) => c.defId === 'item-4'), true);
+    assert.equal(s.campaign?.tunnelGuardians.length, 3);
+
+    // 1~3관문 순차 돌파 (비용 자원을 충분히 부여하고 테스트)
+    for (let stage = 0; stage < 3; stage += 1) {
+      s.mainActionUsedThisTurn = false;
+      s.pendingChoice = null;
+      s.players[0].resources = { coin: 10, compass: 10, tablet: 10, arrowhead: 10, jewel: 10 };
+      const gDef = GUARDIAN_MAP[s.campaign!.tunnelGuardians[stage].guardianId];
+      const needCards = Math.max(gDef.overcomeCost.travel?.length ?? 0, gDef.overcomeCost.discard ?? 0);
+      const handUids: string[] = [];
+      for (let i = 0; i < needCards; i += 1) {
+        const uid = `tcard-${stage}-${i}`;
+        s.players[0].hand.push({ uid, defId: 'item-4' });
+        handUids.push(uid);
+      }
+      const res = executeOvercomeTunnelGuardian(s, handUids, 0);
+      assert.equal(res.ok, true, `stage ${stage + 1} failed: ${res.error}`);
+      s = res.state;
+    }
+    assert.equal(s.campaign?.campaignBonusVp, 8);
+    assert.equal(s.players[0].overcomeGuardians.length, 3);
+    const totalScore = calculateFinalScores(s).find((x) => !x.isRival)!;
+    assert.equal(totalScore.campaignVp, 8);
+  });
+
+  it('26. 캠페인 제4장(조수의 사원)은 보너스 토큰 없음, 라운드별 밀물 침수, 정상 도달 +10 VP를 반영한다', () => {
+    let s = createInitialGame({ mode: 'campaign', campaignChapter: 4, seed: 2626 });
+    assert.equal(s.researchBonusSlots.length, 0);
+    assert.equal(s.campaign?.floodLevel, 0);
+
+    // 1라운드 패스 -> 2라운드 밀물 Lv.1 / 3라운드 밀물 Lv.2 (basic-1, basic-2 침수 -> 배 이동 필요)
+    s = executePass(s).state;
+    assert.equal(s.round, 2);
+    assert.equal(s.campaign?.floodLevel, 1);
+    const effCost = getEffectiveResearchCost(s, 1, { jewel: 1 });
+    assert.equal(effCost.compass, 1);
+
+    s = executePass(s).state;
+    assert.equal(s.round, 3);
+    assert.equal(s.campaign?.floodLevel, 2);
+    assert.deepEqual(getFloodedBasicSlots(2), ['basic-1', 'basic-2']);
+
+    // 침수된 basic-1을 공포(신발)만으로 발굴 시도 -> 실패 / 배 카드로 발굴 -> 성공
+    s.players[0].hand[0] = { uid: 'boot-only', defId: 'fear' };
+    s.players[0].hand[1] = { uid: 'ship-ok', defId: 'starter-funding-ship' };
+    assert.equal(executeDig(s, 'basic-1', ['boot-only'], 0).ok, false);
+    assert.equal(executeDig(s, 'basic-1', ['ship-ok'], 0).ok, true);
+
+    // 정상(8단계) 도달 시 쿠틸 교수 구출 +10 VP 보너스
+    const sTop = cloneArnakState(s);
+    sTop.players[0].glassTier = 7;
+    sTop.players[0].resources = { coin: 5, compass: 5, tablet: 5, arrowhead: 5, jewel: 5 };
+    const reach = executeResearch(sTop, 'glass', 0);
+    assert.equal(reach.ok, true);
+    assert.equal(reach.state.campaign?.campaignBonusVp, 10);
   });
 });

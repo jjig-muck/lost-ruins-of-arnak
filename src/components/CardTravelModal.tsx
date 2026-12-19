@@ -7,6 +7,7 @@ import {
   RESEARCH_TRACKS,
   getSiteSlotMeta,
 } from '../data/arnakTiles';
+import { getEffectiveResearchCost, getFloodedBasicSlots, isResearchTierFlooded } from '../data/kutilCampaign';
 import { getActivePlayer, solveTravelPayment } from '../engine/arnakEngine';
 import type { ArnakGameState, BoardSlotSiteState, ResourceKey, TravelIcon } from '../types/arnak';
 import { RESOURCE_ICON_MAP, TRAVEL_EMOJI, TRAVEL_LABEL_KO, assetUrl } from '../utils/assets';
@@ -125,6 +126,13 @@ export function CardTravelModal({
       return chips.join(' + ');
     };
 
+    const floodLevel =
+      state.mode === 'campaign' && state.campaign?.chapterId === 4
+        ? state.campaign.floodLevel
+        : 0;
+    const glassFlooded = nextGlass ? isResearchTierFlooded(nextGlass.tier, floodLevel) : false;
+    const bookFlooded = nextBook ? isResearchTierFlooded(nextBook.tier, floodLevel) : false;
+
     const canAffordCost = (cost: Partial<Record<ResourceKey, number>> & { idol?: number }) => {
       if (cost.idol && player.idolsOnBoard < cost.idol) return false;
       for (const [k, v] of Object.entries(cost)) {
@@ -148,25 +156,31 @@ export function CardTravelModal({
           </div>
           <div className="ak-sheet-body">
             <div className="ak-res-section">
-              <strong>🔍 돋보기 전진 (현재 {player.glassTier}/8단계)</strong>
+              <strong>
+                🔍 돋보기 전진 (현재 {player.glassTier}/8단계)
+                {glassFlooded && <em className="ak-flood-inline"> 🌊침수(나침반+1)</em>}
+              </strong>
               {nextGlass ? (
                 <>
                   <small className="ak-reward-line">보상: {nextGlass.glassTextKo}</small>
                   <div className="ak-cost-options">
-                    {nextGlass.costs.map((c, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        className="ak-btn ak-btn-gold"
-                        disabled={!canAffordCost(c) || state.mainActionUsedThisTurn}
-                        onClick={() => {
-                          onConfirmResearch('glass', idx);
-                          resetAndClose();
-                        }}
-                      >
-                        {renderCostChips(c)}
-                      </button>
-                    ))}
+                    {nextGlass.costs.map((raw, idx) => {
+                      const c = getEffectiveResearchCost(state, nextGlass.tier, raw);
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          className="ak-btn ak-btn-gold"
+                          disabled={!canAffordCost(c) || state.mainActionUsedThisTurn}
+                          onClick={() => {
+                            onConfirmResearch('glass', idx);
+                            resetAndClose();
+                          }}
+                        >
+                          {renderCostChips(c)}
+                        </button>
+                      );
+                    })}
                   </div>
                 </>
               ) : (
@@ -175,25 +189,31 @@ export function CardTravelModal({
             </div>
 
             <div className="ak-res-section">
-              <strong>📓 노트북 전진 (현재 {player.bookTier}/7단계 · 돋보기 이하)</strong>
+              <strong>
+                📓 노트북 전진 (현재 {player.bookTier}/7단계 · 돋보기 이하)
+                {bookFlooded && <em className="ak-flood-inline"> 🌊침수(나침반+1)</em>}
+              </strong>
               {nextBook ? (
                 <>
                   <small className="ak-reward-line">보상: {nextBook.bookTextKo}</small>
                   <div className="ak-cost-options">
-                    {nextBook.costs.map((c, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        className="ak-btn ak-btn-gold"
-                        disabled={!canAffordCost(c) || state.mainActionUsedThisTurn}
-                        onClick={() => {
-                          onConfirmResearch('book', idx);
-                          resetAndClose();
-                        }}
-                      >
-                        {renderCostChips(c)}
-                      </button>
-                    ))}
+                    {nextBook.costs.map((raw, idx) => {
+                      const c = getEffectiveResearchCost(state, nextBook.tier, raw);
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          className="ak-btn ak-btn-gold"
+                          disabled={!canAffordCost(c) || state.mainActionUsedThisTurn}
+                          onClick={() => {
+                            onConfirmResearch('book', idx);
+                            resetAndClose();
+                          }}
+                        >
+                          {renderCostChips(c)}
+                        </button>
+                      );
+                    })}
                   </div>
                 </>
               ) : (
@@ -223,16 +243,24 @@ export function CardTravelModal({
   const mode: 'discover' | 'dig' | 'overcome' =
     isMyOccupied && guard ? 'overcome' : isUnexplored ? 'discover' : 'dig';
 
+  const isFloodedBasic =
+    mode === 'dig' &&
+    state.mode === 'campaign' &&
+    state.campaign?.chapterId === 4 &&
+    getFloodedBasicSlots(state.campaign.floodLevel).includes(site.slotId);
+
   const requiredTravel: TravelIcon[] =
     mode === 'overcome' && guard
       ? guard.overcomeCost.travel ?? []
-      : mode === 'discover' && slotMeta
-        ? slotMeta.travelCost
-        : slotMeta
+      : isFloodedBasic
+        ? ['ship']
+        : mode === 'discover' && slotMeta
           ? slotMeta.travelCost
-          : def
-            ? def.travelCost
-            : [];
+          : slotMeta
+            ? slotMeta.travelCost
+            : def
+              ? def.travelCost
+              : [];
 
   const requiredDiscardCount =
     mode === 'overcome' && guard ? guard.overcomeCost.discard ?? 0 : 0;
@@ -323,6 +351,16 @@ export function CardTravelModal({
                   필요 나침반: {needCompass}개
                   {compassDiscount > 0 ? ` (기본 ${slotMeta.compassCost} - ${compassDiscount})` : ''} (보유{' '}
                   {player.resources.compass}개)
+                </div>
+              )}
+              {isFloodedBasic && (
+                <div className="ak-warn-box">
+                  <span>🌊 밀물로 침수되어 이동 비용이 ⛵ 배로 변경되었습니다.</span>
+                </div>
+              )}
+              {site.bonusItemCard && (
+                <div className="ak-reward-line">
+                  보급 도구: <strong>{ALL_CARD_DEFS[site.bonusItemCard.defId]?.nameKo}</strong> (개척 시 무료 획득)
                 </div>
               )}
               {isRedCave && (

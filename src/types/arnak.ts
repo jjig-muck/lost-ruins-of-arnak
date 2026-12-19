@@ -1,7 +1,50 @@
 // 〈아르낙의 잊혀진 유적〉 핵심 게임 타입 정의
 
 export type TempleBoardId = 'bird' | 'snake';
-export type GameMode = 'solo' | 'hotseat';
+export type GameMode = 'solo' | 'hotseat' | 'campaign';
+export type KutilChapterId = 1 | 2 | 3 | 4;
+
+export interface CampaignCarryOver {
+  carriedItemDefIds: string[];
+  rescuedAssistantDefId: string | null;
+}
+
+export interface CampaignChapterRecord {
+  cleared: boolean;
+  bestScore: number;
+  achievementsDone: string[];
+}
+
+export interface CampaignProgress {
+  unlockedChapter: KutilChapterId;
+  records: Record<KutilChapterId, CampaignChapterRecord>;
+  carryOver: CampaignCarryOver;
+}
+
+export interface CampaignStoryEvent {
+  id: string;
+  titleKo: string;
+  bodyKo: string;
+  rewardSummaryKo?: string;
+}
+
+export interface TunnelGuardianSlot {
+  stage: 1 | 2 | 3;
+  guardianId: string;
+  cleared: boolean;
+  rewardSummaryKo: string;
+}
+
+export interface CampaignState {
+  chapterId: KutilChapterId;
+  triggeredStoryTiers: number[]; // 이미 발동한 연구 트랙 스토리 마커 단계
+  pendingStoryEvent: CampaignStoryEvent | null; // 화면에 띄울 스토리 팝업
+  rescuedAssistantDefId: string | null; // 2챕터에서 구출한 조수 (계승용)
+  supplyItemsCollected: number; // 2챕터 I단계 보급 도구 획득 수 (업적용)
+  tunnelGuardians: TunnelGuardianSlot[]; // 3챕터 공포의 터널 3관문
+  floodLevel: number; // 4챕터 밀물 수위 (0..4)
+  campaignBonusVp: number; // 3챕터 터널 완주(+8), 4챕터 정상 구출(+10)
+}
 export type PlayerColor = 'blue' | 'red' | 'green' | 'yellow';
 
 export type ResourceKey = 'coin' | 'compass' | 'tablet' | 'arrowhead' | 'jewel';
@@ -197,6 +240,7 @@ export interface BoardSlotSiteState {
   siteDefId: string | null; // basic은 고정, 미개척지는 null -> 탐험 시 공개
   guardianId: string | null; // 현재 놓인 수호자
   idolIds: string[]; // 미발견 시 우상 보유 목록 (I단계 1개, II단계 2개)
+  bonusItemCard?: CardInstance | null; // 캠페인 2장 I단계 보급 도구 카드
   occupants: number[]; // 플레이어 인덱스 목록 (기본 캠프는 복수 가능할 때, 일반은 1명)
 }
 
@@ -364,6 +408,7 @@ export interface RivalState {
   bookTier: number;
   templeReachOrder: number | null;
   templeTilesCount: number;
+  bonusVp?: number; // 캠페인 2장 11점 사원 타일 선점 등 고정 가산점
   sitesCount: number;
   guardiansCount: number;
   idolsCount: number;
@@ -411,6 +456,7 @@ export interface ArnakGameState {
     compassDiscount: number;
     sourceLabel: string;
   } | null;
+  campaign: CampaignState | null;
   phase: 'playing' | 'round_end' | 'game_over';
   logs: ActionLog[];
   seed: number;

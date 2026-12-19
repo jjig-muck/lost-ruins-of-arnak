@@ -22,13 +22,21 @@ import {
   TEMPLE_TILE_COSTS,
   getSiteSlotMeta,
 } from '../data/arnakTiles';
+import {
+  KUTIL_CHAPTERS,
+  getEffectiveResearchCost,
+  getFloodedBasicSlots,
+} from '../data/kutilCampaign';
 import type {
   ActionLog,
   ArnakCardDef,
   ArnakGameState,
   BoardSlotSiteState,
+  CampaignCarryOver,
+  CampaignState,
   CardInstance,
   GameMode,
+  KutilChapterId,
   PendingChoice,
   PlayerColor,
   PlayerState,
@@ -36,6 +44,7 @@ import type {
   ResourceKey,
   TempleBoardId,
   TravelIcon,
+  TunnelGuardianSlot,
 } from '../types/arnak';
 import { buildRivalDeck, calculateRivalScore, runRivalSingleTurn } from './rivalEngine';
 
@@ -107,15 +116,32 @@ export interface NewArnakGameOptions {
   difficulty?: number; // 0..5 (6 = 보라 마스터)
   playerCount?: 1 | 2;
   seed?: number;
+  campaignChapter?: KutilChapterId;
+  carryOver?: CampaignCarryOver;
+}
+
+/** 현재 게임에서 플레이어가 고용 가능한 최대 조수 수 (캠페인 2장 구출 후 3명) */
+export function getMaxAssistants(state: ArnakGameState): number {
+  if (
+    state.mode === 'campaign' &&
+    state.campaign &&
+    (state.campaign.chapterId >= 3 || state.campaign.rescuedAssistantDefId !== null)
+  ) {
+    return 3;
+  }
+  return 2;
 }
 
 /** 신규 아르낙 게임 생성 */
 export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameState {
-  const boardId = opts.boardId ?? 'bird';
   const mode = opts.mode ?? 'solo';
-  const difficulty = opts.difficulty ?? 2;
+  const campaignChapter = mode === 'campaign' ? (opts.campaignChapter ?? 1) : null;
+  const chapterDef = campaignChapter ? KUTIL_CHAPTERS[campaignChapter] : null;
+  const boardId = chapterDef ? chapterDef.boardId : (opts.boardId ?? 'bird');
+  const difficulty = opts.difficulty ?? (chapterDef ? chapterDef.defaultDifficulty : 2);
   const seed = opts.seed ?? (Date.now() % 2147483647 || 2026);
   const rng = createRng(seed);
+  const isRivalMode = mode === 'solo' || mode === 'campaign';
 
   const playerCount = mode === 'hotseat' ? (opts.playerCount ?? 2) : 1;
   const colors: PlayerColor[] = ['blue', 'red', 'green', 'yellow'];
@@ -139,7 +165,7 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
     );
     const player: PlayerState = {
       index: idx,
-      name: mode === 'solo' ? '내 탐험대' : namesKo[idx],
+      name: !isRivalMode ? namesKo[idx] : '내 탐험대',
       color: colors[idx],
       resources: {
         coin: idx === 0 ? 2 : 1,
@@ -172,11 +198,21 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
     return player;
   });
 
-  // 카드 시장 & 덱 셋업
-  const itemCards: CardInstance[] = shuffle(
+  // 카드 시장 & 덱 셋업 (캠페인 계승 도구는 중복 제거 후 덱 맨 아래에 배치)
+  let itemCards: CardInstance[] = shuffle(
     ITEM_CARD_DEFS.map((d, i) => ({ uid: `it-${i + 1}`, defId: d.id })),
     rng,
   );
+  if (campaignChapter && campaignChapter >= 2 && opts.carryOver?.carriedItemDefIds?.length) {
+    const uniqueCarry = Array.from(new Set(opts.carryOver.carriedItemDefIds));
+    for (const defId of uniqueCarry) {
+      const fIdx = itemCards.findIndex((c) => c.defId === defId);
+      if (fIdx !== -1) {
+        const [carried] = itemCards.splice(fIdx, 1);
+        players[0].deck.push(carried);
+      }
+    }
+  }
   const artifactCards: CardInstance[] = shuffle(
     ARTIFACT_CARD_DEFS.map((d, i) => ({ uid: `ar-${i + 1}`, defId: d.id })),
     rng,
@@ -205,20 +241,37 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
     asstIds.slice(8, 12),
   ];
 
-  // 연구 트랙 보너스 토큰 배치 (1~2인: 티어별 1~2칸 배치)
+  // 캠페인 3~4장: 2장에서 구출한 조수를 공급처에서 빼고 시작 보유
+  let startingRescuedAsst: string | null = null;
+  if (campaignChapter && campaignChapter >= 3 && opts.carryOver?.rescuedAssistantDefId) {
+    const rescuedId = opts.carryOver.rescuedAssistantDefId;
+    for (const stack of assistantStacks) {
+      const sIdx = stack.indexOf(rescuedId);
+      if (sIdx !== -1) {
+        stack.splice(sIdx, 1);
+        break;
+      }
+    }
+    players[0].assistants.push({ defId: rescuedId, gold: false, exhausted: false });
+    startingRescuedAsst = rescuedId;
+  }
+
+  // 연구 트랙 보너스 토큰 배치 (4챕터 조수의 사원은 보너스 토큰 없음)
   const researchBonusSlots: ArnakGameState['researchBonusSlots'] = [];
-  const tierTokenCounts: Record<number, number> =
-    boardId === 'bird'
-      ? { 1: 1, 2: 2, 3: 1, 4: 2, 5: 1, 6: 2, 7: 1 }
-      : { 1: 1, 2: 2, 3: 2, 4: 1, 5: 2, 6: 2, 7: 1 };
-  for (let tier = 1; tier <= 7; tier += 1) {
-    const cnt = tierTokenCounts[tier] ?? 1;
-    for (let sIdx = 0; sIdx < cnt; sIdx += 1) {
-      researchBonusSlots.push({
-        tier,
-        slotIndex: sIdx,
-        tokenId: resTokens.shift() ?? null,
-      });
+  if (campaignChapter !== 4) {
+    const tierTokenCounts: Record<number, number> =
+      boardId === 'bird'
+        ? { 1: 1, 2: 2, 3: 1, 4: 2, 5: 1, 6: 2, 7: 1 }
+        : { 1: 1, 2: 2, 3: 2, 4: 1, 5: 2, 6: 2, 7: 1 };
+    for (let tier = 1; tier <= 7; tier += 1) {
+      const cnt = tierTokenCounts[tier] ?? 1;
+      for (let sIdx = 0; sIdx < cnt; sIdx += 1) {
+        researchBonusSlots.push({
+          tier,
+          slotIndex: sIdx,
+          tokenId: resTokens.shift() ?? null,
+        });
+      }
     }
   }
 
@@ -235,28 +288,87 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
     };
   }
   for (const [slotId, meta] of Object.entries(SITE_SLOT_COSTS)) {
-    const idolIds: string[] = [];
-    const idolCount = meta.tier === 'level2' ? 2 : 1;
-    for (let i = 0; i < idolCount; i += 1) {
-      const nextIdol = idolDeck.shift();
-      if (nextIdol) idolIds.push(nextIdol);
+    if (campaignChapter === 2 && meta.tier === 'level1') {
+      // 2챕터: I단계 8곳에 우상 대신 앞면 보급 도구 배치
+      boardSites[slotId] = {
+        slotId,
+        tier: meta.tier,
+        siteDefId: null,
+        guardianId: null,
+        idolIds: [],
+        bonusItemCard: itemCards.shift() ?? null,
+        occupants: [],
+      };
+    } else {
+      const idolIds: string[] = [];
+      const idolCount = meta.tier === 'level2' ? 2 : 1;
+      for (let i = 0; i < idolCount; i += 1) {
+        const nextIdol = idolDeck.shift();
+        if (nextIdol) idolIds.push(nextIdol);
+      }
+      boardSites[slotId] = {
+        slotId,
+        tier: meta.tier,
+        siteDefId: null,
+        guardianId: null,
+        idolIds,
+        occupants: [],
+      };
     }
-    boardSites[slotId] = {
-      slotId,
-      tier: meta.tier,
-      siteDefId: null,
-      guardianId: null,
-      idolIds,
-      occupants: [],
-    };
   }
+
+  // 캠페인 3챕터: 공포의 터널 3연속 수호자 관문
+  const tunnelGuardians: TunnelGuardianSlot[] = [];
+  if (campaignChapter === 3) {
+    const rewardTexts: Record<1 | 2 | 3, string> = {
+      1: '나침반 +2',
+      2: '보석 +1',
+      3: '카드 1추방 · +8 VP 보너스',
+    };
+    for (const stage of [1, 2, 3] as const) {
+      const gId = guardianDeck.shift();
+      if (gId) {
+        tunnelGuardians.push({
+          stage,
+          guardianId: gId,
+          cleared: false,
+          rewardSummaryKo: rewardTexts[stage],
+        });
+      }
+    }
+  }
+
+  const campaignState: CampaignState | null = chapterDef
+    ? {
+        chapterId: chapterDef.id,
+        triggeredStoryTiers: [],
+        pendingStoryEvent: {
+          id: `intro-c${chapterDef.id}`,
+          titleKo: chapterDef.introTitleKo,
+          bodyKo: chapterDef.introBodyKo,
+        },
+        rescuedAssistantDefId: startingRescuedAsst,
+        supplyItemsCollected: 0,
+        tunnelGuardians,
+        floodLevel: 0,
+        campaignBonusVp: 0,
+      }
+    : null;
 
   // 라이벌 셋업
   const rivalPack = buildRivalDeck(difficulty, rng);
+  const templeSupply = { vp11: 4, vp6: 6, vp2: 8 };
+  let rivalBonusVp = 0;
+  if (campaignChapter === 2) {
+    // 2챕터: 라이벌이 11점 사원 타일 1개 선점
+    templeSupply.vp11 -= 1;
+    rivalBonusVp = 11;
+  }
+
   const rival: ArnakGameState['rival'] = {
-    active: mode === 'solo',
+    active: isRivalMode,
     difficulty,
-    deck: mode === 'solo' ? rivalPack.deck : [],
+    deck: isRivalMode ? rivalPack.deck : [],
     revealed: [],
     workersAvailable: 2,
     lastPlacedSiteId: null,
@@ -264,13 +376,14 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
     bookTier: 0,
     templeReachOrder: null,
     templeTilesCount: 0,
+    bonusVp: rivalBonusVp,
     sitesCount: 0,
     guardiansCount: 0,
     idolsCount: 0,
     exiledItemsCount: 0,
     exiledArtifactsCount: 0,
     assistantsCount: 0,
-    objectives: mode === 'solo' ? rivalPack.objectives : [],
+    objectives: isRivalMode ? rivalPack.objectives : [],
   };
 
   const state: ArnakGameState = {
@@ -294,10 +407,11 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
     idolDeck,
     assistantStacks,
     researchBonusSlots,
-    templeSupply: { vp11: 4, vp6: 6, vp2: 8 },
+    templeSupply,
     boardSites,
     pendingChoice: null,
     pendingDigDiscount: null,
+    campaign: campaignState,
     phase: 'playing',
     logs: [],
     seed,
@@ -306,7 +420,9 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
   addLog(
     state,
     0,
-    `1라운드가 시작되었습니다. (${boardId === 'bird' ? '새 사원' : '뱀 사원'}${mode === 'solo' ? ` · 솔로 난이도 ${difficulty}` : ''})`,
+    chapterDef
+      ? `〈쿠틸 교수 수색〉 ${chapterDef.titleKo} 시작! (${boardId === 'bird' ? '새 사원' : '뱀 사원'} · 난이도 ${difficulty})`
+      : `1라운드가 시작되었습니다. (${boardId === 'bird' ? '새 사원' : '뱀 사원'}${mode === 'solo' ? ` · 솔로 난이도 ${difficulty}` : ''})`,
     'info',
   );
   return state;
@@ -478,7 +594,7 @@ function grantResourceBundle(
     }
   }
 
-  if (bundle.hireAssistant && player.assistants.length < 2 && !state.pendingChoice) {
+  if (bundle.hireAssistant && player.assistants.length < getMaxAssistants(state) && !state.pendingChoice) {
     state.pendingChoice = { kind: 'hire_assistant', sourceLabel };
   }
 
@@ -604,7 +720,13 @@ export function executeDig(
   }
 
   const def = ALL_SITE_DEFS[site.siteDefId];
-  const requiredTravel = getSiteSlotMeta(state.boardId, slotId)?.travelCost ?? def.travelCost;
+  const isFloodedBasic =
+    state.mode === 'campaign' &&
+    state.campaign?.chapterId === 4 &&
+    getFloodedBasicSlots(state.campaign.floodLevel).includes(slotId);
+  const requiredTravel: TravelIcon[] = isFloodedBasic
+    ? ['ship']
+    : (getSiteSlotMeta(state.boardId, slotId)?.travelCost ?? def.travelCost);
   const activeDiscount = state.pendingDigDiscount?.travelDiscount ?? [];
   const payRes = payTravelCost(state, player, requiredTravel, discardCardUids, coinsSpent, activeDiscount);
   if (!payRes.ok) return { ok: false, state: prevState, error: payRes.error };
@@ -700,6 +822,19 @@ export function executeDiscover(
     idolMsg = ` + 우상 ${acquiredIdols.length}개 [${bonusTexts.join(', ')}]`;
   }
 
+  // 캠페인 2챕터: I단계 보급 도구 카드 무료 획득
+  let supplyItemMsg = '';
+  if (site.bonusItemCard) {
+    const bonusCard = site.bonusItemCard;
+    site.bonusItemCard = null;
+    player.deck.push(bonusCard);
+    if (state.campaign) {
+      state.campaign.supplyItemsCollected += 1;
+    }
+    const itemName = ALL_CARD_DEFS[bonusCard.defId]?.nameKo ?? bonusCard.defId;
+    supplyItemMsg = ` + 보급 도구 [${itemName}] (덱 아래)`;
+  }
+
   // 수호자 등장
   let guardMsg = '';
   if (state.guardianDeck.length > 0) {
@@ -711,7 +846,7 @@ export function executeDiscover(
 
   const def = ALL_SITE_DEFS[newSiteId];
   grantResourceBundle(state, player.index, def.reward, def.nameKo);
-  addLog(state, player.index, `미개척지 [${def.nameKo}] 발견!${idolMsg}${guardMsg}`, 'good');
+  addLog(state, player.index, `미개척지 [${def.nameKo}] 발견!${idolMsg}${supplyItemMsg}${guardMsg}`, 'good');
   return { ok: true, state };
 }
 
@@ -1837,7 +1972,8 @@ function advanceResearchInternal(
 
   const tierDef = RESEARCH_TRACKS[state.boardId][nextTier];
   if (!free) {
-    const costOpt = tierDef.costs[costIndex] ?? tierDef.costs[0];
+    const rawCost = tierDef.costs[costIndex] ?? tierDef.costs[0];
+    const costOpt = getEffectiveResearchCost(state, nextTier, rawCost);
     if (costOpt.idol) {
       if (player.idolsOnBoard < costOpt.idol) {
         return { ok: false, error: '우상 1개가 필요합니다.' };
@@ -1902,7 +2038,112 @@ function advanceResearchInternal(
     }
   }
 
+  // 캠페인 스토리 마커 발동 (돋보기 전진 기준)
+  if (track === 'glass' && state.mode === 'campaign' && state.campaign) {
+    const chDef = KUTIL_CHAPTERS[state.campaign.chapterId];
+    const marker = chDef.storyMarkers.find(
+      (m) => m.tier === nextTier && !state.campaign!.triggeredStoryTiers.includes(m.tier),
+    );
+    if (marker) {
+      state.campaign.triggeredStoryTiers.push(marker.tier);
+      grantResourceBundle(state, playerIndex, marker.reward, marker.titleKo);
+      if (state.campaign.chapterId === 4 && nextTier === 8) {
+        state.campaign.campaignBonusVp += 10;
+      }
+      if (marker.rescueAssistant && player.assistants.length < getMaxAssistants(state)) {
+        // 2챕터 생존자 구출: 공급처 조수 1명 선택 모달 오픈
+        state.pendingChoice = {
+          kind: 'hire_assistant',
+          isFree: true,
+          sourceLabel: '생존 조종사 구출',
+        };
+      }
+      state.campaign.pendingStoryEvent = {
+        id: `story-c${chDef.id}-t${marker.tier}`,
+        titleKo: marker.titleKo,
+        bodyKo: marker.bodyKo,
+        rewardSummaryKo: marker.rewardSummaryKo,
+      };
+      addLog(state, playerIndex, `[스토리] ${marker.titleKo} — ${marker.rewardSummaryKo}`, 'vp');
+    }
+  }
+
   return { ok: true };
+}
+
+/** 캠페인 스토리 이벤트 팝업 닫기 */
+export function dismissCampaignStoryEvent(prevState: ArnakGameState): ArnakGameState {
+  if (!prevState.campaign?.pendingStoryEvent) return prevState;
+  const state = cloneArnakState(prevState);
+  if (state.campaign) state.campaign.pendingStoryEvent = null;
+  return state;
+}
+
+/** 캠페인 3챕터: 공포의 터널 다음 관문 수호자 돌파 */
+export function executeOvercomeTunnelGuardian(
+  prevState: ArnakGameState,
+  discardCardUids: string[] = [],
+  coinsSpent = 0,
+): ActionResult {
+  const err = ensureCanMainAction(prevState);
+  if (err) return { ok: false, state: prevState, error: err };
+  if (prevState.mode !== 'campaign' || !prevState.campaign || prevState.campaign.chapterId !== 3) {
+    return { ok: false, state: prevState, error: '현재 챕터에는 공포의 터널이 없습니다.' };
+  }
+
+  const nextIdx = prevState.campaign.tunnelGuardians.findIndex((t) => !t.cleared);
+  if (nextIdx === -1) {
+    return { ok: false, state: prevState, error: '이미 공포의 터널 3관문을 모두 돌파했습니다.' };
+  }
+
+  const state = cloneArnakState(prevState);
+  const player = getActivePlayer(state);
+  const slot = state.campaign!.tunnelGuardians[nextIdx];
+  const guard = GUARDIAN_MAP[slot.guardianId];
+  const cost = guard.overcomeCost;
+
+  if (cost.resources && !canPayResources(player, cost.resources)) {
+    return { ok: false, state: prevState, error: '관문 수호자 극복에 필요한 자원이 부족합니다.' };
+  }
+  if (cost.travel && cost.travel.length > 0) {
+    const payRes = payTravelCost(state, player, cost.travel, discardCardUids, coinsSpent);
+    if (!payRes.ok) return { ok: false, state: prevState, error: payRes.error };
+  } else if (cost.discard && cost.discard > 0) {
+    const availableDiscard = discardCardUids.filter((u) => player.hand.some((h) => h.uid === u));
+    if (availableDiscard.length < cost.discard) {
+      return { ok: false, state: prevState, error: `버릴 카드 ${cost.discard}장을 선택해야 합니다.` };
+    }
+    for (const uid of availableDiscard.slice(0, cost.discard)) {
+      discardCardToPlayOrDiscard(player, uid, true);
+    }
+  }
+  if (cost.resources) spendResources(player, cost.resources);
+
+  slot.cleared = true;
+  player.overcomeGuardians.push({ defId: guard.id, boonUsed: false });
+  state.mainActionUsedThisTurn = true;
+
+  if (slot.stage === 1) {
+    player.resources.compass += 2;
+  } else if (slot.stage === 2) {
+    player.resources.jewel += 1;
+  } else if (slot.stage === 3) {
+    state.campaign!.campaignBonusVp += 8;
+    grantResourceBundle(state, player.index, { exile: 1 }, '공포의 터널 완주');
+    state.campaign!.pendingStoryEvent = {
+      id: 'tunnel-cleared',
+      titleKo: '공포의 터널 돌파 완료!',
+      bodyKo: '3마리의 관문 수호자를 모두 제압하고 지하 터널을 벗어났습니다! 최종 점수 +8 VP 보너스를 획득합니다.',
+      rewardSummaryKo: '카드 1장 추방 · +8 VP 보너스',
+    };
+  }
+  addLog(
+    state,
+    player.index,
+    `공포의 터널 ${slot.stage}관문 [${guard.nameKo}] 돌파! (${slot.rewardSummaryKo})`,
+    'vp',
+  );
+  return { ok: true, state };
 }
 
 /** 6. 연구 트랙 전진 (Research) */
@@ -2149,6 +2390,14 @@ export function resolvePendingChoice(
       }
       const asstId = stack.shift()!;
       player.assistants.push({ defId: asstId, gold: false, exhausted: false });
+      if (
+        state.mode === 'campaign' &&
+        state.campaign?.chapterId === 2 &&
+        state.campaign.rescuedAssistantDefId === null &&
+        pc.sourceLabel === '생존 조종사 구출'
+      ) {
+        state.campaign.rescuedAssistantDefId = asstId;
+      }
       addLog(state, player.index, `조수 [${ASSISTANT_MAP[asstId].nameKo}] 고용!`, 'good');
       state.pendingChoice = null;
       return { ok: true, state };
@@ -2559,8 +2808,8 @@ export function executeEndTurn(prevState: ArnakGameState): ArnakGameState {
   state.pendingDigDiscount = null;
   state.mainActionUsedThisTurn = false;
 
-  // 패스 보너스 카드(시계/크로노/해시계) 처리? 간단하게 패스 시점에 1회 체크 가능
-  if (state.mode === 'solo' && state.rival.active) {
+  // 솔로 및 캠페인: 라이벌 1수 진행
+  if ((state.mode === 'solo' || state.mode === 'campaign') && state.rival.active) {
     if (!player.passed) {
       if (state.rival.deck.length > 0) {
         state = runRivalSingleTurn(state);
@@ -2636,6 +2885,21 @@ function finishRound(state: ArnakGameState): ArnakGameState {
     return state;
   }
 
+  // 캠페인 3챕터: 3라운드 종료 시 1관문 미돌파면 공포 카드 1장 페널티
+  if (
+    state.mode === 'campaign' &&
+    state.campaign?.chapterId === 3 &&
+    state.round === 3 &&
+    state.campaign.tunnelGuardians[0] &&
+    !state.campaign.tunnelGuardians[0].cleared
+  ) {
+    state.players[0].discard.push({
+      uid: `fear-tunnel-r3-${state.logs.length}`,
+      defId: 'fear',
+    });
+    addLog(state, 0, '[공포의 터널] 3라운드 종료까지 1관문을 열지 못해 공포 카드 1장을 받았습니다.', 'warn');
+  }
+
   // 2. 플레이 카드 + 손패 -> 셔플 후 덱 맨 아래에 넣고 5장 드로우
   for (const p of state.players) {
     const pile = shuffle([...p.playArea, ...p.hand, ...p.discard], rng);
@@ -2688,6 +2952,18 @@ function finishRound(state: ArnakGameState): ArnakGameState {
   state.currentTurnIndex = state.startPlayerIndex;
   state.mainActionUsedThisTurn = false;
 
+  // 캠페인 4챕터: 라운드 진행 시 밀물 수위 상승
+  if (state.mode === 'campaign' && state.campaign?.chapterId === 4) {
+    state.campaign.floodLevel = Math.min(4, state.round - 1);
+    const floodedSites = getFloodedBasicSlots(state.campaign.floodLevel);
+    addLog(
+      state,
+      0,
+      `🌊 [조수의 사원] 밀물 수위 Lv.${state.campaign.floodLevel} 상승! (연구 ${state.campaign.floodLevel * 2}단계 이하 나침반 +1${floodedSites.length > 0 ? ` · 침수 캠프 배 이동 필요` : ''})`,
+      'warn',
+    );
+  }
+
   addLog(state, state.currentTurnIndex, `${state.round}라운드가 시작되었습니다!`, 'info');
   return state;
 }
@@ -2700,6 +2976,7 @@ export interface PlayerFinalScore {
   idolVp: number;
   guardianVp: number;
   cardsVp: number;
+  campaignVp: number;
   fearPenalty: number;
   total: number;
 }
@@ -2718,6 +2995,7 @@ export function calculateFinalScores(state: ArnakGameState): PlayerFinalScore[] 
     const emptySlotBonus = p.idolSlotsUsed.reduce((s, used, idx) => s + (used ? 0 : idx + 1), 0);
     const idolVp = p.idolsOnBoard * 3 + emptySlotBonus;
     const guardianVp = p.overcomeGuardians.length * 5;
+    const campaignVp = p.index === 0 ? (state.campaign?.campaignBonusVp ?? 0) : 0;
 
     const allCards = [...p.deck, ...p.hand, ...p.playArea, ...p.discard];
     let cardsVp = 0;
@@ -2737,8 +3015,9 @@ export function calculateFinalScores(state: ArnakGameState): PlayerFinalScore[] 
       idolVp,
       guardianVp,
       cardsVp,
+      campaignVp,
       fearPenalty,
-      total: researchVp + templeVp + idolVp + guardianVp + cardsVp + fearPenalty,
+      total: researchVp + templeVp + idolVp + guardianVp + cardsVp + campaignVp + fearPenalty,
     };
   });
 
@@ -2752,6 +3031,7 @@ export function calculateFinalScores(state: ArnakGameState): PlayerFinalScore[] 
       idolVp: rv.idolVp,
       guardianVp: rv.guardianVp,
       cardsVp: rv.cardsVp,
+      campaignVp: 0,
       fearPenalty: 0,
       total: rv.total,
     });

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
 import { ALL_CARD_DEFS } from '../data/arnakCards';
 import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP, RESEARCH_BONUS_MAP, getSiteSlotMeta } from '../data/arnakTiles';
+import { KUTIL_CHAPTERS, getFloodedBasicSlots } from '../data/kutilCampaign';
 import {
   ASSISTANT_STACK_COORDS,
   BOARD_SITE_COORDS,
@@ -23,6 +24,7 @@ interface ArnakBoardStageProps {
   onTapResearch: () => void;
   onTapTempleTile: (vp: 11 | 6 | 2) => void;
   onTapAssistantSupply: () => void;
+  onTapCampaignBar: () => void;
   onCancelDigDiscount: () => void;
   onHoverTarget: (target: ArnakHoverTarget | null) => void;
 }
@@ -34,6 +36,7 @@ export function ArnakBoardStage({
   onTapResearch,
   onTapTempleTile,
   onTapAssistantSupply,
+  onTapCampaignBar,
   onCancelDigDiscount,
   onHoverTarget,
 }: ArnakBoardStageProps) {
@@ -122,6 +125,24 @@ export function ArnakBoardStage({
           </button>
         </div>
       </div>
+
+      {/* 캠페인 현황 바 (쿠틸 교수 수색 진행 중일 때만 표시) */}
+      {state.mode === 'campaign' && state.campaign && (
+        <button type="button" className="ak-campaign-bar" onClick={onTapCampaignBar}>
+          <span className="ak-cb-title">
+            📖 {KUTIL_CHAPTERS[state.campaign.chapterId].titleKo}
+          </span>
+          <span className="ak-cb-meta">
+            {state.campaign.chapterId === 3
+              ? `터널 ${state.campaign.tunnelGuardians.filter((t) => t.cleared).length}/3`
+              : state.campaign.chapterId === 4
+                ? `🌊 밀물 Lv.${state.campaign.floodLevel}`
+                : state.campaign.chapterId === 2
+                  ? `보급 ${state.campaign.supplyItemsCollected}개`
+                  : '브리핑·업적'}
+          </span>
+        </button>
+      )}
 
       {/* 할인 발굴 진행 중 안내 배너 */}
       {state.pendingDigDiscount && (
@@ -241,6 +262,10 @@ export function ArnakBoardStage({
 
             const hasRivalWorker = site.occupants.includes(-1);
             const isRivalRecent = state.rival.lastPlacedSiteId === site.slotId;
+            const isFloodedBasic =
+              state.mode === 'campaign' &&
+              state.campaign?.chapterId === 4 &&
+              getFloodedBasicSlots(state.campaign.floodLevel).includes(site.slotId);
 
             return (
               <button
@@ -300,6 +325,21 @@ export function ArnakBoardStage({
                       <span className="ak-site-idol-cnt">×{site.idolIds.length}</span>
                     )}
                   </div>
+                )}
+
+                {site.bonusItemCard && (
+                  <img
+                    src={assetUrl(ALL_CARD_DEFS[site.bonusItemCard.defId].imagePath)}
+                    alt={`보급 도구: ${ALL_CARD_DEFS[site.bonusItemCard.defId].nameKo}`}
+                    className="ak-site-bonus-item"
+                    draggable={false}
+                  />
+                )}
+
+                {isFloodedBasic && (
+                  <span className="ak-flood-chip" title="침수됨: 배 이동 필요">
+                    🌊배
+                  </span>
                 )}
 
                 {site.guardianId && (

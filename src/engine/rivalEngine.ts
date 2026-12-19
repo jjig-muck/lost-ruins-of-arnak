@@ -299,7 +299,7 @@ export function calculateRivalScore(state: ArnakGameState): {
       : track[state.rival.glassTier].glassVp;
   const bookVp = track[state.rival.bookTier].bookVp;
   const researchVp = glassVp + bookVp;
-  const templeVp = state.rival.templeTilesCount * 6;
+  const templeVp = state.rival.templeTilesCount * 6 + (state.rival.bonusVp ?? 0);
   const idolVp = state.rival.idolsCount * 3;
   const guardianVp = state.rival.guardiansCount * 5;
   const cardsVp =

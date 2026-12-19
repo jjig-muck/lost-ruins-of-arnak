@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArnakBoardStage } from './components/ArnakBoardStage';
 import { CampDrawer, type DrawerTab } from './components/CampDrawer';
+import { CampaignModal } from './components/CampaignModal';
 import { type BoardActionDialog, CardTravelModal } from './components/CardTravelModal';
 import { ChoiceModal } from './components/ChoiceModal';
 import { FinalScoreModal } from './components/FinalScoreModal';
@@ -10,15 +11,19 @@ import { MobileHandDock } from './components/MobileHandDock';
 import { MobileHud } from './components/MobileHud';
 import { ALL_CARD_DEFS } from './data/arnakCards';
 import { ALL_SITE_DEFS } from './data/arnakTiles';
+import { KUTIL_CHAPTERS, evaluateCampaignAchievements } from './data/kutilCampaign';
 import {
+  calculateFinalScores,
   clearPendingDigDiscount,
   createInitialGame,
+  dismissCampaignStoryEvent,
   executeBuyCard,
   executeBuyTempleTile,
   executeDig,
   executeDiscover,
   executeEndTurn,
   executeOvercomeGuardian,
+  executeOvercomeTunnelGuardian,
   executePass,
   executePlaceIdolBonus,
   executePlayCard,
@@ -28,7 +33,14 @@ import {
   getActivePlayer,
   resolvePendingChoice,
 } from './engine/arnakEngine';
-import type { ArnakGameState, BoardSlotSiteState, GameMode, TempleBoardId } from './types/arnak';
+import type {
+  ArnakGameState,
+  BoardSlotSiteState,
+  CampaignProgress,
+  GameMode,
+  KutilChapterId,
+  TempleBoardId,
+} from './types/arnak';
 import { flyCardEffect, isFxOn, setFxOn, spawnBurstEffect } from './utils/arnakFx';
 import { assetUrl } from './utils/assets';
 import { isSoundEnabled, playSound, setSoundEnabled } from './utils/soundFx';
@@ -36,7 +48,10 @@ import {
   type SavedArnakSummary,
   clearArnakSave,
   loadArnakGame,
+  loadCampaignProgress,
+  resetCampaignProgress,
   saveArnakGame,
+  saveCampaignProgress,
 } from './utils/storage';
 
 export function App() {
@@ -47,6 +62,11 @@ export function App() {
   const [lobbyBoard, setLobbyBoard] = useState<TempleBoardId>('bird');
   const [lobbyMode, setLobbyMode] = useState<GameMode>('solo');
   const [lobbyDiff, setLobbyDiff] = useState<number>(2);
+  const [lobbyChapter, setLobbyChapter] = useState<KutilChapterId>(1);
+  const [campaignProgress, setCampaignProgress] = useState<CampaignProgress>(() =>
+    loadCampaignProgress(),
+  );
+  const [campaignInfoOpen, setCampaignInfoOpen] = useState(false);
 
   const [gameState, setGameState] = useState<ArnakGameState | null>(null);
   const [history, setHistory] = useState<ArnakGameState[]>([]);
@@ -82,7 +102,40 @@ export function App() {
       round: next.round,
       difficulty: next.rival.difficulty,
       idols: next.players[0]?.idolsOnBoard ?? 0,
+      campaignChapter: next.campaign?.chapterId,
     });
+    // 캠페인 챕터 종료 시 진행도·업적·해금·구출 조수 영구 저장
+    if (next.phase === 'game_over' && next.mode === 'campaign' && next.campaign) {
+      const chId = next.campaign.chapterId;
+      const scores = calculateFinalScores(next);
+      const myScore = scores.find((s) => !s.isRival)?.total ?? 0;
+      const doneAchIds = evaluateCampaignAchievements(next)
+        .filter((a) => a.done)
+        .map((a) => a.id);
+      setCampaignProgress((prev) => {
+        const prevRec = prev.records[chId];
+        const mergedAch = Array.from(new Set([...prevRec.achievementsDone, ...doneAchIds]));
+        const nextUnlocked = Math.min(4, Math.max(prev.unlockedChapter, chId + 1)) as KutilChapterId;
+        const updated: CampaignProgress = {
+          unlockedChapter: nextUnlocked,
+          records: {
+            ...prev.records,
+            [chId]: {
+              cleared: true,
+              bestScore: Math.max(prevRec.bestScore, myScore),
+              achievementsDone: mergedAch,
+            },
+          },
+          carryOver: {
+            carriedItemDefIds: prev.carryOver.carriedItemDefIds,
+            rescuedAssistantDefId:
+              next.campaign?.rescuedAssistantDefId ?? prev.carryOver.rescuedAssistantDefId,
+          },
+        };
+        saveCampaignProgress(updated);
+        return updated;
+      });
+    }
   }, []);
 
   // 사운드 & 선택 카드 정리
@@ -100,13 +153,52 @@ export function App() {
       boardId: lobbyBoard,
       mode: lobbyMode,
       difficulty: lobbyDiff,
+      campaignChapter: lobbyMode === 'campaign' ? lobbyChapter : undefined,
+      carryOver: lobbyMode === 'campaign' ? campaignProgress.carryOver : undefined,
     });
     setHistory([]);
     setSelectedCardUid(null);
     setBoardDialog(null);
     setDrawerTab(null);
+    setCampaignInfoOpen(false);
     setGameState(fresh);
     saveArnakGame(fresh);
+  };
+
+  const handleProceedNextChapter = (nextChapter: KutilChapterId, pickedItemDefId: string | null) => {
+    const nextCarryItems = pickedItemDefId
+      ? Array.from(new Set([...campaignProgress.carryOver.carriedItemDefIds, pickedItemDefId]))
+      : campaignProgress.carryOver.carriedItemDefIds;
+    const rescuedAsst =
+      gameState?.campaign?.rescuedAssistantDefId ?? campaignProgress.carryOver.rescuedAssistantDefId;
+    const updatedProgress: CampaignProgress = {
+      ...campaignProgress,
+      unlockedChapter: Math.max(campaignProgress.unlockedChapter, nextChapter) as KutilChapterId,
+      carryOver: {
+        carriedItemDefIds: nextCarryItems,
+        rescuedAssistantDefId: rescuedAsst,
+      },
+    };
+    setCampaignProgress(updatedProgress);
+    saveCampaignProgress(updatedProgress);
+    setLobbyMode('campaign');
+    setLobbyChapter(nextChapter);
+    setLobbyDiff(KUTIL_CHAPTERS[nextChapter].defaultDifficulty);
+
+    const fresh = createInitialGame({
+      mode: 'campaign',
+      campaignChapter: nextChapter,
+      difficulty: KUTIL_CHAPTERS[nextChapter].defaultDifficulty,
+      carryOver: updatedProgress.carryOver,
+    });
+    setHistory([]);
+    setSelectedCardUid(null);
+    setBoardDialog(null);
+    setDrawerTab(null);
+    setCampaignInfoOpen(false);
+    setGameState(fresh);
+    saveArnakGame(fresh);
+    playSound('round');
   };
 
   const handleResume = () => {
@@ -241,10 +333,19 @@ export function App() {
             boardId={lobbyBoard}
             mode={lobbyMode}
             difficulty={lobbyDiff}
+            selectedChapter={lobbyChapter}
+            campaignProgress={campaignProgress}
             savedSummary={savedSummary}
             onChangeBoard={setLobbyBoard}
             onChangeMode={setLobbyMode}
             onChangeDifficulty={setLobbyDiff}
+            onChangeChapter={setLobbyChapter}
+            onResetCampaign={() => {
+              const fresh = resetCampaignProgress();
+              setCampaignProgress(fresh);
+              setLobbyChapter(1);
+              showToast('캠페인 진행도가 초기화되었습니다.');
+            }}
             onStartNew={handleStartNew}
             onResume={handleResume}
             onDiscardSave={() => {
@@ -293,6 +394,10 @@ export function App() {
             onTapAssistantSupply={() => {
               playSound('tap');
               setDrawerTab('rival');
+            }}
+            onTapCampaignBar={() => {
+              playSound('tap');
+              setCampaignInfoOpen(true);
             }}
             onCancelDigDiscount={() => {
               playSound('tap');
@@ -445,10 +550,31 @@ export function App() {
           }}
         />
 
+        <CampaignModal
+          state={gameState}
+          infoOpen={campaignInfoOpen}
+          onDismissStory={() => {
+            playSound('tap');
+            commitState(dismissCampaignStoryEvent(gameState), false);
+          }}
+          onCloseInfo={() => setCampaignInfoOpen(false)}
+          onOvercomeTunnel={(cardUids, coins) => {
+            const res = executeOvercomeTunnelGuardian(gameState, cardUids, coins);
+            if (!res.ok) showToast(res.error ?? '터널 관문 돌파 실패');
+            else {
+              playSound('guardian');
+              const stage = document.querySelector<HTMLElement>('.ak-board-stage');
+              spawnBurstEffect(stage, '관문 돌파! +5VP', '#fb923c', true);
+              commitState(res.state);
+            }
+          }}
+        />
+
         <FinalScoreModal
           state={gameState}
           onRestart={handleStartNew}
           onBackToLobby={() => setGameState(null)}
+          onProceedNextChapter={handleProceedNextChapter}
         />
 
         <HoverPreviewOverlay target={hoverTarget} boardId={gameState.boardId} />
