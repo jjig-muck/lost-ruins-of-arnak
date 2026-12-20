@@ -229,7 +229,13 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
         appendRivalLog(state, `${tile.titleKo}: 5라운드에는 수호자 도전을 쉬어 갑니다.`);
         break;
       }
-      const guardedSite = Object.values(state.boardSites).find((s) => s.guardianId !== null);
+      // 공식 솔로 규칙: 라이벌 일꾼이 현재 점유 중인 유적지의 수호자만 극복 가능 (II단계 우선)
+      const rivalGuardedSites = Object.values(state.boardSites).filter(
+        (s) => s.guardianId !== null && s.occupants.includes(-1),
+      );
+      const guardedSite =
+        rivalGuardedSites.find((s) => s.tier === 'level2') ??
+        rivalGuardedSites[0];
       if (guardedSite) {
         guardedSite.guardianId = null;
         state.rival.guardiansCount += 1;
@@ -237,7 +243,21 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
         appendRivalLog(state, `${tile.titleKo}: [${siteKo}]의 수호자를 극복했습니다 (+5 VP).`, 'vp');
       } else if (state.rival.glassTier < 8) {
         state.rival.glassTier += 1;
-        appendRivalLog(state, `${tile.titleKo}: 수호자가 없어 연구 트랙을 전진했습니다.`);
+        // 해당 칸 연구 보너스 토큰 제거 (선점 견제)
+        const tokenSlot = state.researchBonusSlots.find(
+          (s) => s.tier === state.rival.glassTier && s.tokenId !== null,
+        );
+        if (tokenSlot) {
+          tokenSlot.tokenId = null;
+        }
+        if (state.rival.glassTier === 8 && state.rival.templeReachOrder === null) {
+          const takenCount =
+            state.players.filter((p) => p.templeReachOrder !== null).length;
+          state.rival.templeReachOrder = Math.min(3, takenCount);
+          const vp = TEMPLE_REACH_VP[state.rival.templeReachOrder];
+          appendRivalLog(state, `라이벌이 잃어버린 사원 정상에 도달했습니다! (${vp} VP)`, 'vp');
+        }
+        appendRivalLog(state, `${tile.titleKo}: 라이벌이 점유한 수호자가 없어 연구 트랙을 ${state.rival.glassTier}단계로 전진했습니다.`);
       }
       break;
     }

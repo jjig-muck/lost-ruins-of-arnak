@@ -471,6 +471,19 @@ export function CardTravelModal({
                   {player.resources.compass}개)
                 </div>
               )}
+              {mode === 'dig' && site.tier !== 'basic' && (
+                <div className="ak-reward-line">
+                  이미 발견된 유적지 · 나침반 소모 없음 (이동 비용만 지불)
+                </div>
+              )}
+              {mode === 'dig' && guard && (
+                <div className="ak-warn-box">
+                  <ShieldAlert size={13} />
+                  <span>
+                    수호자 [{guard.nameKo}] 상주 중 — 이번 라운드에 극복하지 못하면 라운드 종료 시 공포 카드 1장을 받습니다.
+                  </span>
+                </div>
+              )}
               {isFloodedBasic && (
                 <div className="ak-warn-box">
                   <span>🌊 밀물로 침수되어 이동 비용이 ⛵ 배로 변경되었습니다.</span>

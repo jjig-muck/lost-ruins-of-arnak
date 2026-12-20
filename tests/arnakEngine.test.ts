@@ -886,4 +886,112 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.deepEqual(rOca.state.boardSites['basic-1'].occupants, [0]);
     assert.deepEqual(rOca.state.boardSites['basic-2'].occupants, []);
   });
+
+  it('32. I/II단계 유적지 최초 발견(Discover)에만 나침반 3/6개 소모, 재발굴(Dig) 시 나침반 소모 0이다', () => {
+    const s = createInitialGame({ boardId: 'bird', seed: 3232 });
+    // I단계(l1-1) 최초 발견: 나침반 3 + 자동차 1 소모
+    s.players[0].resources.compass = 10;
+    s.players[0].floatingTravel = ['car'];
+    const compBeforeL1 = s.players[0].resources.compass;
+    const discL1 = executeDiscover(s, 'l1-1', [], 0);
+    assert.equal(discL1.ok, true);
+    const l1SiteDef = ALL_SITE_DEFS_TEST_LOOKUP(discL1.state.boardSites['l1-1'].siteDefId);
+    const l1BonusCompass = l1SiteDef?.reward.compass ?? 0;
+    // 우상 보너스로 나침반이 +1 될 수 있으므로 최소 2~3 감소가 아니라 정확히 계산:
+    // 실제 지급 전 차감액은 3. 재발굴 검증을 위해 직접 l1-2/l2-2를 공개 상태로 세팅 후 Dig 확인!
+    assert.ok(discL1.state.players[0].resources.compass <= compBeforeL1 - 3 + l1BonusCompass + 1);
+
+    // II단계(l2-1) 최초 발견: 나침반 6 + 자동차 2 소모 (나침반 5개면 실패해야 함)
+    const sL2Fail = createInitialGame({ boardId: 'bird', seed: 3233 });
+    sL2Fail.players[0].resources.compass = 5;
+    sL2Fail.players[0].floatingTravel = ['car', 'car'];
+    assert.equal(executeDiscover(sL2Fail, 'l2-1', [], 0).ok, false);
+
+    // 이미 발견된 I단계(l1-1) 및 II단계(l2-1) 유적지 재발굴(Dig): 나침반 0개여도 이동 비용만 있으면 성공!
+    const sDig = createInitialGame({ boardId: 'bird', seed: 3234 });
+    sDig.boardSites['l1-1'].siteDefId = 'site-l10-2'; // 보상: tablet 1, arrowhead 1 (compass 없음)
+    sDig.boardSites['l1-1'].idolIds = [];
+    sDig.boardSites['l2-1'].siteDefId = SITE_L2_DEFS.find((d) => !d.reward.compass)!.id;
+    sDig.boardSites['l2-1'].idolIds = [];
+    sDig.players[0].resources.compass = 0;
+    sDig.players[0].floatingTravel = ['car', 'car', 'car'];
+
+    const dig1 = executeDig(sDig, 'l1-1', [], 0);
+    assert.equal(dig1.ok, true);
+    assert.equal(dig1.state.players[0].resources.compass, 0);
+
+    dig1.state.mainActionUsedThisTurn = false;
+    const dig2 = executeDig(dig1.state, 'l2-1', [], 0);
+    assert.equal(dig2.ok, true);
+    assert.equal(dig2.state.players[0].resources.compass, 0);
+  });
+
+  it('33. 라운드 종료 시 미극복 수호자가 유지되고 공포 1장 지급, 솔로 라이벌 수호자 타일은 라이벌 점유지 수호자만 극복한다', () => {
+    const s = createInitialGame({ boardId: 'bird', mode: 'solo', seed: 3333 });
+    const countFear = (st: typeof s) =>
+      [...st.players[0].deck, ...st.players[0].hand, ...st.players[0].discard, ...st.players[0].playArea]
+        .filter((c) => c.defId === 'fear').length;
+
+    const fearBefore = countFear(s);
+    const guardId = 'guardian-1';
+    s.boardSites['l1-1'].siteDefId = 'site-l10-7';
+    s.boardSites['l1-1'].guardianId = guardId;
+    s.boardSites['l1-1'].idolIds = [];
+    s.boardSites['l1-1'].occupants = [0]; // 플레이어가 점유 중, 라이벌은 없음
+    s.players[0].workersAvailable = 1;
+
+    // 라이벌 덱에 수호자 극복 타일 1장만 배치 후 플레이어 패스
+    s.rival.deck = [
+      {
+        id: 'test-rival-guardian',
+        difficulty: 'red',
+        kind: 'guardian',
+        imagePath: 'solo/rival-red-1.png',
+        titleKo: '테스트 수호자 도전',
+        descKo: '테스트용',
+      },
+    ];
+    s.rival.revealed = [];
+    const glassBefore = s.rival.glassTier;
+
+    const passed = executePass(s);
+    assert.equal(passed.ok, true);
+    // 라이벌은 플레이어 점유지의 수호자를 제거하지 않고 대신 연구 트랙을 전진해야 함
+    assert.equal(passed.state.rival.guardiansCount, 0);
+    assert.equal(passed.state.rival.glassTier, glassBefore + 1);
+    // 2라운드로 넘어가도 수호자가 그대로 남아 있고, 플레이어에게 공포 카드 1장 지급되어야 함
+    assert.equal(passed.state.round, 2);
+    assert.equal(passed.state.boardSites['l1-1'].guardianId, guardId);
+    assert.equal(countFear(passed.state), fearBefore + 1);
+
+    // 반대로 라이벌 일꾼(-1)이 점유한 유적지의 수호자는 정상 극복 (II단계 우선)
+    const s2 = createInitialGame({ boardId: 'bird', mode: 'solo', seed: 3334 });
+    s2.boardSites['l1-1'].siteDefId = 'site-l10-7';
+    s2.boardSites['l1-1'].guardianId = 'guardian-1';
+    s2.boardSites['l1-1'].occupants = [-1];
+    s2.boardSites['l2-1'].siteDefId = SITE_L2_DEFS[0].id;
+    s2.boardSites['l2-1'].guardianId = 'guardian-2';
+    s2.boardSites['l2-1'].occupants = [-1];
+    s2.rival.deck = [
+      {
+        id: 'test-rival-guardian-2',
+        difficulty: 'red',
+        kind: 'guardian',
+        imagePath: 'solo/rival-red-1.png',
+        titleKo: '테스트 수호자 도전 2',
+        descKo: '테스트용',
+      },
+    ];
+    s2.rival.revealed = [];
+
+    const afterRival = runRivalSingleTurn(s2);
+    assert.equal(afterRival.rival.guardiansCount, 1);
+    assert.equal(afterRival.boardSites['l2-1'].guardianId, null); // II단계 우선 극복
+    assert.equal(afterRival.boardSites['l1-1'].guardianId, 'guardian-1'); // I단계는 유지
+  });
 });
+
+function ALL_SITE_DEFS_TEST_LOOKUP(id: string | null) {
+  if (!id) return null;
+  return [...SITE_L1_DEFS, ...SITE_L2_DEFS].find((d) => d.id === id) ?? null;
+}
