@@ -48,12 +48,12 @@ export const BOARD_SITE_COORDS: Record<string, NormalizedPoint> = {
   'l1-7': { x: 1185 / BOARD_WIDTH, y: 2918 / BOARD_HEIGHT },
   'l1-8': { x: 1618 / BOARD_WIDTH, y: 2936 / BOARD_HEIGHT },
 
-  // 기본 캠프 (5곳)
-  'basic-1': { x: 258 / BOARD_WIDTH, y: 3485 / BOARD_HEIGHT },
-  'basic-2': { x: 582 / BOARD_WIDTH, y: 3470 / BOARD_HEIGHT },
-  'basic-3': { x: 912 / BOARD_WIDTH, y: 3440 / BOARD_HEIGHT },
-  'basic-4': { x: 1245 / BOARD_WIDTH, y: 3470 / BOARD_HEIGHT },
-  'basic-5': { x: 1568 / BOARD_WIDTH, y: 3490 / BOARD_HEIGHT },
+  // 기본 캠프 (5곳 — 실물 보드 2786x4996 픽셀 정밀 측정)
+  'basic-1': { x: 210 / BOARD_WIDTH, y: 3665 / BOARD_HEIGHT },
+  'basic-2': { x: 574 / BOARD_WIDTH, y: 3595 / BOARD_HEIGHT },
+  'basic-3': { x: 938 / BOARD_WIDTH, y: 3545 / BOARD_HEIGHT },
+  'basic-4': { x: 1302 / BOARD_WIDTH, y: 3598 / BOARD_HEIGHT },
+  'basic-5': { x: 1665 / BOARD_WIDTH, y: 3667 / BOARD_HEIGHT },
 };
 
 /** 조수 3개 더미 좌표 */

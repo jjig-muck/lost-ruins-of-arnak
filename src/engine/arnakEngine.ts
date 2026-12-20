@@ -49,7 +49,7 @@ import type {
   TravelIcon,
   TunnelGuardianSlot,
 } from '../types/arnak';
-import { buildRivalDeck, calculateRivalScore, runRivalSingleTurn } from './rivalEngine';
+import { buildRivalDeck, calculateRivalScore, refillMarketSlotWithSlide, runRivalSingleTurn } from './rivalEngine';
 
 export function createRng(seed: number): () => number {
   let a = seed >>> 0;
@@ -389,6 +389,8 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
     idolsCount: 0,
     exiledItemsCount: 0,
     exiledArtifactsCount: 0,
+    exiledCardsVp: 0,
+    idolTypes: [],
     assistantsCount: 0,
     objectives: isRivalMode ? rivalPack.objectives : [],
   };
@@ -434,6 +436,10 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
       : `1라운드가 시작되었습니다. (${boardId === 'bird' ? '새 사원' : '뱀 사원'}${mode === 'solo' ? ` · 솔로 난이도 ${difficulty}` : ''})`,
     'info',
   );
+  // 원작 솔로 규칙: 매 라운드 라이벌(AI)이 선 플레이어로 먼저 1수를 진행
+  if (isRivalMode && state.rival.active) {
+    return runRivalSingleTurn(state);
+  }
   return state;
 }
 
@@ -546,7 +552,7 @@ function grantResourceBundle(
 
   if (bundle.fear && !player.noFearThisRound) {
     for (let i = 0; i < bundle.fear; i += 1) {
-      player.discard.push({
+      player.playArea.push({
         uid: `fear-${state.round}-${playerIndex}-${state.logs.length}-${i}`,
         defId: 'fear',
       });
@@ -1083,8 +1089,7 @@ export function executeBuyCard(
   }
 
   if (marketIndex !== null) {
-    const deck = def.kind === 'artifact' ? state.artifactDeck : state.itemDeck;
-    state.market[marketIndex] = deck.shift() ?? null;
+    refillMarketSlotWithSlide(state, marketIndex);
   }
 
   if (!isFreeActionOverride) {
@@ -2140,7 +2145,7 @@ function applyCardEffect(
       if (exiledIdx !== -1) {
         const mCard = state.market[exiledIdx]!;
         state.exilePile.push(mCard);
-        state.market[exiledIdx] = state.itemDeck.shift() ?? null;
+        refillMarketSlotWithSlide(state, exiledIdx);
         addLog(state, playerIndex, `[${def.nameKo}] 시장의 [${ALL_CARD_DEFS[mCard.defId].nameKo}] 추방`, 'info');
       }
       if (state.exilePile.some((c) => ALL_CARD_DEFS[c.defId]?.kind === 'item')) {
@@ -2621,14 +2626,19 @@ export function resolvePendingChoice(
     }
     if (pc.kind === 'pick_card_from_list') {
       if (pc.step === 'top_deck') {
-        for (const rest of pc.cards) player.discard.push(rest);
-        addLog(state, player.index, `[${pc.sourceLabel}] 남은 카드를 버림 더미로 보냈습니다.`, 'info');
+        for (const rest of pc.cards) player.playArea.push(rest);
+        addLog(state, player.index, `[${pc.sourceLabel}] 남은 카드를 플레이 영역으로 보냈습니다.`, 'info');
       } else {
         const [first, ...rest] = pc.cards;
         if (first) player.hand.push(first);
-        for (const r of rest) player.discard.push(r);
-        addLog(state, player.index, `[${pc.sourceLabel}] 첫 카드를 유지하고 나머지를 버렸습니다.`, 'info');
+        for (const r of rest) player.playArea.push(r);
+        addLog(state, player.index, `[${pc.sourceLabel}] 첫 카드를 유지하고 나머지를 플레이 영역으로 보냈습니다.`, 'info');
       }
+      state.pendingChoice = null;
+      return { ok: true, state };
+    }
+    if (pc.kind === 'keep_cards_on_pass') {
+      // 패스 취소 후 게임 계속 진행
       state.pendingChoice = null;
       return { ok: true, state };
     }
@@ -2967,7 +2977,7 @@ export function resolvePendingChoice(
           step: 'top_deck',
         };
       } else {
-        for (const rest of remaining) player.discard.push(rest);
+        for (const rest of remaining) player.playArea.push(rest);
         state.pendingChoice = null;
       }
       return { ok: true, state };
@@ -3160,6 +3170,11 @@ export function resolvePendingChoice(
       return { ok: true, state };
     }
 
+    case 'keep_cards_on_pass': {
+      state.pendingChoice = null;
+      return executePass(state, payload.cardUids ?? []);
+    }
+
     default:
       state.pendingChoice = null;
       return { ok: true, state };
@@ -3205,16 +3220,45 @@ export function executeEndTurn(prevState: ArnakGameState): ArnakGameState {
   return finishRound(state);
 }
 
-/** 라운드 패스 (해당 라운드 종료 시까지 추가 턴 없음) */
-export function executePass(prevState: ArnakGameState): ActionResult {
+/** 라운드 패스 요청 (손패가 남아 있으면 유지할 카드 선택 모달 오픈) */
+export function requestPassWithKeepChoice(prevState: ArnakGameState): ActionResult {
+  const err = ensureCanMainAction(prevState);
+  if (err) return { ok: false, state: prevState, error: err };
+
+  const player = getActivePlayer(prevState);
+  if (player.hand.length === 0) {
+    return executePass(prevState, []);
+  }
+  const state = cloneArnakState(prevState);
+  state.pendingChoice = {
+    kind: 'keep_cards_on_pass',
+    sourceLabel: '라운드 패스',
+  };
+  return { ok: true, state };
+}
+
+/** 라운드 패스 (해당 라운드 종료 시까지 추가 턴 없음 · keepCardUids는 다음 라운드까지 손에 유지) */
+export function executePass(prevState: ArnakGameState, keepCardUids: string[] = []): ActionResult {
   const err = ensureCanMainAction(prevState);
   if (err) return { ok: false, state: prevState, error: err };
 
   const state = cloneArnakState(prevState);
   const player = getActivePlayer(state);
+  const keepSet = new Set(keepCardUids);
+  const kept: CardInstance[] = [];
+  for (const c of player.hand) {
+    if (keepSet.has(c.uid)) kept.push(c);
+    else player.playArea.push(c);
+  }
+  player.hand = kept;
   player.passed = true;
   state.mainActionUsedThisTurn = false;
-  addLog(state, player.index, `${player.name}이(가) ${state.round}라운드를 패스했습니다.`, 'info');
+  addLog(
+    state,
+    player.index,
+    `${player.name}이(가) ${state.round}라운드를 패스했습니다.${kept.length > 0 ? ` (손패 ${kept.length}장 유지)` : ''}`,
+    'info',
+  );
   return { ok: true, state: executeEndTurn(state) };
 }
 
@@ -3267,11 +3311,10 @@ function finishRound(state: ArnakGameState): ArnakGameState {
     addLog(state, 0, '[공포의 터널] 3라운드 종료까지 1관문을 열지 못해 공포 카드 1장을 받았습니다.', 'warn');
   }
 
-  // 2. 플레이 카드 + 손패 -> 셔플 후 덱 맨 아래에 넣고 5장 드로우
+  // 2. 플레이 영역 + 버림 더미만 셔플 후 덱 맨 아래에 넣고 손패가 5장이 될 때까지 드로우 (유지한 손패 보존, 수호자 축복은 게임당 1회이므로 초기화하지 않음)
   for (const p of state.players) {
-    const pile = shuffle([...p.playArea, ...p.hand, ...p.discard], rng);
+    const pile = shuffle([...p.playArea, ...p.discard], rng);
     p.playArea = [];
-    p.hand = [];
     p.discard = [];
     p.deck.push(...pile);
     p.passed = false;
@@ -3279,31 +3322,52 @@ function finishRound(state: ArnakGameState): ArnakGameState {
     p.noFearThisRound = false;
     p.floatingTravel = [];
     for (const a of p.assistants) a.exhausted = false;
-    for (const g of p.overcomeGuardians) g.boonUsed = false;
-    drawCards(p, 5);
+    const needDraw = Math.max(0, 5 - p.hand.length);
+    if (needDraw > 0) drawCards(p, needDraw);
   }
 
-  // 3. 달 지팡이 전진 & 시장 중앙 2장 추방 후 리필
-  const moonIdx = state.round; // 현재 round=1이면 staff는 slot 0과 1 사이 -> 0과 1 추방
+  // 3. 달 지팡이 전진 & 양옆 2장 추방 후 슬라이드 리필
+  const moonIdx = state.round; // 현재 round=R이면 staff는 slot R-1(유물 끝)과 R(도구 시작) 사이
   const leftCard = state.market[moonIdx - 1];
   const rightCard = state.market[moonIdx];
   if (leftCard) state.exilePile.push(leftCard);
   if (rightCard) state.exilePile.push(rightCard);
+  state.market[moonIdx - 1] = null;
+  state.market[moonIdx] = null;
 
   state.round += 1;
-  // 새 라운드 R 기준: 0..R-1 = 유물, R..5 = 도구
-  for (let i = 0; i < 6; i += 1) {
-    if (i < state.round) {
-      const cur = state.market[i];
-      if (!cur || i === moonIdx - 1 || i === moonIdx || ALL_CARD_DEFS[cur.defId]?.kind !== 'artifact') {
-        state.market[i] = state.artifactDeck.shift() ?? null;
-      }
-    } else {
-      const cur = state.market[i];
-      if (!cur || i === moonIdx - 1 || i === moonIdx || ALL_CARD_DEFS[cur.defId]?.kind !== 'item') {
-        state.market[i] = state.itemDeck.shift() ?? null;
-      }
+  // 새 라운드 newR 기준: 0..newR-1 = 유물(오른쪽 달 지팡이 쪽으로 슬라이드 후 왼쪽부터 채움)
+  const keptArtifacts: CardInstance[] = [];
+  for (let i = 0; i < state.round; i += 1) {
+    const cur = state.market[i];
+    if (cur && ALL_CARD_DEFS[cur.defId]?.kind === 'artifact') {
+      keptArtifacts.push(cur);
     }
+  }
+  const newArtifactSlots: Array<CardInstance | null> = Array.from({ length: state.round }, () => null);
+  let writeIdx = state.round - 1;
+  for (let i = keptArtifacts.length - 1; i >= 0; i -= 1) {
+    newArtifactSlots[writeIdx] = keptArtifacts[i];
+    writeIdx -= 1;
+  }
+  for (let i = writeIdx; i >= 0; i -= 1) {
+    newArtifactSlots[i] = state.artifactDeck.shift() ?? null;
+  }
+  for (let i = 0; i < state.round; i += 1) {
+    state.market[i] = newArtifactSlots[i];
+  }
+
+  // newR..5 = 도구(왼쪽 달 지팡이 쪽으로 슬라이드 후 오른쪽 끝부터 채움)
+  const keptItems: CardInstance[] = [];
+  for (let i = state.round; i < 6; i += 1) {
+    const cur = state.market[i];
+    if (cur && ALL_CARD_DEFS[cur.defId]?.kind === 'item') {
+      keptItems.push(cur);
+    }
+  }
+  for (let i = state.round; i < 6; i += 1) {
+    const kIdx = i - state.round;
+    state.market[i] = kIdx < keptItems.length ? keptItems[kIdx] : (state.itemDeck.shift() ?? null);
   }
 
   // 4. 라이벌 덱 재셔플
@@ -3332,6 +3396,10 @@ function finishRound(state: ArnakGameState): ArnakGameState {
   }
 
   addLog(state, state.currentTurnIndex, `${state.round}라운드가 시작되었습니다!`, 'info');
+  // 원작 솔로 규칙: 매 라운드 라이벌(AI)이 선 플레이어로 먼저 1수를 진행
+  if (state.rival.active) {
+    return runRivalSingleTurn(state);
+  }
   return state;
 }
 

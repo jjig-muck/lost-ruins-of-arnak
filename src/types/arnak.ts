@@ -394,6 +394,10 @@ export type PendingChoice =
   | {
       kind: 'move_guardian_and_activate';
       sourceLabel: string;
+    }
+  | {
+      kind: 'keep_cards_on_pass';
+      sourceLabel: string;
     };
 
 export interface PlayerState {
@@ -441,6 +445,8 @@ export interface RivalState {
   idolsCount: number;
   exiledItemsCount: number;
   exiledArtifactsCount: number;
+  exiledCardsVp?: number; // 시장에서 견제(추방)한 도구·유물 카드의 실제 인쇄 VP 합
+  idolTypes?: string[]; // 획득한 우상 보너스 유형 목록 (고유 3점 / 중복 2점 계산용)
   assistantsCount: number;
   objectives: Array<{ id: string; imagePath: string; titleKo: string; vp: number }>;
 }

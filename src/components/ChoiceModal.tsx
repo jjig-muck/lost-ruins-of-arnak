@@ -32,6 +32,7 @@ interface ChoiceModalProps {
   state: ArnakGameState;
   onResolve: (payload: {
     cardUid?: string;
+    cardUids?: string[];
     upgradeDir?: 'tablet_to_arrow' | 'arrow_to_jewel';
     stackIndex?: number;
     assistantIdx?: number;
@@ -53,6 +54,7 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
   const [selectedDiscountIdx, setSelectedDiscountIdx] = useState(0);
   const [selectedExchangeAsstIdx, setSelectedExchangeAsstIdx] = useState(0);
   const [selectedFromSlotId, setSelectedFromSlotId] = useState<string>('');
+  const [keepCardUids, setKeepCardUids] = useState<string[]>([]);
 
   const pc = state.pendingChoice;
   if (!pc) return null;
@@ -83,7 +85,10 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
             <button
               type="button"
               className="ak-icon-btn"
-              onClick={() => onResolve({ skip: true })}
+              onClick={() => {
+                setKeepCardUids([]);
+                onResolve({ skip: true });
+              }}
               aria-label="건너뛰기"
             >
               <X size={16} />
@@ -944,6 +949,54 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
               onClick={() => onResolve({ useCoins: true })}
             >
               코인 2개 지불 (비행기 대체) → 화살촉 +1
+            </button>
+          </div>
+        )}
+
+        {pc.kind === 'keep_cards_on_pass' && (
+          <div className="ak-choice-body">
+            <p>
+              다음 라운드까지 손에 <strong>유지할 카드</strong>를 고르세요. (선택하지 않은 카드는 버리고, 총 5장이 될 때까지 새로 뽑습니다.)
+            </p>
+            <div className="ak-choice-grid">
+              {player.hand.map((c) => {
+                const def = ALL_CARD_DEFS[c.defId];
+                const selected = keepCardUids.includes(c.uid);
+                return (
+                  <button
+                    key={c.uid}
+                    type="button"
+                    className={`ak-choice-card-btn ${selected ? 'is-active' : ''}`}
+                    style={
+                      selected
+                        ? { outline: '2px solid #facc15', background: 'rgba(250, 204, 21, 0.16)' }
+                        : undefined
+                    }
+                    onClick={() =>
+                      setKeepCardUids((prev) =>
+                        prev.includes(c.uid) ? prev.filter((u) => u !== c.uid) : [...prev, c.uid],
+                      )
+                    }
+                  >
+                    <img src={assetUrl(def.imagePath)} alt={def.nameKo} />
+                    <strong>{def.nameKo}</strong>
+                    <small>{selected ? '✅ 유지' : '버림'}</small>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="ak-btn ak-btn-primary ak-full-btn"
+              onClick={() => {
+                const picked = keepCardUids.filter((u) => player.hand.some((c) => c.uid === u));
+                setKeepCardUids([]);
+                onResolve({ cardUids: picked });
+              }}
+            >
+              {keepCardUids.filter((u) => player.hand.some((c) => c.uid === u)).length > 0
+                ? `선택한 ${keepCardUids.filter((u) => player.hand.some((c) => c.uid === u)).length}장 유지하고 라운드 패스`
+                : '전부 버리고 5장 새로 드로우 (라운드 패스)'}
             </button>
           </div>
         )}

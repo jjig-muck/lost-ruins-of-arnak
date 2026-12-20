@@ -24,13 +24,13 @@ import {
   executeEndTurn,
   executeOvercomeGuardian,
   executeOvercomeTunnelGuardian,
-  executePass,
   executePlaceIdolBonus,
   executePlayCard,
   executeResearch,
   executeUseAssistant,
   executeUseGuardianBoon,
   getActivePlayer,
+  requestPassWithKeepChoice,
   resolvePendingChoice,
 } from './engine/arnakEngine';
 import type {
@@ -300,9 +300,14 @@ export function App() {
   const handlePass = () => {
     if (!gameState) return;
     const prevRound = gameState.round;
-    const res = executePass(gameState);
+    const res = requestPassWithKeepChoice(gameState);
     if (!res.ok) {
       showToast(res.error ?? '패스할 수 없습니다.');
+      return;
+    }
+    if (res.state.pendingChoice?.kind === 'keep_cards_on_pass') {
+      playSound('tap');
+      commitState(res.state, false);
       return;
     }
     playSound('round');

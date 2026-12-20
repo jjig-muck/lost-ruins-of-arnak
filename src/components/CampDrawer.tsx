@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BookOpen, Bot, Home, RotateCcw, Sparkles, Tent, Volume2, VolumeX, X } from 'lucide-react';
 import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP } from '../data/arnakTiles';
 import { getActivePlayer, getMaxAssistants } from '../engine/arnakEngine';
+import { evaluateRivalObjective } from '../engine/rivalEngine';
 import type { ArnakGameState } from '../types/arnak';
 import { assetUrl, getPlayerBoardImage } from '../utils/assets';
 
@@ -209,6 +210,7 @@ export function CampDrawer({
               <section className="ak-camp-sec">
                 <div className="ak-sec-head">
                   <strong>극복한 수호자 ({player.overcomeGuardians.length}마리 · 각 +5 VP)</strong>
+                  <span>게임당 1회 ⚡축복</span>
                 </div>
                 {player.overcomeGuardians.length === 0 ? (
                   <p className="ak-empty-note">극복한 수호자가 없습니다.</p>
@@ -229,7 +231,7 @@ export function CampDrawer({
                             disabled={g.boonUsed}
                             onClick={() => onUseGuardianBoon(idx)}
                           >
-                            {g.boonUsed ? '사용함' : '⚡축복'}
+                            {g.boonUsed ? '소모됨' : '⚡축복'}
                           </button>
                         </div>
                       );
@@ -275,6 +277,26 @@ export function CampDrawer({
                       ) : null;
                     })()}
                   </div>
+
+                  {state.rival.objectives.length > 0 && (
+                    <div className="ak-camp-sec">
+                      <div className="ak-sec-head">
+                        <strong>라이벌 목표 타일</strong>
+                        <span>달성 시 추가 VP</span>
+                      </div>
+                      <div className="ak-rival-stats">
+                        {state.rival.objectives.map((obj) => {
+                          const done = evaluateRivalObjective(state, obj.id);
+                          return (
+                            <span key={obj.id} style={{ color: done ? '#fde047' : undefined }}>
+                              {done ? '✅ ' : '⬜ '}
+                              {obj.titleKo} (+{obj.vp} VP)
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="ak-camp-sec">
                     <div className="ak-sec-head">

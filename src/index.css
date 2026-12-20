@@ -581,8 +581,13 @@ button:disabled {
 }
 
 .ak-site-slot.is-basic {
-  width: 11%;
-  height: 6.5%;
+  width: 10.9%;
+  height: 8.3%;
+  border-radius: 10px;
+}
+
+.ak-site-slot.is-basic .ak-site-workers {
+  bottom: 18%;
 }
 
 .ak-site-slot.is-choice-glow {

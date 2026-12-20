@@ -36,7 +36,7 @@ import {
   getSiteSlotMeta,
 } from '../src/data/arnakTiles';
 import { evaluateCampaignAchievements, getEffectiveResearchCost, getFloodedBasicSlots } from '../src/data/kutilCampaign';
-import { runRivalSingleTurn } from '../src/engine/rivalEngine';
+import { evaluateRivalObjective, refillMarketSlotWithSlide, runRivalSingleTurn } from '../src/engine/rivalEngine';
 
 describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
   it('1. 초기 셋업이 원작 규격(5장 드로우, 코인 2, 시장 유물1+도구5, 라이벌 10장)을 준수한다', () => {
@@ -49,8 +49,13 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.equal(p.workersAvailable, 2);
     assert.equal(solo.market.length, 6);
     assert.equal(solo.rival.active, true);
-    assert.equal(solo.rival.deck.length, 10);
-    assert.equal(solo.rival.deck.filter((t) => t.difficulty === 'red').length, 3);
+    // 원작 솔로 규칙: 1라운드 시작 시 라이벌이 선 플레이어로 먼저 1수를 둠 (남은 덱 9장 + 공개 1장 = 10장)
+    assert.equal(solo.rival.deck.length + solo.rival.revealed.length, 10);
+    assert.equal(solo.rival.revealed.length, 1);
+    assert.equal(
+      [...solo.rival.deck, ...solo.rival.revealed].filter((t) => t.difficulty === 'red').length,
+      3,
+    );
 
     const hot = createInitialGame({ boardId: 'snake', mode: 'hotseat', playerCount: 2, seed: 202 });
     assert.equal(hot.players.length, 2);
@@ -246,8 +251,9 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     const next = passRes.state;
     assert.equal(next.round, 2);
     assert.equal(next.players[0].hand.length, 5);
-    assert.equal(next.rival.deck.length, 10);
-    assert.equal(next.rival.revealed.length, 0);
+    // 2라운드 시작 시 라이벌 선공 1수 실행 (9 + 1 = 10장)
+    assert.equal(next.rival.deck.length, 9);
+    assert.equal(next.rival.revealed.length, 1);
     assert.notEqual(next.market[0]?.uid, oldSlot0);
     assert.notEqual(next.market[1]?.uid, oldSlot1);
     assert.equal(next.exilePile.some((c) => c.uid === oldSlot0), true);
@@ -255,8 +261,9 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
 
   it('12. 라이벌 단일 턴 및 5라운드 종료 시 최종 점수가 정상 산출된다', () => {
     let s = createInitialGame({ mode: 'solo', difficulty: 4, seed: 1212 });
+    const revBefore = s.rival.revealed.length;
     s = runRivalSingleTurn(s);
-    assert.equal(s.rival.revealed.length, 1);
+    assert.equal(s.rival.revealed.length, revBefore + 1);
 
     for (let r = 1; r <= 5; r += 1) {
       if (s.phase !== 'playing') break;
@@ -385,7 +392,7 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
   });
 
   it('17. 조수 12종(3더미×4장), assistant-3 신발 지불, 공급처 조수 연계 유물이 동작한다', () => {
-    const s = createInitialGame({ seed: 1717 });
+    const s = createInitialGame({ mode: 'hotseat', seed: 1717 });
     assert.equal(s.assistantStacks.length, 3);
     assert.equal(s.assistantStacks.reduce((sum, st) => sum + st.length, 0), 12);
 
@@ -829,7 +836,13 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     const pEar = executePlayCard(sEar, 'ear');
     assert.equal(pEar.state.pendingChoice?.kind, 'pick_card_from_list');
     const skipped = resolvePendingChoice(pEar.state, { skip: true });
-    assert.equal(skipped.state.players[0].hand.length + skipped.state.players[0].discard.length, 2);
+    // 흑요석 귀걸이(ear) 자체는 playArea에 남아 있고, 덱에서 꺼낸 d1/d2 2장도 증발 없이 유지됨
+    const keptDeckCards = [
+      ...skipped.state.players[0].hand,
+      ...skipped.state.players[0].playArea,
+      ...skipped.state.players[0].discard,
+    ].filter((c) => c.uid === 'd1' || c.uid === 'd2');
+    assert.equal(keptDeckCards.length, 2);
   });
 
   it('31. 카드 75종 전수 감사 수정(유물 전원 비행기, 다용도 칼 나침반, 전쟁 가면 화살촉, 리볼버·오카리나 제한)을 검증한다', () => {
@@ -956,9 +969,9 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
 
     const passed = executePass(s);
     assert.equal(passed.ok, true);
-    // 라이벌은 플레이어 점유지의 수호자를 제거하지 않고 대신 연구 트랙을 전진해야 함
+    // 라이벌은 플레이어 점유지의 수호자를 제거하지 않고 대신 연구 트랙을 전진해야 함 (2라운드 선공 포함 2칸 전진)
     assert.equal(passed.state.rival.guardiansCount, 0);
-    assert.equal(passed.state.rival.glassTier, glassBefore + 1);
+    assert.equal(passed.state.rival.glassTier, glassBefore + 2);
     // 2라운드로 넘어가도 수호자가 그대로 남아 있고, 플레이어에게 공포 카드 1장 지급되어야 함
     assert.equal(passed.state.round, 2);
     assert.equal(passed.state.boardSites['l1-1'].guardianId, guardId);
@@ -988,6 +1001,155 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.equal(afterRival.rival.guardiansCount, 1);
     assert.equal(afterRival.boardSites['l2-1'].guardianId, null); // II단계 우선 극복
     assert.equal(afterRival.boardSites['l1-1'].guardianId, 'guardian-1'); // I단계는 유지
+  });
+
+  it('34. 극복한 수호자 축복은 게임당 1회만 사용 가능하며 다음 라운드에도 초기화되지 않는다', () => {
+    const s = createInitialGame({ mode: 'hotseat', seed: 3434 });
+    s.players[0].overcomeGuardians = [{ defId: 'guardian-2', boonUsed: false }];
+    const used = executeUseGuardianBoon(s, 0);
+    assert.equal(used.ok, true);
+    assert.equal(used.state.players[0].overcomeGuardians[0].boonUsed, true);
+
+    // 양 플레이어 패스 후 2라운드 진입
+    let r2 = executePass(used.state).state;
+    r2 = executePass(r2).state;
+    assert.equal(r2.round, 2);
+    assert.equal(r2.players[0].overcomeGuardians[0].boonUsed, true);
+    assert.equal(executeUseGuardianBoon(r2, 0).ok, false);
+  });
+
+  it('35. 라운드 패스 시 손패 유지(Keep) 후 5장까지 보충 드로우, 효과 공포 카드는 playArea에서 즉시 추방 가능하다', () => {
+    const s = createInitialGame({ mode: 'hotseat', seed: 3535 });
+    const keep1 = s.players[0].hand[0].uid;
+    const keep2 = s.players[0].hand[1].uid;
+
+    // 2장 유지하고 패스
+    let next = executePass(s, [keep1, keep2]).state;
+    next = executePass(next, []).state;
+    assert.equal(next.round, 2);
+    assert.equal(next.players[0].hand.length, 5);
+    assert.ok(next.players[0].hand.some((c) => c.uid === keep1));
+    assert.ok(next.players[0].hand.some((c) => c.uid === keep2));
+
+    // 효과로 공포 1장 획득 -> playArea로 들어가서 추방 가능
+    const sFear = createInitialGame({ mode: 'hotseat', seed: 3536 });
+    sFear.players[0].resources.tablet = 1;
+    sFear.players[0].hand = [
+      { uid: 'f-art', defId: 'artifact-2' }, // 공포 1 + 보석 1 (또는 art_fear_4_coins)
+      { uid: 'ex-card', defId: 'item-1' }, // 손도끼(추방)
+    ];
+    // 공포 지급 카드 직접 탐색
+    const fearCard = Object.values(ALL_CARD_DEFS).find((c) => c.effectCode === 'art_fear_4_coins');
+    assert.ok(fearCard);
+    sFear.players[0].hand[0] = { uid: 'f-art', defId: fearCard!.id };
+    const afterFear = executePlayCard(sFear, 'f-art');
+    assert.equal(afterFear.ok, true);
+    const gainedFear = afterFear.state.players[0].playArea.find((c) => c.defId === 'fear');
+    assert.ok(gainedFear, '효과로 받은 공포 카드는 playArea에 놓여야 합니다.');
+
+    // 다음 턴에 손도끼로 방금 받은 공포 카드 추방 가능!
+    afterFear.state.mainActionUsedThisTurn = false;
+    const afterAxe = executePlayCard(afterFear.state, 'ex-card');
+    assert.equal(afterAxe.ok, true);
+    const afterExile = resolvePendingChoice(afterAxe.state, { cardUid: gainedFear!.uid });
+    assert.equal(afterExile.ok, true);
+    assert.equal(afterExile.state.exilePile.some((c) => c.uid === gainedFear!.uid), true);
+  });
+
+  it('36. 카드 시장 구매·추방 시 달 지팡이 쪽으로 슬라이드 리필되고 라운드 전환 시 유물이 우측으로 밀린다', () => {
+    const s = createInitialGame({ mode: 'hotseat', seed: 3636 });
+    const slot2Orig = s.market[2]!.uid;
+    const slot3Orig = s.market[3]!.uid;
+    const slot4Orig = s.market[4]!.uid;
+    const slot5Orig = s.market[5]!.uid;
+    const topItem = s.itemDeck[0].uid;
+
+    // 도구 슬롯 2 구매 -> 3->2, 4->3, 5->4 슬라이드, 5에 새 도구 보충
+    s.players[0].resources.coin = 10;
+    const bought = executeBuyCard(s, 2);
+    assert.equal(bought.ok, true);
+    assert.equal(bought.state.market[2]?.uid, slot3Orig);
+    assert.equal(bought.state.market[3]?.uid, slot4Orig);
+    assert.equal(bought.state.market[4]?.uid, slot5Orig);
+    assert.equal(bought.state.market[5]?.uid, topItem);
+    assert.notEqual(bought.state.market[2]?.uid, slot2Orig);
+
+    // 라운드 2로 만들어 유물 구역(0,1) 슬라이드 검증
+    const sR2 = createInitialGame({ mode: 'hotseat', seed: 3637 });
+    sR2.round = 2;
+    sR2.market[0] = { uid: 'a0', defId: 'artifact-1' };
+    sR2.market[1] = { uid: 'a1', defId: 'artifact-2' };
+    const topArt = sR2.artifactDeck[0].uid;
+    // 유물 슬롯 1 추방 -> a0이 1로 밀리고 0에 새 유물 보충
+    refillMarketSlotWithSlide(sR2, 1);
+    assert.equal(sR2.market[1]?.uid, 'a0');
+    assert.equal(sR2.market[0]?.uid, topArt);
+  });
+
+  it('37. 솔로 라이벌 보라 마스터 타일, 기본 캠프 순환 대체, 원작 점수 계산식을 검증한다', () => {
+    const s = createInitialGame({ mode: 'solo', difficulty: 6, seed: 3737 });
+    // 기본 캠프 우측 순환 대체: basic-5가 차 있으면 basic-1로 순환 배치
+    for (const k of ['basic-1', 'basic-2', 'basic-3', 'basic-4', 'basic-5']) {
+      s.boardSites[k].occupants = [];
+    }
+    s.boardSites['basic-5'].occupants = [0];
+    s.rival.workersAvailable = 2;
+    s.rival.deck = [
+      {
+        id: 'test-base-jewel',
+        difficulty: 'green',
+        kind: 'base',
+        imagePath: 'solo/solo-5-base.jpg',
+        titleKo: '테스트 보석 캠프',
+        descKo: '테스트',
+        resource: 'jewel',
+      },
+    ];
+    const afterBase = runRivalSingleTurn(s);
+    assert.equal(afterBase.rival.lastPlacedSiteId, 'basic-1');
+
+    // 보라 마스터 exile_item 타일: 도구 + 유물 동시 추방 & 실제 카드 VP 반영
+    const sP = createInitialGame({ mode: 'solo', difficulty: 6, seed: 3738 });
+    sP.rival.exiledItemsCount = 0;
+    sP.rival.exiledArtifactsCount = 0;
+    sP.rival.exiledCardsVp = 0;
+    sP.rival.deck = [
+      {
+        id: 'test-purple-item',
+        difficulty: 'purple',
+        kind: 'exile_item',
+        imagePath: 'solo/solo-4-purple.jpg',
+        titleKo: '마스터 도구 견제',
+        descKo: '테스트',
+      },
+    ];
+    const artVp = Math.max(0, ALL_CARD_DEFS[sP.market[0]!.defId].vp);
+    const itVp = Math.max(0, ALL_CARD_DEFS[sP.market[5]!.defId].vp);
+    const afterPurple = runRivalSingleTurn(sP);
+    assert.equal(afterPurple.rival.exiledItemsCount, 1);
+    assert.equal(afterPurple.rival.exiledArtifactsCount, 1);
+    assert.equal(afterPurple.rival.exiledCardsVp, artVp + itVp);
+
+    // 원작 점수식: 유적지 점유 자체(+2점) 제외, 우상 고유 3점/중복 2점, 목표 타일 VP 가산
+    const sScore = createInitialGame({ mode: 'solo', difficulty: 2, seed: 3739 });
+    sScore.rival.glassTier = 0;
+    sScore.rival.bookTier = 0;
+    sScore.rival.templeTilesCount = 0;
+    sScore.rival.bonusVp = 0;
+    sScore.rival.guardiansCount = 0;
+    sScore.rival.sitesCount = 5; // 5곳 점유해도 점수 0!
+    sScore.rival.exiledItemsCount = 0;
+    sScore.rival.exiledArtifactsCount = 0;
+    sScore.rival.exiledCardsVp = 4;
+    sScore.rival.idolsCount = 3;
+    sScore.rival.idolTypes = ['coin', 'coin', 'tablet']; // 3 + 2 + 3 = 8
+    sScore.rival.assistantsCount = 2;
+    sScore.rival.objectives = [{ id: 'obj-1', imagePath: 'solo/obj-1.jpg', titleKo: '조수 2명', vp: 2 }];
+    assert.equal(evaluateRivalObjective(sScore, 'obj-1'), true);
+    const score = calculateFinalScores(sScore).find((x) => x.isRival)!;
+    assert.equal(score.idolVp, 8);
+    assert.equal(score.cardsVp, 6); // 추방 실제 VP 4 + 목표 타일 2 (유적지 5*2 미포함!)
+    assert.equal(score.total, 14);
   });
 });
 

@@ -1,6 +1,7 @@
 import { ALL_CARD_DEFS } from '../data/arnakCards';
 import {
   ALL_SITE_DEFS,
+  IDOL_MAP,
   RESEARCH_TRACKS,
   RIVAL_ACTION_TILES,
   RIVAL_BASE_TILES,
@@ -10,6 +11,43 @@ import {
   summarizeTempleSupply,
 } from '../data/arnakTiles';
 import type { ArnakGameState, RivalTileDef } from '../types/arnak';
+
+/**
+ * 카드 시장 슬라이드(밀림) 리필 규칙
+ * - 유물 구역(0..round-1): 빈 자리에서 달 지팡이 반대쪽(왼쪽) 카드들을 오른쪽으로 밀고 왼쪽 끝(0)에 새 유물 보충
+ * - 도구 구역(round..5): 빈 자리에서 오른쪽 카드들을 왼쪽으로 밀고 오른쪽 끝(5)에 새 도구 보충
+ */
+export function refillMarketSlotWithSlide(state: ArnakGameState, slotIdx: number): void {
+  if (slotIdx < state.round) {
+    for (let i = slotIdx; i > 0; i -= 1) {
+      state.market[i] = state.market[i - 1];
+    }
+    state.market[0] = state.artifactDeck.shift() ?? null;
+  } else {
+    for (let i = slotIdx; i < 5; i += 1) {
+      state.market[i] = state.market[i + 1];
+    }
+    state.market[5] = state.itemDeck.shift() ?? null;
+  }
+}
+
+/** 라이벌 목표 타일 달성 여부 판정 */
+export function evaluateRivalObjective(state: ArnakGameState, objId: string): boolean {
+  switch (objId) {
+    case 'obj-1':
+      return state.rival.assistantsCount >= 2;
+    case 'obj-2':
+      return state.rival.exiledItemsCount >= 4;
+    case 'obj-3':
+      return state.rival.exiledArtifactsCount >= 4;
+    case 'obj-4':
+      return state.rival.idolsCount > (state.players[0]?.idolsOnBoard ?? 0);
+    case 'obj-5':
+      return state.rival.glassTier > (state.players[0]?.glassTier ?? 0);
+    default:
+      return false;
+  }
+}
 
 const RIVAL_COLOR = '#94a3b8';
 
@@ -87,9 +125,48 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
   state.rival.revealed.push(tile);
   state.rival.lastPlacedSiteId = null;
 
+  const exileMarketItem = (): boolean => {
+    for (let i = state.market.length - 1; i >= state.round; i -= 1) {
+      const card = state.market[i];
+      if (card && ALL_CARD_DEFS[card.defId]?.kind === 'item') {
+        const vp = Math.max(0, ALL_CARD_DEFS[card.defId]?.vp ?? 0);
+        state.exilePile.push(card);
+        refillMarketSlotWithSlide(state, i);
+        state.rival.exiledItemsCount += 1;
+        state.rival.exiledCardsVp = (state.rival.exiledCardsVp ?? 0) + vp;
+        appendRivalLog(
+          state,
+          `${tile.titleKo}: 시장의 [${ALL_CARD_DEFS[card.defId].nameKo}] 추방 (+${vp} VP)`,
+        );
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const exileMarketArtifact = (): boolean => {
+    for (let i = 0; i < state.round && i < state.market.length; i += 1) {
+      const card = state.market[i];
+      if (card && ALL_CARD_DEFS[card.defId]?.kind === 'artifact') {
+        const vp = Math.max(0, ALL_CARD_DEFS[card.defId]?.vp ?? 0);
+        state.exilePile.push(card);
+        refillMarketSlotWithSlide(state, i);
+        state.rival.exiledArtifactsCount += 1;
+        state.rival.exiledCardsVp = (state.rival.exiledCardsVp ?? 0) + vp;
+        appendRivalLog(
+          state,
+          `${tile.titleKo}: 시장의 [${ALL_CARD_DEFS[card.defId].nameKo}] 추방 (+${vp} VP)`,
+        );
+        return true;
+      }
+    }
+    return false;
+  };
+
   switch (tile.kind) {
     case 'base': {
-      // 기본 캠프 중 자원 일치하고 빈 곳 점유 (없으면 첫 빈 기본 캠프)
+      // 기본 캠프 화살표 순환 대체 규칙: 지정 캠프부터 우측으로 순환 탐색, 5곳 모두 차 있으면 I→II단계 빈 유적지
+      const campOrder = ['basic-1', 'basic-2', 'basic-3', 'basic-4', 'basic-5'];
       const campIdMap: Record<string, string> = {
         coin: 'basic-1',
         compass: 'basic-2',
@@ -98,12 +175,20 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
         jewel: 'basic-5',
       };
       const preferred = tile.resource ? campIdMap[tile.resource] : 'basic-1';
-      const targetSlot =
-        state.boardSites[preferred]?.occupants.length === 0
-          ? preferred
-          : Object.keys(state.boardSites).find(
-              (k) => state.boardSites[k].tier === 'basic' && state.boardSites[k].occupants.length === 0,
-            );
+      const startIdx = Math.max(0, campOrder.indexOf(preferred));
+      let targetSlot: string | undefined;
+      for (let off = 0; off < campOrder.length; off += 1) {
+        const key = campOrder[(startIdx + off) % campOrder.length];
+        if (state.boardSites[key]?.occupants.length === 0) {
+          targetSlot = key;
+          break;
+        }
+      }
+      if (!targetSlot) {
+        targetSlot =
+          Object.values(state.boardSites).find((s) => s.tier === 'level1' && s.occupants.length === 0)?.slotId ??
+          Object.values(state.boardSites).find((s) => s.tier === 'level2' && s.occupants.length === 0)?.slotId;
+      }
 
       if (targetSlot && state.rival.workersAvailable > 0) {
         state.boardSites[targetSlot].occupants.push(-1);
@@ -112,7 +197,7 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
         const siteKo = ALL_SITE_DEFS[state.boardSites[targetSlot].siteDefId ?? targetSlot]?.nameKo ?? targetSlot;
         appendRivalLog(state, `${tile.titleKo}: [${siteKo}]에 AI 미플 배치`);
       } else {
-        appendRivalLog(state, `${tile.titleKo}: 배치 가능한 기본 캠프가 없어 패스`);
+        appendRivalLog(state, `${tile.titleKo}: 배치 가능한 캠프가 없어 패스`);
       }
       break;
     }
@@ -149,6 +234,10 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
               : state.siteL1Deck;
           candidate.siteDefId = deck.shift() ?? null;
           if (candidate.idolIds.length > 0) {
+            state.rival.idolTypes ??= [];
+            for (const iId of candidate.idolIds) {
+              state.rival.idolTypes.push(IDOL_MAP[iId]?.bonus ?? iId);
+            }
             state.rival.idolsCount += candidate.idolIds.length;
             candidate.idolIds = [];
           }
@@ -259,50 +348,34 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
         }
         appendRivalLog(state, `${tile.titleKo}: 라이벌이 점유한 수호자가 없어 연구 트랙을 ${state.rival.glassTier}단계로 전진했습니다.`);
       }
+      // 보라 마스터 타일: 추가로 노트북 1칸 전진
+      if (tile.difficulty === 'purple' && state.rival.bookTier < state.rival.glassTier && state.rival.bookTier < 7) {
+        state.rival.bookTier += 1;
+        appendRivalLog(state, `${tile.titleKo} (마스터): 노트북을 ${state.rival.bookTier}단계로 추가 전진했습니다.`);
+      }
       break;
     }
 
     case 'exile_item': {
-      // 도구 시장 카드(2..5 중 오른쪽부터) 추방
-      let removed = false;
-      for (let i = state.market.length - 1; i >= 0; i -= 1) {
-        const card = state.market[i];
-        if (card && ALL_CARD_DEFS[card.defId]?.kind === 'item') {
-          state.exilePile.push(card);
-          state.market[i] = state.itemDeck.shift() ?? null;
-          state.rival.exiledItemsCount += 1;
-          removed = true;
-          appendRivalLog(
-            state,
-            `${tile.titleKo}: 시장의 [${ALL_CARD_DEFS[card.defId].nameKo}] 추방 (+2 VP)`,
-          );
-          break;
-        }
-      }
+      const removed = exileMarketItem();
       if (!removed) {
         appendRivalLog(state, `${tile.titleKo}: 추방할 도구 카드가 없습니다.`);
+      }
+      // 보라 마스터 타일: 유물 1장 추가 견제
+      if (tile.difficulty === 'purple') {
+        exileMarketArtifact();
       }
       break;
     }
 
     case 'exile_artifact': {
-      let removed = false;
-      for (let i = 0; i < state.market.length; i += 1) {
-        const card = state.market[i];
-        if (card && ALL_CARD_DEFS[card.defId]?.kind === 'artifact') {
-          state.exilePile.push(card);
-          state.market[i] = state.artifactDeck.shift() ?? null;
-          state.rival.exiledArtifactsCount += 1;
-          removed = true;
-          appendRivalLog(
-            state,
-            `${tile.titleKo}: 시장의 [${ALL_CARD_DEFS[card.defId].nameKo}] 추방 (+2 VP)`,
-          );
-          break;
-        }
-      }
+      const removed = exileMarketArtifact();
       if (!removed) {
         appendRivalLog(state, `${tile.titleKo}: 추방할 유물 카드가 없습니다.`);
+      }
+      // 보라 마스터 타일: 도구 1장 추가 견제
+      if (tile.difficulty === 'purple') {
+        exileMarketItem();
       }
       break;
     }
@@ -331,11 +404,32 @@ export function calculateRivalScore(state: ArnakGameState): {
   const bookVp = track[state.rival.bookTier].bookVp;
   const researchVp = glassVp + bookVp;
   const templeVp = state.rival.templeTilesCount * 6 + (state.rival.bonusVp ?? 0);
-  const idolVp = state.rival.idolsCount * 3;
+  // 원작 솔로 우상 점수: 고유 유형 각 3VP, 중복 각 2VP (기존 세이브 호환)
+  let idolVp = 0;
+  if (state.rival.idolTypes && state.rival.idolTypes.length > 0) {
+    const seen = new Set<string>();
+    for (const t of state.rival.idolTypes) {
+      if (seen.has(t)) idolVp += 2;
+      else {
+        seen.add(t);
+        idolVp += 3;
+      }
+    }
+  } else {
+    idolVp = state.rival.idolsCount * 3;
+  }
+
   const guardianVp = state.rival.guardiansCount * 5;
-  const cardsVp =
-    (state.rival.exiledItemsCount + state.rival.exiledArtifactsCount) * 2 +
-    state.rival.sitesCount * 2;
+  // 원작 솔로 카드 점수: 시장에서 견제(추방)한 카드의 실제 인쇄 VP 합 + 달성한 목표 타일 VP (유적지 점유 자체 +2점은 제거)
+  const exiledVp =
+    state.rival.exiledCardsVp !== undefined
+      ? state.rival.exiledCardsVp
+      : (state.rival.exiledItemsCount + state.rival.exiledArtifactsCount) * 2;
+  const objectiveVp = state.rival.objectives.reduce(
+    (sum, obj) => sum + (evaluateRivalObjective(state, obj.id) ? obj.vp : 0),
+    0,
+  );
+  const cardsVp = exiledVp + objectiveVp;
   return {
     researchVp,
     templeVp,
