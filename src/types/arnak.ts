@@ -46,6 +46,8 @@ export interface CampaignState {
   tunnelGuardians: TunnelGuardianSlot[]; // 3챕터 공포의 터널 3관문
   floodLevel: number; // 4챕터 밀물 수위 (0..4)
   campaignBonusVp: number; // 3챕터 터널 완주(+8), 4챕터 정상 구출(+10)
+  /** 제2장 시작 상자 우상 1개 지급 여부 (구 세이브 자동 보정용) */
+  startingIdolGranted?: boolean;
 }
 export type PlayerColor = 'blue' | 'red' | 'green' | 'yellow';
 

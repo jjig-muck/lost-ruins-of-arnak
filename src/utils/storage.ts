@@ -149,6 +149,18 @@ export function loadArnakGame(): { summary: SavedArnakSummary; state: ArnakGameS
     if (migratedState.boardId === 'snake' && !Array.isArray(migratedState.snakeTrackAssistants)) {
       migratedState.snakeTrackAssistants = [];
     }
+    // 구 세이브 자동 보정: 캠페인 제2장(생존자) 시작 상자 우상 1개 미지급 상태 복구
+    if (
+      migratedState.mode === 'campaign' &&
+      migratedState.campaign?.chapterId === 2 &&
+      !migratedState.campaign.startingIdolGranted
+    ) {
+      const p0 = migratedState.players[0];
+      if (p0 && p0.glassTier < 4 && p0.idolsOnBoard === 0 && !p0.idolSlotsUsed.some(Boolean)) {
+        p0.idolsOnBoard = 1;
+      }
+      migratedState.campaign.startingIdolGranted = true;
+    }
     return { summary: parsed.summary, state: migratedState };
   } catch {
     return null;

@@ -599,10 +599,20 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     let s = createInitialGame({ mode: 'campaign', campaignChapter: 2, seed: 2424 });
     assert.equal(s.boardId, 'snake');
     assert.equal(s.players[0].idolsOnBoard, 1);
+    assert.equal(s.campaign?.startingIdolGranted, true);
     assert.equal(s.templeSupply.vp11, 1);
     assert.equal(s.rival.bonusVp, 11);
     assert.ok(s.boardSites['l1-1'].bonusItemCard);
     assert.equal(s.boardSites['l1-1'].idolIds.length, 0);
+    assert.equal(s.boardSites['l2-1'].idolIds.length, 2);
+
+    // 제2장 II단계(l2-1) 개척 시 우상 2개가 정상 지급된다
+    const sL2 = cloneArnakState(s);
+    sL2.players[0].resources.compass = 6;
+    sL2.players[0].floatingTravel = ['car', 'car', 'plane'];
+    const discL2 = executeDiscover(sL2, 'l2-1', [], 0);
+    assert.equal(discL2.ok, true, discL2.error);
+    assert.equal(discL2.state.players[0].idolsOnBoard, 3);
 
     // I단계 개척 시 우상 대신 보급 도구 카드 무료 획득
     s.players[0].resources.compass = 5;

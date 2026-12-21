@@ -486,12 +486,22 @@ export function App() {
             }
           }}
           onConfirmDiscover={(slotId, cardUids, coins) => {
+            const prevSite = gameState.boardSites[slotId];
             const res = executeDiscover(gameState, slotId, cardUids, coins);
             if (!res.ok) showToast(res.error ?? '탐험 실패');
             else {
               playSound('discover');
               const el = document.querySelector<HTMLElement>(`[data-site-id="${slotId}"]`);
-              spawnBurstEffect(el, '유적 발견! +우상', '#facc15', true);
+              const idolCnt = prevSite?.idolIds.length ?? 0;
+              const discoverLabel =
+                idolCnt > 1
+                  ? `유적 발견! +우상 ×${idolCnt}`
+                  : idolCnt === 1
+                    ? '유적 발견! +우상'
+                    : prevSite?.bonusItemCard
+                      ? '유적 발견! +보급 도구'
+                      : '유적 발견!';
+              spawnBurstEffect(el, discoverLabel, '#facc15', true);
               commitState(res.state);
             }
           }}

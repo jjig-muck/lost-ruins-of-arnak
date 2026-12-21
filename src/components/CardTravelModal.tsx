@@ -282,9 +282,16 @@ export function CardTravelModal({
                 <>
                   <small className="ak-reward-line">보상: {nextGlass.glassTextKo}</small>
                   {state.boardId === 'snake' && nextGlass.tier === 4 && (
-                    <small className="ak-warn-inline">
-                      ※ 슬롯에 끼우지 않은 상자 우상만 지불 가능 (보유 {availCrateIdols}개) · 구출 조수 남은 수: {state.snakeTrackAssistants?.length ?? 0}명
-                    </small>
+                    <>
+                      <small className="ak-warn-inline">
+                        ※ 슬롯에 끼우지 않은 상자 우상만 지불 가능 (보유 {availCrateIdols}개) · 구출 조수 남은 수: {state.snakeTrackAssistants?.length ?? 0}명
+                      </small>
+                      {state.mode === 'campaign' && state.campaign?.chapterId === 2 && availCrateIdols < 1 && (
+                        <small className="ak-warn-inline">
+                          ※ 제2장 I단계에는 우상이 없습니다. 시작 상자 우상 1개 또는 II단계(🧭6) 개척으로 우상 2개를 확보하세요.
+                        </small>
+                      )}
+                    </>
                   )}
                   <div className="ak-cost-options">
                     {nextGlass.costs.map((raw, idx) => {
@@ -534,6 +541,14 @@ export function CardTravelModal({
               {site.bonusItemCard && (
                 <div className="ak-reward-line">
                   보급 도구: <strong>{ALL_CARD_DEFS[site.bonusItemCard.defId]?.nameKo}</strong> (개척 시 무료 획득)
+                </div>
+              )}
+              {mode === 'discover' && site.bonusItemCard && site.idolIds.length === 0 && (
+                <div className="ak-warn-box">
+                  <ShieldAlert size={13} />
+                  <span>
+                    ※ 제2장 특수 규칙: I단계는 우상 대신 보급 도구를 얻습니다 (추가 우상은 II단계 🧭6 개척 시 2개씩 획득).
+                  </span>
                 </div>
               )}
               {isRedCave && (

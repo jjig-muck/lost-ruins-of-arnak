@@ -413,6 +413,7 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
         tunnelGuardians,
         floodLevel: 0,
         campaignBonusVp: 0,
+        startingIdolGranted: chapterDef.id === 2 ? true : undefined,
       }
     : null;
 

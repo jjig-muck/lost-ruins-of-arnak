@@ -708,9 +708,16 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
                     <>
                       <small className="ak-reward-line">보상: {nextGlass.glassTextKo}</small>
                       {state.boardId === 'snake' && nextGlass.tier === 4 && (
-                        <small className="ak-warn-inline">
-                          ※ 슬롯에 끼우지 않은 상자 우상만 지불 가능 (보유 {availCrateIdols}개)
-                        </small>
+                        <>
+                          <small className="ak-warn-inline">
+                            ※ 슬롯에 끼우지 않은 상자 우상만 지불 가능 (보유 {availCrateIdols}개)
+                          </small>
+                          {state.mode === 'campaign' && state.campaign?.chapterId === 2 && availCrateIdols < 1 && (
+                            <small className="ak-warn-inline">
+                              ※ 제2장 I단계에는 우상이 없습니다. 시작 상자 우상 1개 또는 II단계(🧭6) 개척으로 우상 2개를 확보하세요.
+                            </small>
+                          )}
+                        </>
                       )}
                       <div className="ak-cost-options">
                         {nextGlass.costs.map((raw, idx) => {
