@@ -2,7 +2,7 @@
 
 export type TempleBoardId = 'bird' | 'snake';
 export type GameMode = 'solo' | 'smart_ai' | 'hotseat' | 'campaign';
-export type SmartAiDifficulty = 'easy' | 'normal' | 'expert';
+export type SmartAiDifficulty = 'novice' | 'easy' | 'normal' | 'expert' | 'master';
 export type SmartAiPersona = 'researcher' | 'explorer' | 'collector';
 export type KutilChapterId = 1 | 2 | 3 | 4;
 

@@ -66,14 +66,19 @@ interface CandidateAction {
 interface SearchBudget {
   maxFreeDepth: number;
   beamWidth: number;
-  lookahead: boolean;
+  lookaheadK: number;
+  deepLookahead: boolean;
   noise: number;
+  useTuned: boolean;
+  denialScale: number;
 }
 
 const SEARCH_BUDGETS: Record<SmartAiDifficulty, SearchBudget> = {
-  easy: { maxFreeDepth: 1, beamWidth: 2, lookahead: false, noise: 1.6 },
-  normal: { maxFreeDepth: 2, beamWidth: 4, lookahead: false, noise: 0.25 },
-  expert: { maxFreeDepth: 3, beamWidth: 5, lookahead: true, noise: 0 },
+  novice: { maxFreeDepth: 1, beamWidth: 2, lookaheadK: 0, deepLookahead: false, noise: 3.4, useTuned: false, denialScale: 0 },
+  easy: { maxFreeDepth: 1, beamWidth: 2, lookaheadK: 0, deepLookahead: false, noise: 1.5, useTuned: false, denialScale: 0 },
+  normal: { maxFreeDepth: 2, beamWidth: 4, lookaheadK: 0, deepLookahead: false, noise: 0.35, useTuned: true, denialScale: 0.25 },
+  expert: { maxFreeDepth: 3, beamWidth: 5, lookaheadK: 3, deepLookahead: false, noise: 0, useTuned: true, denialScale: 0.65 },
+  master: { maxFreeDepth: 4, beamWidth: 6, lookaheadK: 5, deepLookahead: true, noise: 0, useTuned: true, denialScale: 1.0 },
 };
 
 const IDOL_BONUS_OPTIONS: Array<'coin_jewel' | 'arrowhead' | 'tablets' | 'coin_compass' | 'draw'> = [
@@ -126,11 +131,12 @@ function estimateBundleValue(b: ResourceBundle, w: AiWeightVector): number {
   );
 }
 
-/** 특정 플레이어의 현재 상태 평가 점수 (고속 휴리스틱 + 확정 VP) */
+/** 특정 플레이어의 현재 상태 평가 점수 (고속 휴리스틱 + 확정 VP + 레이스·견제 인식) */
 export function evaluatePlayerState(
   state: ArnakGameState,
   playerIndex: number,
   w: AiWeightVector,
+  denialScale = 0,
 ): number {
   const p = state.players[playerIndex];
   if (!p) return -9999;
@@ -153,6 +159,8 @@ export function evaluatePlayerState(
   let itemCount = 0;
   let artifactCount = 0;
   let fearCount = 0;
+  let freeCardCount = 0;
+  let planeValue = 0;
   for (const c of allCards) {
     const def = ALL_CARD_DEFS[c.defId];
     if (!def) continue;
@@ -161,6 +169,13 @@ export function evaluatePlayerState(
     if (def.kind === 'item') itemCount += 1;
     else if (def.kind === 'artifact') artifactCount += 1;
     else if (def.kind === 'fear') fearCount += 1;
+    if (def.isFreeAction && def.kind !== 'starter' && def.kind !== 'fear') {
+      freeCardCount += 1;
+    }
+    for (const tr of def.travel) {
+      if (tr === 'plane') planeValue += 1;
+      else if (tr === 'car' || tr === 'ship') planeValue += 0.25;
+    }
   }
 
   const confirmedVp = glassVp + bookVp + templeVp + idolVp + guardianVp + cardsVp + campaignVp + fearPenaltyVp;
@@ -183,10 +198,34 @@ export function evaluatePlayerState(
       p.resources.jewel * w.jewel) *
     econScale;
 
-  // 연구 진행 잠재력 및 정상 도달 보너스
+  // 연구 진행 잠재력 및 정상 도달·레이스 보너스
   score += p.glassTier * w.glassTier * (0.45 + 0.55 * (1 - progress * 0.4));
   score += p.bookTier * w.bookTier * (0.45 + 0.55 * (1 - progress * 0.4));
   if (p.glassTier === 8) score += w.templeReach;
+  if (p.glassTier >= 6) {
+    score += (p.glassTier - 5) * w.templeRaceBonus * 0.45;
+  }
+
+  // 상대 견제 및 사원 정상 선점 레이스 (고난이도 AI 활성화)
+  if (denialScale > 0 && state.players.length > 1) {
+    let maxOppGlass = 0;
+    for (const opp of state.players) {
+      if (opp.index !== playerIndex && opp.glassTier > maxOppGlass) {
+        maxOppGlass = opp.glassTier;
+      }
+    }
+    if (p.glassTier > maxOppGlass) {
+      score += w.opponentDenialBonus * denialScale * (0.5 + 0.5 * (p.glassTier >= 6 ? 1.3 : 0.7));
+    }
+    if (p.glassTier === 8 && p.templeReachOrder === 0) {
+      score += w.templeRaceBonus * denialScale * 0.85;
+    }
+    // 고득점 사원 타일 잔여량이 적을 때 선점 가산
+    const scarceline = state.templeSupply.vp11 <= 1 ? 1 : 0;
+    if (scarceline > 0 && p.templeTiles.some((t) => t.vp === 11)) {
+      score += w.opponentDenialBonus * denialScale * 0.65;
+    }
+  }
 
   // 우상 및 뱀 사원 4단계 미배치 우상 보존
   score += crateIdols * w.idolCrate * (0.4 + 0.6 * (1 - progress * 0.5));
@@ -201,9 +240,11 @@ export function evaluatePlayerState(
     if (!a.exhausted && !p.passed) score += w.assistantReady * econScale;
   }
 
-  // 덱 퀄리티 · 손패 · 추방 · 수호자
+  // 덱 퀄리티 · 무료 행동 회전력 · 비행기 이동력 · 손패 · 추방 · 수호자
   score += itemCount * w.itemCard * (0.4 + 0.6 * (1 - progress * 0.5));
   score += artifactCount * w.artifactCard * (0.4 + 0.6 * (1 - progress * 0.5));
+  score += freeCardCount * w.freeActionCardBonus * (0.35 + 0.65 * (1 - progress * 0.4));
+  score += planeValue * w.travelPlaneCardBonus * (0.35 + 0.65 * (1 - progress * 0.45));
   score += fearCount * w.fearPenalty * 0.35;
   score += p.exiledCount * w.exileBonus * 0.22;
   score += p.overcomeGuardians.length * w.guardianOvercome * 0.3;
@@ -901,11 +942,13 @@ function generateMainActions(
   return actions;
 }
 
-/** 2-ply 수읽기 보조: 다음 내 턴에 주요 행동 1수를 실행했을 때 기대 추가 이득 추정 */
+/** 2-ply 수읽기 보조: 다음 내 턴에 주요 행동(마스터는 무료+주요 연계) 1수를 실행했을 때 기대 추가 이득 추정 */
 function estimateNextTurnPotential(
   stateAfterMain: ArnakGameState,
   playerIndex: number,
   w: AiWeightVector,
+  denialScale: number,
+  deepLookahead: boolean,
 ): number {
   const probe = cloneArnakState(stateAfterMain);
   probe.currentTurnIndex = playerIndex;
@@ -913,25 +956,46 @@ function estimateNextTurnPotential(
   const p = probe.players[playerIndex];
   if (!p || p.passed) return 0;
 
-  const base = evaluatePlayerState(probe, playerIndex, w);
-  const mains = generateMainActions(probe, playerIndex, w).filter((a) => !a.isPass);
+  const base = evaluatePlayerState(probe, playerIndex, w, denialScale);
+  const probeStates: ArnakGameState[] = [probe];
+
+  // 마스터(Lv.5): 다음 턴 무료 행동 1회 연계까지 탐색 (속도 유지 위해 상위 2개만 프로브)
+  if (deepLookahead) {
+    const frees = generateFreeActions(probe, playerIndex).slice(0, 4);
+    const freeScored: Array<{ st: ArnakGameState; sc: number }> = [];
+    for (const f of frees) {
+      const fres = f.run(probe);
+      if (!fres.ok) continue;
+      const fst = fres.state.pendingChoice
+        ? resolveAllPendingChoicesForAi(fres.state, playerIndex, w)
+        : fres.state;
+      if (fst.currentTurnIndex !== playerIndex || fst.players[playerIndex]?.passed) continue;
+      freeScored.push({ st: fst, sc: evaluatePlayerState(fst, playerIndex, w, denialScale) });
+    }
+    freeScored.sort((a, b) => b.sc - a.sc);
+    for (const fs of freeScored.slice(0, 2)) probeStates.push(fs.st);
+  }
+
   let bestGain = 0;
-  // 속도 보장을 위해 최대 10개 주요 행동만 빠르게 확인
-  for (const act of mains.slice(0, 10)) {
-    const res = act.run(probe);
-    if (!res.ok) continue;
-    const resolved = res.state.pendingChoice
-      ? resolveAllPendingChoicesForAi(res.state, playerIndex, w)
-      : res.state;
-    const gain = evaluatePlayerState(resolved, playerIndex, w) - base;
-    if (gain > bestGain) bestGain = gain;
+  for (const ps of probeStates) {
+    const mains = generateMainActions(ps, playerIndex, w).filter((a) => !a.isPass);
+    const limit = deepLookahead ? 12 : 10;
+    for (const act of mains.slice(0, limit)) {
+      const res = act.run(ps);
+      if (!res.ok) continue;
+      const resolved = res.state.pendingChoice
+        ? resolveAllPendingChoicesForAi(res.state, playerIndex, w)
+        : res.state;
+      const gain = evaluatePlayerState(resolved, playerIndex, w, denialScale) - base;
+      if (gain > bestGain) bestGain = gain;
+    }
   }
   return bestGain;
 }
 
 /**
  * 현재 활성 AI 플레이어의 최선 1턴 수읽기 및 실행
- * (무료 행동 콤보 빔 서치 → 주요 행동 평가 → [전문가] 2-ply 수읽기)
+ * (5단계: 입문 / 쉬움 / 보통 / 전문가 / 그랜드마스터)
  */
 export function runSingleSmartAiStep(
   prevState: ArnakGameState,
@@ -942,8 +1006,10 @@ export function runSingleSmartAiStep(
   const diff: SmartAiDifficulty =
     activePlayer.aiDifficulty ?? prevState.smartAiDifficulty ?? 'expert';
   const budget = SEARCH_BUDGETS[diff];
-  const baseWeights = weightOverride ?? TUNED_AI_WEIGHTS ?? DEFAULT_AI_WEIGHTS;
+  const baseWeights =
+    weightOverride ?? (budget.useTuned ? TUNED_AI_WEIGHTS : DEFAULT_AI_WEIGHTS);
   const w = getPersonaWeights(baseWeights, activePlayer.aiPersona);
+  const denialScale = budget.denialScale;
   const rng = createRng(
     prevState.seed + prevState.round * 3571 + prevState.logs.length * 97 + playerIndex * 131,
   );
@@ -984,7 +1050,7 @@ export function runSingleSmartAiStep(
     labels: string[];
     score: number;
   }
-  const rootScore = evaluatePlayerState(rootState, playerIndex, w);
+  const rootScore = evaluatePlayerState(rootState, playerIndex, w, denialScale);
   let beam: BeamNode[] = [{ state: rootState, labels: [], score: rootScore }];
   const allBeams: BeamNode[] = [...beam];
 
@@ -1002,7 +1068,7 @@ export function runSingleSmartAiStep(
         if (resolved.currentTurnIndex !== playerIndex || resolved.players[playerIndex]?.passed) {
           continue;
         }
-        const sc = evaluatePlayerState(resolved, playerIndex, w);
+        const sc = evaluatePlayerState(resolved, playerIndex, w, denialScale);
         // 유의미한 손해만 나는 무료 행동은 가지치기 (단 우상 슬롯 등은 콤보 가능성 고려해 관대하게 유지)
         if (sc >= node.score - 2.4) {
           nextLayer.push({
@@ -1056,7 +1122,7 @@ export function runSingleSmartAiStep(
           const fstate = fres.state.pendingChoice
             ? resolveAllPendingChoicesForAi(fres.state, playerIndex, w)
             : fres.state;
-          const fsc = evaluatePlayerState(fstate, playerIndex, w);
+          const fsc = evaluatePlayerState(fstate, playerIndex, w, denialScale);
           if (!bestFollow || fsc > bestFollow.score) {
             bestFollow = { state: fstate, score: fsc, sum: f.summaryKo, hl: f.highlightSiteId };
           }
@@ -1068,12 +1134,12 @@ export function runSingleSmartAiStep(
         }
       }
 
-      let sc = evaluatePlayerState(resolved, playerIndex, w);
-      // 1턴에 패스할 때는 남은 무료 자원/일꾼이 있으면 패널티
+      let sc = evaluatePlayerState(resolved, playerIndex, w, denialScale);
+      // 일꾼을 남긴 채 패스하면 학습된 패널티 부과
       if (act.isPass) {
         const pBefore = bNode.state.players[playerIndex];
-        if (pBefore.workersAvailable > 0 && pBefore.hand.length >= 2) {
-          sc -= 1.2;
+        if (pBefore.workersAvailable > 0 && pBefore.hand.length >= 1) {
+          sc += w.unusedWorkerPassPenalty * pBefore.workersAvailable;
         }
       }
       if (budget.noise > 0) {
@@ -1105,13 +1171,19 @@ export function runSingleSmartAiStep(
 
   candidates.sort((a, b) => b.score - a.score);
 
-  // 전문가 난이도: 상위 비패스 후보 3개에 대해 2-ply 수읽기 보정
-  if (budget.lookahead) {
-    const topK = candidates.slice(0, 3);
+  // 전문가/그랜드마스터: 상위 lookaheadK개 비패스 후보에 대해 2-ply 수읽기 보정
+  if (budget.lookaheadK > 0) {
+    const topK = candidates.slice(0, budget.lookaheadK);
     for (const c of topK) {
       if (c.isPass || c.state.phase !== 'playing') continue;
-      const bonus = estimateNextTurnPotential(c.state, playerIndex, w);
-      c.score += bonus * 0.35;
+      const bonus = estimateNextTurnPotential(
+        c.state,
+        playerIndex,
+        w,
+        denialScale,
+        budget.deepLookahead,
+      );
+      c.score += bonus * (budget.deepLookahead ? 0.42 : 0.35);
     }
     topK.sort((a, b) => b.score - a.score);
     const chosen = topK[0];
@@ -1143,6 +1215,7 @@ export function simulateFullAiGame(opts: {
   difficulty?: SmartAiDifficulty;
   seed?: number;
   playerWeights?: Array<AiWeightVector | undefined>;
+  playerDifficulties?: Array<SmartAiDifficulty | undefined>;
 } = {}): {
   state: ArnakGameState;
   scores: PlayerFinalScore[];
@@ -1161,7 +1234,7 @@ export function simulateFullAiGame(opts: {
   // 모든 좌석을 AI로 전환 (자가대전)
   for (const p of state.players) {
     p.isAi = true;
-    p.aiDifficulty = difficulty;
+    p.aiDifficulty = opts.playerDifficulties?.[p.index] ?? difficulty;
   }
 
   let turns = 0;

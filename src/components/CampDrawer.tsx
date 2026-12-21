@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BookOpen, Bot, Home, RotateCcw, Sparkles, Tent, Volume2, VolumeX, X } from 'lucide-react';
-import { PERSONA_LABELS_KO } from '../data/aiWeights';
+import { PERSONA_LABELS_KO, SMART_AI_DIFFICULTY_META } from '../data/aiWeights';
 import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP } from '../data/arnakTiles';
 import { calculateFinalScores, getActivePlayer, getMaxAssistants } from '../engine/arnakEngine';
 import { evaluateRivalObjective } from '../engine/rivalEngine';
@@ -340,7 +340,9 @@ export function CampDrawer({
                 <div className="ak-camp-sec">
                   <div className="ak-sec-head">
                     <strong>
-                      {state.mode === 'smart_ai' ? '참가자 & 스마트 AI 현황' : '로컬 핫시트 참가자 현황'}
+                      {state.mode === 'smart_ai'
+                        ? `참가자 & 스마트 AI 현황 (${SMART_AI_DIFFICULTY_META[state.smartAiDifficulty ?? 'expert'].labelKo})`
+                        : '로컬 핫시트 참가자 현황'}
                     </strong>
                     <span>{state.players.length}인전</span>
                   </div>

@@ -1510,6 +1510,37 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     // 뱀 사원 4단계 상자 우상 1개 보존 덕분에 돋보기 4단계 도달 가능
     assert.ok(step.state.players[1].glassTier >= 3);
   });
+
+  it('49. 스마트 AI 5단계 난이도(Lv.1~Lv.5) 모두 정상 동작하며 그랜드마스터가 5라운드를 완주한다', () => {
+    const diffs = ['novice', 'easy', 'normal', 'expert', 'master'] as const;
+    for (const d of diffs) {
+      const s = createInitialGame({
+        boardId: 'bird',
+        mode: 'smart_ai',
+        playerCount: 2,
+        smartAiDifficulty: d,
+        seed: 4900 + diffs.indexOf(d),
+      });
+      const p1Pass = executePass(s, []);
+      assert.equal(p1Pass.ok, true);
+      const step = runSingleSmartAiStep(p1Pass.state);
+      assert.equal(step.state.pendingChoice, null);
+      assert.ok(step.summaryKo.length > 0);
+    }
+
+    const masterGame = simulateFullAiGame({
+      boardId: 'bird',
+      playerCount: 2,
+      difficulty: 'master',
+      seed: 4999,
+    });
+    assert.equal(masterGame.state.phase, 'game_over');
+    assert.equal(masterGame.state.pendingChoice, null);
+    assert.ok(
+      masterGame.scores[0].total >= 25,
+      `Lv.5 그랜드마스터 최고 점수가 비정상적으로 낮습니다: ${masterGame.scores[0].total}`,
+    );
+  });
 });
 
 function ALL_SITE_DEFS_TEST_LOOKUP(id: string | null) {

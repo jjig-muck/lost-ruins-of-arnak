@@ -1,5 +1,10 @@
 import { BookOpen, Compass, Flame, Lock, Play, RotateCcw, Shield, Sparkles, Star, Users } from 'lucide-react';
-import { PERSONA_DESC_KO, PERSONA_LABELS_KO } from '../data/aiWeights';
+import {
+  PERSONA_DESC_KO,
+  PERSONA_LABELS_KO,
+  SMART_AI_DIFFICULTY_LIST,
+  SMART_AI_DIFFICULTY_META,
+} from '../data/aiWeights';
 import { ALL_CARD_DEFS } from '../data/arnakCards';
 import { ASSISTANT_MAP } from '../data/arnakTiles';
 import { KUTIL_CHAPTER_LIST, KUTIL_CHAPTERS } from '../data/kutilCampaign';
@@ -96,7 +101,7 @@ export function LobbyScreen({
                 {savedSummary.mode === 'campaign'
                   ? `캠페인 제${savedSummary.campaignChapter ?? 1}장`
                   : savedSummary.mode === 'smart_ai'
-                    ? `스마트 AI ${savedSummary.playerCount ?? 2}인`
+                    ? `스마트 AI ${savedSummary.playerCount ?? 2}인 · ${SMART_AI_DIFFICULTY_META[savedSummary.smartAiDifficulty ?? 'expert'].labelKo}`
                     : savedSummary.mode === 'solo'
                       ? `공식 오토마 Lv.${savedSummary.difficulty}`
                       : `${savedSummary.playerCount ?? 2}인 핫시트`}{' '}
@@ -198,26 +203,26 @@ export function LobbyScreen({
           <div className="ak-lobby-block">
             <div className="ak-block-title">
               <Shield size={14} />
-              <span>스마트 AI 두뇌 난이도</span>
+              <span>스마트 AI 두뇌 난이도 (5단계)</span>
             </div>
-            <div className="ak-seg-grid is-three">
-              {(
-                [
-                  { id: 'easy', label: '쉬움', desc: '1수 탐색 · 가벼운 실수' },
-                  { id: 'normal', label: '보통', desc: '콤보 탐색 · 자가대전 AI' },
-                  { id: 'expert', label: '전문가', desc: '2턴 수읽기 · 학습 가중치' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={`ak-seg ${smartAiDifficulty === opt.id ? 'is-active' : ''}`}
-                  onClick={() => onChangeSmartAiDifficulty(opt.id)}
-                >
-                  <strong>{opt.label}</strong>
-                  <small>{opt.desc}</small>
-                </button>
-              ))}
+            <div className="ak-diff-row">
+              {SMART_AI_DIFFICULTY_LIST.map((d) => {
+                const meta = SMART_AI_DIFFICULTY_META[d];
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    className={`ak-diff-btn ${smartAiDifficulty === d ? 'is-active' : ''}`}
+                    onClick={() => onChangeSmartAiDifficulty(d)}
+                  >
+                    {meta.level}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="ak-diff-caption">
+              <strong>{SMART_AI_DIFFICULTY_META[smartAiDifficulty].labelKo}</strong> ·{' '}
+              {SMART_AI_DIFFICULTY_META[smartAiDifficulty].descKo}
             </div>
           </div>
         )}

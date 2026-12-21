@@ -1,3 +1,4 @@
+import { SMART_AI_DIFFICULTY_META } from '../data/aiWeights';
 import {
   ALL_CARD_DEFS,
   ARTIFACT_CARD_DEFS,
@@ -493,7 +494,7 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
     chapterDef
       ? `〈쿠틸 교수 수색〉 ${chapterDef.titleKo} 시작! (${boardId === 'bird' ? '새 사원' : '뱀 사원'} · 난이도 ${difficulty}${campaignChapter === 2 ? ' · 시작 상자 우상 +1' : ''})`
       : mode === 'smart_ai'
-        ? `스마트 AI 대전 시작! (${boardId === 'bird' ? '새 사원' : '뱀 사원'} · ${playerCount}인전 · AI ${smartAiDifficulty === 'easy' ? '쉬움' : smartAiDifficulty === 'normal' ? '보통' : '전문가'})`
+        ? `스마트 AI 대전 시작! (${boardId === 'bird' ? '새 사원' : '뱀 사원'} · ${playerCount}인전 · ${SMART_AI_DIFFICULTY_META[smartAiDifficulty ?? 'expert'].labelKo})`
         : `1라운드가 시작되었습니다. (${boardId === 'bird' ? '새 사원' : '뱀 사원'}${mode === 'solo' ? ` · 솔로 난이도 ${difficulty}` : ` · ${playerCount}인`})`,
     'info',
   );
