@@ -1,11 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
 import { ALL_CARD_DEFS } from '../data/arnakCards';
 import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP, RESEARCH_BONUS_MAP, getSiteSlotMeta } from '../data/arnakTiles';
 import { KUTIL_CHAPTERS, getFloodedBasicSlots } from '../data/kutilCampaign';
 import {
   ASSISTANT_STACK_COORDS,
+  BOARD_HEIGHT,
   BOARD_SITE_COORDS,
+  BOARD_WIDTH,
   CAMERA_PRESETS,
   type CameraPresetId,
   MARKET_SLOT_COORDS,
@@ -47,9 +49,12 @@ export function ArnakBoardStage({
   onCancelDigDiscount,
   onHoverTarget,
 }: ArnakBoardStageProps) {
-  const [preset, setPreset] = useState<CameraPresetId>('all');
+  const [preset, setPreset] = useState<CameraPresetId>('fit');
   const [extraScale, setExtraScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const [viewportSize, setViewportSize] = useState({ w: 0, h: 0 });
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number }>({
     active: false,
     startX: 0,
@@ -57,7 +62,21 @@ export function ArnakBoardStage({
     origX: 0,
     origY: 0,
   });
+  const didDragRef = useRef(false);
   const holdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const update = () => {
+      setViewportSize({ w: el.clientWidth, h: el.clientHeight });
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const clearHold = () => {
     if (holdRef.current !== null) {
@@ -75,7 +94,21 @@ export function ArnakBoardStage({
   };
 
   const activePreset = CAMERA_PRESETS.find((p) => p.id === preset) ?? CAMERA_PRESETS[0];
-  const finalScale = Math.min(2.6, Math.max(1, activePreset.scale * extraScale));
+  const boardAspect = BOARD_WIDTH / BOARD_HEIGHT;
+  const vw = viewportSize.w;
+  const vh = viewportSize.h;
+  const baseW = vw > 0 && vh > 0 ? Math.min(vw, vh * boardAspect) : 0;
+  const baseH = baseW / boardAspect;
+  const fitWidthScale = baseW > 0 ? Math.max(1, vw / baseW) : 1;
+  const baseScale =
+    preset === 'fit'
+      ? fitWidthScale
+      : preset === 'all'
+        ? 1
+        : Math.max(fitWidthScale, activePreset.scale);
+  const finalScale = Math.min(2.8, Math.max(1, baseScale * extraScale));
+  const maxPanX = vw > 0 && baseW > 0 ? Math.max(0, (baseW * finalScale - vw) / 2 + 8) : 260;
+  const maxPanY = vh > 0 && baseH > 0 ? Math.max(0, (baseH * finalScale - vh) / 2 + 24) : 380;
 
   const applyPreset = (id: CameraPresetId) => {
     setPreset(id);
@@ -109,7 +142,7 @@ export function ArnakBoardStage({
           <button
             type="button"
             className="ak-zoom-ic"
-            onClick={() => setExtraScale((s) => Math.max(0.85, Number((s - 0.25).toFixed(2))))}
+            onClick={() => setExtraScale((s) => Math.max(0.65, Number((s - 0.25).toFixed(2))))}
             aria-label="축소"
           >
             <ZoomOut size={13} />
@@ -117,8 +150,8 @@ export function ArnakBoardStage({
           <button
             type="button"
             className="ak-zoom-ic"
-            onClick={() => applyPreset('all')}
-            aria-label="전체 맞춤"
+            onClick={() => applyPreset('fit')}
+            aria-label="가로 맞춤"
           >
             <Maximize2 size={12} />
           </button>
@@ -165,9 +198,18 @@ export function ArnakBoardStage({
 
       {/* 보드 뷰포트 (드래그 팬 지원) */}
       <div
+        ref={viewportRef}
         className="ak-board-viewport"
+        onClickCapture={(e) => {
+          if (didDragRef.current) {
+            e.stopPropagation();
+            e.preventDefault();
+            didDragRef.current = false;
+          }
+        }}
         onPointerDown={(e) => {
-          if (finalScale <= 1.05) return;
+          didDragRef.current = false;
+          if (finalScale <= 1.02) return;
           dragRef.current = {
             active: true,
             startX: e.clientX,
@@ -175,25 +217,38 @@ export function ArnakBoardStage({
             origX: pan.x,
             origY: pan.y,
           };
+          setIsDragging(true);
         }}
         onPointerMove={(e) => {
           if (!dragRef.current.active) return;
           const dx = e.clientX - dragRef.current.startX;
           const dy = e.clientY - dragRef.current.startY;
+          if (Math.hypot(dx, dy) >= 8) {
+            didDragRef.current = true;
+            clearHold();
+          }
           setPan({
-            x: Math.max(-260, Math.min(260, dragRef.current.origX + dx)),
-            y: Math.max(-380, Math.min(380, dragRef.current.origY + dy)),
+            x: Math.max(-maxPanX, Math.min(maxPanX, dragRef.current.origX + dx)),
+            y: Math.max(-maxPanY, Math.min(maxPanY, dragRef.current.origY + dy)),
           });
         }}
         onPointerUp={() => {
           dragRef.current.active = false;
+          setIsDragging(false);
         }}
         onPointerCancel={() => {
           dragRef.current.active = false;
+          setIsDragging(false);
+        }}
+        onPointerLeave={() => {
+          if (dragRef.current.active) {
+            dragRef.current.active = false;
+            setIsDragging(false);
+          }
         }}
       >
         <div
-          className="ak-board-canvas"
+          className={`ak-board-canvas ${isDragging ? 'is-dragging' : ''}`}
           style={{
             transformOrigin: `${activePreset.focusX * 100}% ${activePreset.focusY * 100}%`,
             transform: `translate(${pan.x}px, ${pan.y}px) scale(${finalScale})`,

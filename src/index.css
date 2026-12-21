@@ -458,11 +458,12 @@ button:disabled {
 }
 
 .ak-cam-btn {
-  padding: 4px 8px;
+  padding: 4px 6px;
   border-radius: 7px;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   color: var(--ak-sub);
+  white-space: nowrap;
 }
 
 .ak-cam-btn.is-active {
@@ -497,6 +498,10 @@ button:disabled {
   height: min(100cqh, 100cqw * 4996 / 2786);
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+}
+
+.ak-board-canvas.is-dragging {
+  transition: none;
 }
 
 .ak-board-img {

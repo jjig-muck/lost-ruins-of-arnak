@@ -169,7 +169,7 @@ export const RESEARCH_SPACE_COORDS: Record<TempleBoardId, NormalizedPoint[][]> =
 };
 
 /** 모바일 카메라 원탭 줌 프리셋 (CSS viewBox 변환용 중심점과 배율) */
-export type CameraPresetId = 'all' | 'market' | 'sites' | 'research';
+export type CameraPresetId = 'fit' | 'all' | 'market' | 'sites' | 'research';
 
 export interface CameraPreset {
   id: CameraPresetId;
@@ -181,6 +181,7 @@ export interface CameraPreset {
 }
 
 export const CAMERA_PRESETS: CameraPreset[] = [
+  { id: 'fit', labelKo: '가로', focusX: 0.5, focusY: 0.5, scale: 1 },
   { id: 'all', labelKo: '전체', focusX: 0.5, focusY: 0.5, scale: 1 },
   { id: 'market', labelKo: '시장·달', focusX: 0.5, focusY: 0.12, scale: 1.52 },
   { id: 'sites', labelKo: '발굴지', focusX: 0.12, focusY: 0.54, scale: 1.48 },
