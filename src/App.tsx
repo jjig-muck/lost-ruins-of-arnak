@@ -597,6 +597,8 @@ export function App() {
 
         <ChoiceModal
           state={gameState}
+          canUndo={history.length > 0 && !isAiTurn}
+          onUndo={handleUndo}
           onResolve={(payload) => {
             const res = resolvePendingChoice(gameState, payload);
             if (!res.ok) showToast(res.error ?? '선택을 적용할 수 없습니다.');

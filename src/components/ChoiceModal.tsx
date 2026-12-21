@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Sparkles, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Map, Sparkles, Undo2, X } from 'lucide-react';
 import { ALL_CARD_DEFS } from '../data/arnakCards';
 import {
   ALL_SITE_DEFS,
@@ -42,6 +42,8 @@ function formatSiteRewardKo(reward: ResourceBundle): string {
 
 interface ChoiceModalProps {
   state: ArnakGameState;
+  canUndo: boolean;
+  onUndo: () => void;
   onResolve: (payload: {
     cardUid?: string;
     cardUids?: string[];
@@ -62,15 +64,61 @@ interface ChoiceModalProps {
   }) => void;
 }
 
-export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
+export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalProps) {
   const [selectedDiscountIdx, setSelectedDiscountIdx] = useState(0);
   const [selectedExchangeAsstIdx, setSelectedExchangeAsstIdx] = useState(0);
   const [selectedFromSlotId, setSelectedFromSlotId] = useState<string>('');
   const [keepCardUids, setKeepCardUids] = useState<string[]>([]);
+  const [minimized, setMinimized] = useState(false);
 
   const pc = state.pendingChoice;
+  const pcSignature = pc
+    ? `${pc.kind}|${'sourceLabel' in pc ? pc.sourceLabel : ''}|${state.pendingChoiceQueue?.length ?? 0}|${state.logs.length}`
+    : '';
+  useEffect(() => {
+    setMinimized(false);
+  }, [pcSignature]);
+
   // 캠페인 스토리 이벤트 팝업이 떠 있을 때는 선택 모달이 겹치지 않도록 대기
   if (!pc || state.campaign?.pendingStoryEvent) return null;
+
+  const sourceTitle = 'sourceLabel' in pc ? pc.sourceLabel : '우상 선택';
+  const isPlainRoundPass = pc.kind === 'keep_cards_on_pass' && !pc.forcedPass;
+
+  // 맵 보기(최소화) 상태: 보드와 하단 손패·캠프 드로어를 자유롭게 조작할 수 있는 상단 컴팩트 바만 표시
+  if (minimized) {
+    return (
+      <div className="ak-choice-minimized-bar" role="status" aria-live="polite">
+        <span className="ak-cmb-title">
+          <Sparkles size={14} />
+          <strong>{sourceTitle}</strong>
+          <small>선택 대기 중</small>
+        </span>
+        <div className="ak-cmb-actions">
+          <button
+            type="button"
+            className="ak-btn ak-btn-gold ak-choice-mini-btn"
+            onClick={() => setMinimized(false)}
+          >
+            선택창 열기
+          </button>
+          {canUndo && !isPlainRoundPass && (
+            <button
+              type="button"
+              className="ak-btn ak-btn-ghost ak-choice-mini-btn"
+              onClick={() => {
+                setKeepCardUids([]);
+                onUndo();
+              }}
+            >
+              <Undo2 size={12} />
+              <span>취소</span>
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   const player = getActivePlayer(state);
   const activateTargetsCount =
@@ -115,21 +163,47 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
         <div className="ak-choice-head">
           <div className="ak-modal-title-ic">
             <Sparkles size={16} />
-            <strong>{'sourceLabel' in pc ? pc.sourceLabel : '우상 선택'} · 선택 효과</strong>
+            <strong>{sourceTitle} · 선택 효과</strong>
           </div>
-          {!hideSkipButton && (
+          <div className="ak-choice-head-actions">
             <button
               type="button"
-              className="ak-icon-btn"
-              onClick={() => {
-                setKeepCardUids([]);
-                onResolve({ skip: true });
-              }}
-              aria-label="건너뛰기"
+              className="ak-btn ak-btn-ghost ak-choice-mini-btn"
+              onClick={() => setMinimized(true)}
+              aria-label="맵 보기"
             >
-              <X size={16} />
+              <Map size={12} />
+              <span>맵 보기</span>
             </button>
-          )}
+            {isPlainRoundPass ? (
+              <button
+                type="button"
+                className="ak-icon-btn"
+                onClick={() => {
+                  setKeepCardUids([]);
+                  onResolve({ skip: true });
+                }}
+                aria-label="패스 취소"
+              >
+                <X size={16} />
+              </button>
+            ) : (
+              canUndo && (
+                <button
+                  type="button"
+                  className="ak-btn ak-btn-ghost ak-choice-mini-btn"
+                  onClick={() => {
+                    setKeepCardUids([]);
+                    onUndo();
+                  }}
+                  aria-label="이전 행동 취소"
+                >
+                  <Undo2 size={12} />
+                  <span>취소</span>
+                </button>
+              )
+            )}
+          </div>
         </div>
 
         {pc.kind === 'exile_from_hand_or_play' && (
@@ -297,7 +371,7 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
                       : `무료로 발동할 유적지를 선택하세요.${(pc.times ?? 1) > 1 ? ` (남은 ${pc.times}회)` : ''}`}
               </p>
               {targets.length === 0 ? (
-                <p className="ak-empty-note">현재 조건에 맞는 대상이 없습니다. 우측 상단 X를 눌러 닫으세요.</p>
+                <p className="ak-empty-note">현재 조건에 맞는 대상이 없습니다. 하단의 [이 선택 효과 건너뛰기]를 눌러 닫으세요.</p>
               ) : (
                 <div className="ak-choice-list">
                   {targets.map((s) => {
@@ -360,7 +434,7 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
                 </div>
               )}
               {targets.length === 0 ? (
-                <p className="ak-empty-note">현재 조건에 맞는 대상이 없습니다. 우측 상단 X를 눌러 닫으세요.</p>
+                <p className="ak-empty-note">현재 조건에 맞는 대상이 없습니다. 하단의 [이 선택 효과 건너뛰기]를 눌러 닫으세요.</p>
               ) : (
                 <div className="ak-choice-list">
                   {targets.map((s) => {
@@ -428,7 +502,7 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
                 </div>
               )}
               {myGuardedSites.length === 0 || targets.length === 0 ? (
-                <p className="ak-empty-note">현재 조건에 맞는 대상이 없습니다. 우측 상단 X를 눌러 닫으세요.</p>
+                <p className="ak-empty-note">현재 조건에 맞는 대상이 없습니다. 하단의 [이 선택 효과 건너뛰기]를 눌러 닫으세요.</p>
               ) : (
                 <div className="ak-choice-list">
                   {targets.map((s) => {
@@ -504,7 +578,7 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
             <div className="ak-choice-body">
               <p>극복할 수호자를 선택하세요.</p>
               {targets.length === 0 ? (
-                <p className="ak-empty-note">현재 조건에 맞는 대상이 없습니다. 우측 상단 X를 눌러 닫으세요.</p>
+                <p className="ak-empty-note">현재 조건에 맞는 대상이 없습니다. 하단의 [이 선택 효과 건너뛰기]를 눌러 닫으세요.</p>
               ) : (
                 <div className="ak-choice-grid">
                   {targets.map((s) => {
@@ -545,7 +619,7 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
                 {destHint}).
               </p>
               {marketTargets.length === 0 && (!pc.includeDeckTop || deckLen === 0) ? (
-                <p className="ak-empty-note">현재 조건에 맞는 대상이 없습니다. 우측 상단 X를 눌러 닫으세요.</p>
+                <p className="ak-empty-note">현재 조건에 맞는 대상이 없습니다. 하단의 [이 선택 효과 건너뛰기]를 눌러 닫으세요.</p>
               ) : (
                 <div className="ak-choice-grid">
                   {marketTargets.map(({ c, mIdx }) => {
@@ -1105,6 +1179,23 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
             </button>
           </div>
         )}
+
+        {!hideSkipButton &&
+          !isPlainRoundPass &&
+          !(pc.kind === 'pick_card_from_list' && pc.step === 'top_deck') && (
+            <div className="ak-choice-footer">
+              <button
+                type="button"
+                className="ak-btn ak-btn-ghost ak-full-btn"
+                onClick={() => {
+                  setKeepCardUids([]);
+                  onResolve({ skip: true });
+                }}
+              >
+                이 선택 효과 건너뛰기 (포기)
+              </button>
+            </div>
+          )}
       </div>
     </div>
   );
