@@ -10,10 +10,17 @@ import {
   type CameraPresetId,
   MARKET_SLOT_COORDS,
   MOON_STAFF_COORDS,
-  RESEARCH_TRACK_COORDS,
+  RESEARCH_SPACE_COORDS,
+  TEMPLE_BONUS_TOKEN_COORD,
+  TEMPLE_REACH_SLOT_COORDS,
   TEMPLE_TILE_COORDS,
 } from '../data/boardCoords';
-import type { ArnakGameState, BoardSlotSiteState } from '../types/arnak';
+import type { ArnakGameState, BoardSlotSiteState, TempleBoardId } from '../types/arnak';
+
+function clampSpace(boardId: TempleBoardId, tier: number, rawSpace: number | undefined): number {
+  const maxIdx = Math.max(0, (RESEARCH_SPACE_COORDS[boardId][tier]?.length ?? 1) - 1);
+  return Math.max(0, Math.min(maxIdx, rawSpace ?? 0));
+}
 import { assetUrl, getBoardImage, getBookImage, getGlassImage, getWorkerImage } from '../utils/assets';
 import type { ArnakHoverTarget } from './HoverPreviewOverlay';
 
@@ -76,7 +83,7 @@ export function ArnakBoardStage({
     setPan({ x: 0, y: 0 });
   };
 
-  const researchCoords = RESEARCH_TRACK_COORDS[state.boardId];
+  const researchSpaceCoords = RESEARCH_SPACE_COORDS[state.boardId];
   const moonCoord = MOON_STAFF_COORDS[Math.max(0, Math.min(4, state.round - 1))];
 
   return (
@@ -380,75 +387,126 @@ export function ArnakBoardStage({
             );
           })}
 
-          {/* 연구 트랙 돋보기 · 노트북 마커 및 보너스 토큰 */}
-          {researchCoords.map((pt, tier) => {
-            const playersGlassHere = state.players.filter((p) => p.glassTier === tier);
-            const playersBookHere = state.players.filter((p) => p.bookTier === tier);
-            const rivalGlassHere = state.rival.active && state.rival.glassTier === tier;
-            const bonusTokensHere = state.researchBonusSlots.filter(
-              (b) => b.tier === tier && b.tokenId !== null,
+          {/* 연구 트랙 돋보기 · 노트북 마커 및 보너스 토큰 (칸별 정밀 위치) */}
+          {researchSpaceCoords.slice(0, 8).map((spaces, tier) =>
+            spaces.map((pt, spaceIdx) => {
+              const playersGlassHere = state.players.filter(
+                (p) => p.glassTier === tier && clampSpace(state.boardId, tier, p.glassSpace) === spaceIdx,
+              );
+              const playersBookHere = state.players.filter(
+                (p) => p.bookTier === tier && clampSpace(state.boardId, tier, p.bookSpace) === spaceIdx,
+              );
+              const rivalGlassHere =
+                state.rival.active &&
+                state.rival.glassTier === tier &&
+                clampSpace(state.boardId, tier, state.rival.glassSpace) === spaceIdx;
+              const bonusTokensHere = state.researchBonusSlots.filter(
+                (b) => b.tier === tier && b.slotIndex === spaceIdx && b.tokenId !== null && !b.faceDown,
+              );
+              const firstBonus = bonusTokensHere[0];
+              const snakeAsstCount =
+                state.boardId === 'snake' && tier === 4 && spaceIdx === 0
+                  ? (state.snakeTrackAssistants?.length ?? 0)
+                  : 0;
+              const colClass = spaces.length === 3 ? 'is-cols-3' : spaces.length === 2 ? 'is-cols-2' : '';
+
+              return (
+                <button
+                  key={`${tier}-${spaceIdx}`}
+                  type="button"
+                  data-research-tier={tier}
+                  data-research-space={spaceIdx}
+                  className={`ak-research-node ${colClass}`}
+                  style={{ left: `${pt.x * 100}%`, top: `${pt.y * 100}%` }}
+                  onClick={onTapResearch}
+                  aria-label={`연구 트랙 ${tier}단계 ${spaces.length > 1 ? `${spaceIdx + 1}번 칸` : ''}`}
+                >
+                  {firstBonus && firstBonus.tokenId && (
+                    <div className="ak-res-token-wrap">
+                      <img
+                        src={assetUrl(RESEARCH_BONUS_MAP[firstBonus.tokenId].imagePath)}
+                        alt="연구 보너스"
+                        className="ak-res-token-badge"
+                        draggable={false}
+                      />
+                      {bonusTokensHere.length > 1 && (
+                        <span className="ak-res-token-cnt">×{bonusTokensHere.length}</span>
+                      )}
+                    </div>
+                  )}
+                  {snakeAsstCount > 0 && (
+                    <span className="ak-snake-asst-pill" title="뱀 사원 4단계 구출 조수">
+                      👤×{snakeAsstCount}
+                    </span>
+                  )}
+                  <div className="ak-research-markers">
+                    {playersGlassHere.map((p) => (
+                      <img
+                        key={`g-${p.index}`}
+                        src={getGlassImage(p.color)}
+                        alt={`${p.name} 돋보기`}
+                        className="ak-marker-glass"
+                        draggable={false}
+                      />
+                    ))}
+                    {playersBookHere.map((p) => (
+                      <img
+                        key={`b-${p.index}`}
+                        src={getBookImage(p.color)}
+                        alt={`${p.name} 노트북`}
+                        className="ak-marker-book"
+                        draggable={false}
+                      />
+                    ))}
+                    {rivalGlassHere && (
+                      <img
+                        src={assetUrl('solo/rival-icon.png')}
+                        alt="라이벌 연구"
+                        className="ak-marker-rival"
+                        draggable={false}
+                      />
+                    )}
+                  </div>
+                </button>
+              );
+            }),
+          )}
+
+          {/* 사원 정상(8단계) 돋보기 4홈 (23/21/20/19 VP) */}
+          {TEMPLE_REACH_SLOT_COORDS.map((pt, reachIdx) => {
+            const playersHere = state.players.filter(
+              (p) => p.glassTier === 8 && (p.templeReachOrder ?? 0) === reachIdx,
             );
-            const firstBonus = bonusTokensHere[0];
-            const snakeAsstCount =
-              state.boardId === 'snake' && tier === 4
-                ? (state.snakeTrackAssistants?.length ?? 0)
-                : 0;
+            const rivalHere =
+              state.rival.active &&
+              state.rival.glassTier === 8 &&
+              (state.rival.templeReachOrder ?? 0) === reachIdx;
 
             return (
               <button
-                key={tier}
+                key={`temple-reach-${reachIdx}`}
                 type="button"
-                data-research-tier={tier}
-                className="ak-research-node"
+                data-research-tier={8}
+                data-research-space={reachIdx}
+                className="ak-research-node is-temple-slot"
                 style={{ left: `${pt.x * 100}%`, top: `${pt.y * 100}%` }}
                 onClick={onTapResearch}
-                aria-label={`연구 트랙 ${tier}단계`}
+                aria-label={`사원 정상 ${[23, 21, 20, 19][reachIdx]}점 칸`}
               >
-                {firstBonus && firstBonus.tokenId && (
-                  <div className="ak-res-token-wrap">
-                    <img
-                      src={assetUrl(
-                        firstBonus.faceDown
-                          ? 'tokens/research-19.jpg'
-                          : RESEARCH_BONUS_MAP[firstBonus.tokenId].imagePath,
-                      )}
-                      alt={firstBonus.faceDown ? '사원 정상 보너스' : '연구 보너스'}
-                      className="ak-res-token-badge"
-                      draggable={false}
-                    />
-                    {bonusTokensHere.length > 1 && (
-                      <span className="ak-res-token-cnt">×{bonusTokensHere.length}</span>
-                    )}
-                  </div>
-                )}
-                {snakeAsstCount > 0 && (
-                  <span className="ak-snake-asst-pill" title="뱀 사원 4단계 구출 조수">
-                    👤×{snakeAsstCount}
-                  </span>
-                )}
                 <div className="ak-research-markers">
-                  {playersGlassHere.map((p) => (
+                  {playersHere.map((p) => (
                     <img
-                      key={`g-${p.index}`}
+                      key={`g8-${p.index}`}
                       src={getGlassImage(p.color)}
                       alt={`${p.name} 돋보기`}
                       className="ak-marker-glass"
                       draggable={false}
                     />
                   ))}
-                  {playersBookHere.map((p) => (
-                    <img
-                      key={`b-${p.index}`}
-                      src={getBookImage(p.color)}
-                      alt={`${p.name} 노트북`}
-                      className="ak-marker-book"
-                      draggable={false}
-                    />
-                  ))}
-                  {rivalGlassHere && (
+                  {rivalHere && (
                     <img
                       src={assetUrl('solo/rival-icon.png')}
-                      alt="라이벌 연구"
+                      alt="라이벌 정상"
                       className="ak-marker-rival"
                       draggable={false}
                     />
@@ -457,6 +515,40 @@ export function ArnakBoardStage({
               </button>
             );
           })}
+
+          {/* 사원 정상(8단계) 우측 뒷면 보너스 토큰 슬롯 */}
+          {(() => {
+            const faceDownTokens = state.researchBonusSlots.filter(
+              (b) => b.tier === 8 && b.faceDown && b.tokenId !== null,
+            );
+            if (faceDownTokens.length === 0) return null;
+            return (
+              <button
+                type="button"
+                data-research-tier={8}
+                data-research-token="facedown"
+                className="ak-research-node is-temple-token"
+                style={{
+                  left: `${TEMPLE_BONUS_TOKEN_COORD.x * 100}%`,
+                  top: `${TEMPLE_BONUS_TOKEN_COORD.y * 100}%`,
+                }}
+                onClick={onTapResearch}
+                aria-label={`사원 정상 보너스 토큰 ${faceDownTokens.length}개`}
+              >
+                <div className="ak-res-token-wrap">
+                  <img
+                    src={assetUrl('tokens/research-19.jpg')}
+                    alt="사원 정상 보너스"
+                    className="ak-res-token-badge"
+                    draggable={false}
+                  />
+                  {faceDownTokens.length > 1 && (
+                    <span className="ak-res-token-cnt">×{faceDownTokens.length}</span>
+                  )}
+                </div>
+              </button>
+            );
+          })()}
 
           {/* 사원 승점 타일 3종 (11 / 6 / 2 VP) */}
           {(['vp11', 'vp6', 'vp2'] as const).map((k) => {

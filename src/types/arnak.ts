@@ -313,6 +313,7 @@ export type PendingChoice =
       excludedSlotIds?: string[];
       onlyMyOccupied?: boolean;
       placeWorkerFree?: boolean;
+      mandatory?: boolean;
       sourceLabel: string;
     }
   | {
@@ -328,6 +329,7 @@ export type PendingChoice =
       kind: 'overcome_guardian_free';
       requireUnoccupiedByOthers: boolean;
       requireMyOccupied?: boolean;
+      mandatory?: boolean;
       sourceLabel: string;
     }
   | {
@@ -397,6 +399,7 @@ export type PendingChoice =
     }
   | {
       kind: 'keep_cards_on_pass';
+      forcedPass?: boolean;
       sourceLabel: string;
     };
 
@@ -436,6 +439,7 @@ export interface RivalState {
   workersAvailable: number;
   lastPlacedSiteId: string | null;
   glassTier: number;
+  glassSpace?: number;
   bookTier: number;
   templeReachOrder: number | null;
   templeTilesCount: number;
@@ -491,6 +495,7 @@ export interface ArnakGameState {
   templeSupply: { vp11: number; vp6: number; vp2: number };
   boardSites: Record<string, BoardSlotSiteState>;
   pendingChoice: PendingChoice | null;
+  pendingChoiceQueue?: PendingChoice[];
   pendingDigDiscount: {
     travelDiscount: TravelIcon[];
     compassDiscount: number;

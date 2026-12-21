@@ -96,6 +96,78 @@ export const RESEARCH_TRACK_COORDS: Record<TempleBoardId, NormalizedPoint[]> = {
   ],
 };
 
+/** 사원 정상(8단계) 23/21/20/19 VP 4개 돋보기 홈 좌표 */
+export const TEMPLE_REACH_SLOT_COORDS: NormalizedPoint[] = [
+  { x: 2025 / BOARD_WIDTH, y: 1815 / BOARD_HEIGHT },
+  { x: 2165 / BOARD_WIDTH, y: 1815 / BOARD_HEIGHT },
+  { x: 2305 / BOARD_WIDTH, y: 1815 / BOARD_HEIGHT },
+  { x: 2450 / BOARD_WIDTH, y: 1815 / BOARD_HEIGHT },
+];
+
+/** 사원 정상(8단계) 우측 2/3/4 뒷면 보너스 토큰 슬롯 좌표 */
+export const TEMPLE_BONUS_TOKEN_COORD: NormalizedPoint = {
+  x: 2675 / BOARD_WIDTH,
+  y: 1815 / BOARD_HEIGHT,
+};
+
+/** 연구 트랙 각 단계(0..8)별 세부 칸(spaceIdx) 정밀 좌표 (실물 보드 2786x4996 픽셀 측정) */
+export const RESEARCH_SPACE_COORDS: Record<TempleBoardId, NormalizedPoint[][]> = {
+  bird: [
+    [{ x: 2235 / BOARD_WIDTH, y: 3965 / BOARD_HEIGHT }], // 0 시작
+    [
+      { x: 2075 / BOARD_WIDTH, y: 3735 / BOARD_HEIGHT }, // 1-0 좌
+      { x: 2460 / BOARD_WIDTH, y: 3735 / BOARD_HEIGHT }, // 1-1 우
+    ],
+    [
+      { x: 2000 / BOARD_WIDTH, y: 3445 / BOARD_HEIGHT }, // 2-0 좌
+      { x: 2395 / BOARD_WIDTH, y: 3445 / BOARD_HEIGHT }, // 2-1 우
+    ],
+    [{ x: 2245 / BOARD_WIDTH, y: 3155 / BOARD_HEIGHT }], // 3-0
+    [
+      { x: 1990 / BOARD_WIDTH, y: 2875 / BOARD_HEIGHT }, // 4-0 좌
+      { x: 2250 / BOARD_WIDTH, y: 2875 / BOARD_HEIGHT }, // 4-1 중
+      { x: 2515 / BOARD_WIDTH, y: 2875 / BOARD_HEIGHT }, // 4-2 우
+    ],
+    [{ x: 2245 / BOARD_WIDTH, y: 2590 / BOARD_HEIGHT }], // 5-0
+    [
+      { x: 2020 / BOARD_WIDTH, y: 2325 / BOARD_HEIGHT }, // 6-0 좌
+      { x: 2420 / BOARD_WIDTH, y: 2325 / BOARD_HEIGHT }, // 6-1 우
+    ],
+    [
+      { x: 2095 / BOARD_WIDTH, y: 2065 / BOARD_HEIGHT }, // 7-0 좌
+      { x: 2485 / BOARD_WIDTH, y: 2065 / BOARD_HEIGHT }, // 7-1 우
+    ],
+    [{ x: 2235 / BOARD_WIDTH, y: 1815 / BOARD_HEIGHT }], // 8 정상
+  ],
+  snake: [
+    [{ x: 2235 / BOARD_WIDTH, y: 3965 / BOARD_HEIGHT }], // 0 시작
+    [
+      { x: 2050 / BOARD_WIDTH, y: 3720 / BOARD_HEIGHT }, // 1-0 좌
+      { x: 2455 / BOARD_WIDTH, y: 3720 / BOARD_HEIGHT }, // 1-1 우
+    ],
+    [
+      { x: 1985 / BOARD_WIDTH, y: 3460 / BOARD_HEIGHT }, // 2-0 좌
+      { x: 2245 / BOARD_WIDTH, y: 3460 / BOARD_HEIGHT }, // 2-1 중
+      { x: 2510 / BOARD_WIDTH, y: 3460 / BOARD_HEIGHT }, // 2-2 우
+    ],
+    [
+      { x: 2045 / BOARD_WIDTH, y: 3185 / BOARD_HEIGHT }, // 3-0 좌
+      { x: 2430 / BOARD_WIDTH, y: 3185 / BOARD_HEIGHT }, // 3-1 우
+    ],
+    [{ x: 2245 / BOARD_WIDTH, y: 2925 / BOARD_HEIGHT }], // 4-0
+    [
+      { x: 2060 / BOARD_WIDTH, y: 2620 / BOARD_HEIGHT }, // 5-0 좌
+      { x: 2435 / BOARD_WIDTH, y: 2620 / BOARD_HEIGHT }, // 5-1 우
+    ],
+    [
+      { x: 2005 / BOARD_WIDTH, y: 2345 / BOARD_HEIGHT }, // 6-0 좌
+      { x: 2405 / BOARD_WIDTH, y: 2345 / BOARD_HEIGHT }, // 6-1 우
+    ],
+    [{ x: 2245 / BOARD_WIDTH, y: 2070 / BOARD_HEIGHT }], // 7-0
+    [{ x: 2235 / BOARD_WIDTH, y: 1815 / BOARD_HEIGHT }], // 8 정상
+  ],
+};
+
 /** 모바일 카메라 원탭 줌 프리셋 (CSS viewBox 변환용 중심점과 배율) */
 export type CameraPresetId = 'all' | 'market' | 'sites' | 'research';
 

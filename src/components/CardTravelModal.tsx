@@ -20,6 +20,12 @@ import type {
 } from '../types/arnak';
 import { RESOURCE_ICON_MAP, TRAVEL_EMOJI, TRAVEL_LABEL_KO, assetUrl } from '../utils/assets';
 
+function getResearchSpaceLabel(count: number, idx: number): string {
+  if (count === 2) return idx === 0 ? '[좌] ' : '[우] ';
+  if (count === 3) return ['[좌] ', '[중] ', '[우] '][idx] ?? '';
+  return '';
+}
+
 export type BoardActionDialog =
   | { kind: 'site'; site: BoardSlotSiteState }
   | { kind: 'market'; marketIndex: number }
@@ -284,7 +290,10 @@ export function CardTravelModal({
                             resetAndClose();
                           }}
                         >
-                          <span>{renderCostChips(c)}</span>
+                          <span>
+                            {getResearchSpaceLabel(nextGlass.costs.length, idx)}
+                            {renderCostChips(c)}
+                          </span>
                           {!connected && <small>(경로 미연결)</small>}
                           {connected && bonusHint && <small>{bonusHint}</small>}
                         </button>
@@ -326,7 +335,10 @@ export function CardTravelModal({
                             resetAndClose();
                           }}
                         >
-                          <span>{renderCostChips(c)}</span>
+                          <span>
+                            {getResearchSpaceLabel(nextBook.costs.length, idx)}
+                            {renderCostChips(c)}
+                          </span>
                           {!connected && <small>(경로 미연결)</small>}
                           {connected && bonusHint && <small>{bonusHint}</small>}
                         </button>

@@ -153,8 +153,11 @@ export function CampDrawer({
                       const img = inst.gold ? def.goldImagePath : def.silverImagePath;
                       const txt = inst.gold ? def.goldTextKo : def.silverTextKo;
                       const isDual = dualChoiceIds.has(def.id) || (def.id === 'assistant-4' && inst.gold);
+                      const needCoinForAsst4 = def.id === 'assistant-4' && player.resources.coin < 1;
                       const disabled =
-                        inst.exhausted || (!def.isFreeAction && state.mainActionUsedThisTurn);
+                        inst.exhausted ||
+                        (!def.isFreeAction && state.mainActionUsedThisTurn) ||
+                        needCoinForAsst4;
                       const primaryLabel =
                         def.id === 'assistant-10'
                           ? '도구 할인'

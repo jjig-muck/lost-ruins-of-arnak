@@ -737,6 +737,24 @@ button:disabled {
   justify-content: center;
 }
 
+.ak-research-node.is-cols-2 {
+  width: 12.5%;
+}
+
+.ak-research-node.is-cols-3 {
+  width: 8.6%;
+}
+
+.ak-research-node.is-temple-slot {
+  width: 5.2%;
+  height: 4.2%;
+}
+
+.ak-research-node.is-temple-token {
+  width: 5.5%;
+  height: 4.2%;
+}
+
 .ak-res-token-wrap {
   position: relative;
   display: inline-flex;
@@ -870,7 +888,8 @@ button:disabled {
 .ak-research-markers {
   display: flex;
   align-items: center;
-  gap: 2px;
+  flex-wrap: nowrap;
+  gap: 1px;
 }
 
 .ak-marker-glass,

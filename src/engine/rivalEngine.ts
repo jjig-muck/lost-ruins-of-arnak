@@ -272,7 +272,10 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
           (s) => s.tier === state.rival.glassTier && s.tokenId !== null,
         );
         if (tokenSlot) {
+          state.rival.glassSpace = tokenSlot.slotIndex;
           tokenSlot.tokenId = null;
+        } else {
+          state.rival.glassSpace = 0;
         }
         if (state.rival.glassTier === 8 && state.rival.templeReachOrder === null) {
           const takenCount =
@@ -337,7 +340,10 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
           (s) => s.tier === state.rival.glassTier && s.tokenId !== null,
         );
         if (tokenSlot) {
+          state.rival.glassSpace = tokenSlot.slotIndex;
           tokenSlot.tokenId = null;
+        } else {
+          state.rival.glassSpace = 0;
         }
         if (state.rival.glassTier === 8 && state.rival.templeReachOrder === null) {
           const takenCount =

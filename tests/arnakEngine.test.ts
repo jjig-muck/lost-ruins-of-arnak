@@ -30,11 +30,13 @@ import {
 import {
   GUARDIAN_MAP,
   RESEARCH_BONUS_DEFS,
+  RESEARCH_TRACKS,
   SITE_L1_DEFS,
   SITE_L2_DEFS,
   TEMPLE_TILE_VARIANTS,
   getSiteSlotMeta,
 } from '../src/data/arnakTiles';
+import { RESEARCH_SPACE_COORDS } from '../src/data/boardCoords';
 import { evaluateCampaignAchievements, getEffectiveResearchCost, getFloodedBasicSlots } from '../src/data/kutilCampaign';
 import { evaluateRivalObjective, refillMarketSlotWithSlide, runRivalSingleTurn } from '../src/engine/rivalEngine';
 
@@ -1150,6 +1152,191 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.equal(score.idolVp, 8);
     assert.equal(score.cardsVp, 6); // 추방 실제 VP 4 + 목표 타일 2 (유적지 5*2 미포함!)
     assert.equal(score.total, 14);
+  });
+
+  it('38. 아라아누의 우상(artifact-27)으로 노트북 1단계 연구 시 조수 고용 보상이 정상 오픈된다', () => {
+    const s = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 3801 });
+    const p = s.players[0];
+    p.glassTier = 1;
+    p.glassSpace = 1;
+    p.bookTier = 0;
+    p.bookSpace = 0;
+    p.resources.tablet = 1;
+    // 보석 1 할인(아라아누)이므로 우측 칸(보석 1)이 무료로 진행됨
+    p.hand.push({ uid: 'test-ara', defId: 'artifact-27' });
+    const playRes = executePlayCard(s, 'test-ara');
+    assert.equal(playRes.ok, true, playRes.error);
+    assert.equal(playRes.state.pendingChoice?.kind, 'research_with_discount');
+
+    const resAdv = resolvePendingChoice(playRes.state, {
+      researchTrack: 'book',
+      costIndex: 1,
+      discountIndex: 0,
+    });
+    assert.equal(resAdv.ok, true, resAdv.error);
+    assert.equal(resAdv.state.players[0].bookTier, 1);
+    assert.equal(resAdv.state.players[0].bookSpace, 1);
+    assert.equal(
+      resAdv.state.pendingChoice?.kind,
+      'hire_assistant',
+      '노트북 1단계 조수 고용 모달이 즉시 열려야 합니다.',
+    );
+
+    const hireRes = resolvePendingChoice(resAdv.state, { stackIndex: 0 });
+    assert.equal(hireRes.ok, true, hireRes.error);
+    assert.equal(hireRes.state.players[0].assistants.length, 1);
+  });
+
+  it('39. 연쇄 선택형 보상 큐: 노트북 2단계(조수 고용) + 같은 칸 보너스 토큰(추방)이 순차 지급된다', () => {
+    const s = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 3901 });
+    const p = s.players[0];
+    p.glassTier = 2;
+    p.glassSpace = 0;
+    p.bookTier = 1;
+    p.bookSpace = 0;
+    p.resources.tablet = 1;
+    p.hand.push({ uid: 'test-ara-2', defId: 'artifact-27' });
+    // 2단계 좌측 칸(slotIndex=0)에 추방 보너스 토큰(research-16) 강제 배치
+    const exileTok = RESEARCH_BONUS_DEFS.find((r) => r.reward.exile === 1)!;
+    const targetSlot = s.researchBonusSlots.find((b) => b.tier === 2 && b.slotIndex === 0)!;
+    targetSlot.tokenId = exileTok.id;
+    targetSlot.faceDown = false;
+
+    const playRes = executePlayCard(s, 'test-ara-2');
+    assert.equal(playRes.ok, true, playRes.error);
+    const resAdv = resolvePendingChoice(playRes.state, {
+      researchTrack: 'book',
+      costIndex: 0,
+      discountIndex: 0,
+    });
+    assert.equal(resAdv.ok, true, resAdv.error);
+    assert.equal(resAdv.state.pendingChoice?.kind, 'hire_assistant');
+    assert.equal(resAdv.state.pendingChoiceQueue?.length, 1);
+
+    const hireRes = resolvePendingChoice(resAdv.state, { stackIndex: 0 });
+    assert.equal(hireRes.ok, true, hireRes.error);
+    assert.equal(hireRes.state.players[0].assistants.length, 1);
+    assert.equal(
+      hireRes.state.pendingChoice?.kind,
+      'exile_from_hand_or_play',
+      '조수 고용 직후 큐에 있던 연구 보너스 토큰(추방) 선택이 이어서 열려야 합니다.',
+    );
+  });
+
+  it('40. 석조 해시계(artifact-7) 손패 사용 시 패스하고 보석 1개 선택지가 표시 및 동작한다', () => {
+    const s = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 4001 });
+    const p = s.players[0];
+    p.resources.tablet = 1;
+    p.resources.jewel = 0;
+    s.mainActionUsedThisTurn = true; // 이미 주요 행동 사용 후에도 유물 손패 선택 가능 여부 확인
+    s.mainActionUsedThisTurn = false;
+    p.hand.push({ uid: 'test-sundial', defId: 'artifact-7' });
+    const playRes = executePlayCard(s, 'test-sundial');
+    assert.equal(playRes.ok, true, playRes.error);
+    assert.equal(playRes.state.pendingChoice?.kind, 'choose_binary_option');
+
+    const pickRes = resolvePendingChoice(playRes.state, { optionId: 'sundial_pass_jewel' });
+    assert.equal(pickRes.ok, true, pickRes.error);
+    assert.equal(pickRes.state.players[0].resources.jewel, 1);
+    assert.equal(pickRes.state.pendingChoice?.kind, 'keep_cards_on_pass');
+    const keepSkip = resolvePendingChoice(pickRes.state, { skip: true });
+    assert.equal(keepSkip.ok, true, keepSkip.error);
+    assert.equal(keepSkip.state.players[0].passed, true);
+  });
+
+  it('41. 전쟁 가면(artifact-31)은 카드 공포는 막지 않고 라운드 종료 수호자 공포만 면제한다', () => {
+    const s = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 4101 });
+    const p = s.players[0];
+    p.resources.tablet = 2;
+    p.hand.push({ uid: 'test-mask', defId: 'artifact-31' });
+    p.hand.push({ uid: 'test-serpent', defId: 'artifact-14' });
+
+    const r1 = executePlayCard(s, 'test-mask');
+    assert.equal(r1.ok, true, r1.error);
+    assert.equal(r1.state.players[0].noFearThisRound, true);
+
+    // 다음 턴으로 넘겨 두 번째 유물(뱀의 우상) 사용
+    const nextTurn = cloneArnakState(r1.state);
+    nextTurn.mainActionUsedThisTurn = false;
+    const beforeFear =
+      nextTurn.players[0].hand.filter((c) => c.defId === 'fear').length +
+      nextTurn.players[0].playArea.filter((c) => c.defId === 'fear').length +
+      nextTurn.players[0].discard.filter((c) => c.defId === 'fear').length;
+
+    const r2 = executePlayCard(nextTurn, 'test-serpent');
+    assert.equal(r2.ok, true, r2.error);
+    const afterFear =
+      r2.state.players[0].hand.filter((c) => c.defId === 'fear').length +
+      r2.state.players[0].playArea.filter((c) => c.defId === 'fear').length +
+      r2.state.players[0].discard.filter((c) => c.defId === 'fear').length;
+    assert.equal(afterFear, beforeFear + 1, '전쟁 가면이 카드 효과(뱀의 우상)의 공포까지 막아서는 안 됩니다.');
+
+    // 수호자 있는 발굴지에 배치 후 라운드 종료 -> 공포 면제 확인
+    const st = cloneArnakState(r2.state);
+    st.boardSites['l1-1'].siteDefId = 'site-l6-1';
+    st.boardSites['l1-1'].guardianId = 'guardian-1';
+    st.boardSites['l1-1'].occupants = [0];
+    st.players[0].workersAvailable = 1;
+    st.players[1].passed = true;
+    st.mainActionUsedThisTurn = false;
+    const beforeRoundFear =
+      st.players[0].hand.filter((c) => c.defId === 'fear').length +
+      st.players[0].playArea.filter((c) => c.defId === 'fear').length +
+      st.players[0].discard.filter((c) => c.defId === 'fear').length +
+      st.players[0].deck.filter((c) => c.defId === 'fear').length;
+    const passRes = executePass(st, []);
+    assert.equal(passRes.ok, true, passRes.error);
+    const afterRoundFear =
+      passRes.state.players[0].hand.filter((c) => c.defId === 'fear').length +
+      passRes.state.players[0].playArea.filter((c) => c.defId === 'fear').length +
+      passRes.state.players[0].discard.filter((c) => c.defId === 'fear').length +
+      passRes.state.players[0].deck.filter((c) => c.defId === 'fear').length;
+    assert.equal(afterRoundFear, beforeRoundFear, '전쟁 가면 발동 라운드에는 수호자 공포가 면제되어야 합니다.');
+  });
+
+  it('42. 고대 별자리판(artifact-30) + 붉은 동굴 버림 스킵 시 2번째 기본 캠프 선택이 유지된다', () => {
+    const s = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 4201 });
+    const p = s.players[0];
+    p.resources.tablet = 1;
+    p.resources.coin = 1;
+    p.hand.push({ uid: 'test-star', defId: 'artifact-30' });
+
+    const r1 = executePlayCard(s, 'test-star');
+    assert.equal(r1.ok, true, r1.error);
+    assert.equal(r1.state.pendingChoice?.kind, 'activate_site_free');
+
+    // 1번째로 붉은 동굴(basic-5) 선택 → 버림 선택 모달 오픈
+    const r2 = resolvePendingChoice(r1.state, { slotId: 'basic-5' });
+    assert.equal(r2.ok, true, r2.error);
+    assert.equal(r2.state.pendingChoice?.kind, 'discard_from_hand');
+
+    // 버림을 스킵해도 2번째 기본 캠프 선택이 증발하지 않고 이어져야 함
+    const r3 = resolvePendingChoice(r2.state, { skip: true });
+    assert.equal(r3.ok, true, r3.error);
+    assert.equal(r3.state.pendingChoice?.kind, 'activate_site_free');
+    assert.equal(
+      r3.state.pendingChoice?.kind === 'activate_site_free' && r3.state.pendingChoice.excludedSlotIds?.includes('basic-5'),
+      true,
+    );
+  });
+
+  it('43. RESEARCH_SPACE_COORDS가 양쪽 보드 모든 티어의 spaces 수와 일치하고 0..1 범위 내다', () => {
+    for (const boardId of ['bird', 'snake'] as const) {
+      const tiers = RESEARCH_TRACKS[boardId];
+      assert.equal(RESEARCH_SPACE_COORDS[boardId].length, tiers.length);
+      for (let t = 0; t < tiers.length; t += 1) {
+        const expectedLen = tiers[t].spaces?.length ?? 1;
+        assert.equal(
+          RESEARCH_SPACE_COORDS[boardId][t].length,
+          expectedLen,
+          `${boardId} 보드 ${t}단계 칸 좌표 수가 불일치합니다.`,
+        );
+        for (const pt of RESEARCH_SPACE_COORDS[boardId][t]) {
+          assert.ok(pt.x >= 0 && pt.x <= 1, `${boardId} ${t}단계 x 범위 오류`);
+          assert.ok(pt.y >= 0 && pt.y <= 1, `${boardId} ${t}단계 y 범위 오류`);
+        }
+      }
+    }
   });
 });
 
