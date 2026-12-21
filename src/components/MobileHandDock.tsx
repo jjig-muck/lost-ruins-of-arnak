@@ -37,7 +37,9 @@ export function MobileHandDock({
   onPass,
   onHoverTarget,
 }: MobileHandDockProps) {
-  const player = getActivePlayer(state);
+  const activePlayer = getActivePlayer(state);
+  const isAiTurn = state.mode === 'smart_ai' && state.phase === 'playing' && Boolean(activePlayer.isAi);
+  const player = state.mode === 'smart_ai' ? state.players[0] : activePlayer;
   const holdRef = useRef<number | null>(null);
   const selectedCard = player.hand.find((c) => c.uid === selectedCardUid) ?? null;
   const selectedDef = selectedCard ? ALL_CARD_DEFS[selectedCard.defId] : null;
@@ -63,6 +65,7 @@ export function MobileHandDock({
   const campAlertCount = unusedIdols + readyAssts + readyBoons;
 
   const canPlaySelected =
+    !isAiTurn &&
     selectedDef &&
     selectedDef.kind !== 'fear' &&
     (selectedDef.isFreeAction || !state.mainActionUsedThisTurn) &&
@@ -167,13 +170,17 @@ export function MobileHandDock({
           type="button"
           className="ak-qbtn"
           onClick={onOpenResearch}
-          disabled={state.mainActionUsedThisTurn}
+          disabled={isAiTurn || state.mainActionUsedThisTurn}
         >
           <FlaskConical size={14} />
           <span>연구 전진</span>
         </button>
 
-        {state.mainActionUsedThisTurn ? (
+        {isAiTurn ? (
+          <button type="button" className="ak-qbtn" disabled>
+            <span>🧠 AI 턴 진행 중...</span>
+          </button>
+        ) : state.mainActionUsedThisTurn ? (
           <button type="button" className="ak-qbtn is-finish" onClick={onEndTurn}>
             <CheckCircle2 size={14} />
             <span>{state.rival.active ? '턴 종료 · 라이벌' : '턴 종료'}</span>

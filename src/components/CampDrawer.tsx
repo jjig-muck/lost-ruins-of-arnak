@@ -1,10 +1,18 @@
 import { useState } from 'react';
 import { BookOpen, Bot, Home, RotateCcw, Sparkles, Tent, Volume2, VolumeX, X } from 'lucide-react';
+import { PERSONA_LABELS_KO } from '../data/aiWeights';
 import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP } from '../data/arnakTiles';
-import { getActivePlayer, getMaxAssistants } from '../engine/arnakEngine';
+import { calculateFinalScores, getActivePlayer, getMaxAssistants } from '../engine/arnakEngine';
 import { evaluateRivalObjective } from '../engine/rivalEngine';
-import type { ArnakGameState } from '../types/arnak';
+import type { ArnakGameState, PlayerColor } from '../types/arnak';
 import { assetUrl, getPlayerBoardImage } from '../utils/assets';
+
+const COLOR_HEX: Record<PlayerColor, string> = {
+  blue: '#38bdf8',
+  red: '#f87171',
+  green: '#4ade80',
+  yellow: '#facc15',
+};
 
 export type DrawerTab = 'camp' | 'rival' | 'menu';
 
@@ -54,10 +62,13 @@ export function CampDrawer({
   const [dualChoiceIds] = useState(new Set(['assistant-7', 'assistant-8', 'assistant-9', 'assistant-10']));
 
   if (!openTab) return null;
-  const player = getActivePlayer(state);
+  const activePlayer = getActivePlayer(state);
+  const isAiTurn = state.mode === 'smart_ai' && state.phase === 'playing' && Boolean(activePlayer.isAi);
+  const player = state.mode === 'smart_ai' ? state.players[0] : activePlayer;
   const usedIdols = player.idolSlotsUsed.filter(Boolean).length;
   const availIdols = Math.max(0, player.idolsOnBoard - usedIdols);
   const hasEmptyIdolSlot = player.idolSlotsUsed.some((x) => !x);
+  const scores = calculateFinalScores(state);
 
   return (
     <div className="ak-sheet-backdrop" onClick={onClose}>
@@ -78,7 +89,7 @@ export function CampDrawer({
               onClick={() => onChangeTab('rival')}
             >
               <Bot size={14} />
-              <span>라이벌·공급</span>
+              <span>{state.rival.active ? '라이벌·공급' : '참가자·공급'}</span>
             </button>
             <button
               type="button"
@@ -133,7 +144,7 @@ export function CampDrawer({
                       key={b.id}
                       type="button"
                       className="ak-bonus-btn"
-                      disabled={availIdols <= 0 || !hasEmptyIdolSlot || (b.id === 'coin_jewel' && player.resources.coin < 1)}
+                      disabled={isAiTurn || availIdols <= 0 || !hasEmptyIdolSlot || (b.id === 'coin_jewel' && player.resources.coin < 1)}
                       onClick={() => onUseIdolBonus(b.id)}
                     >
                       <img src={assetUrl(b.iconPath)} alt="" className="ak-mini-ic" />
@@ -160,6 +171,7 @@ export function CampDrawer({
                       const isDual = dualChoiceIds.has(def.id) || (def.id === 'assistant-4' && inst.gold);
                       const needCoinForAsst4 = def.id === 'assistant-4' && player.resources.coin < 1;
                       const disabled =
+                        isAiTurn ||
                         inst.exhausted ||
                         (!def.isFreeAction && state.mainActionUsedThisTurn) ||
                         needCoinForAsst4;
@@ -236,7 +248,7 @@ export function CampDrawer({
                           <button
                             type="button"
                             className="ak-btn ak-btn-gold ak-xs-btn"
-                            disabled={g.boonUsed}
+                            disabled={isAiTurn || g.boonUsed}
                             onClick={() => onUseGuardianBoon(idx)}
                           >
                             {g.boonUsed ? '소모됨' : '⚡축복'}
@@ -267,7 +279,7 @@ export function CampDrawer({
                       <span>남은 타일 {state.rival.deck.length}/10</span>
                     </div>
                     <div className="ak-rival-stats">
-                      <span>남은 일꾼 {state.rival.workersAvailable}/2</span>
+                      <span>남은 일꾼 {state.rival.workersAvailable}/6</span>
                       <span>연구 {state.rival.glassTier}단계</span>
                       <span>우상 {state.rival.idolsCount}개</span>
                       <span>수호자 {state.rival.guardiansCount}마리</span>
@@ -325,7 +337,48 @@ export function CampDrawer({
                   </div>
                 </>
               ) : (
-                <p className="ak-empty-note">2인 로컬 핫시트 모드 진행 중입니다.</p>
+                <div className="ak-camp-sec">
+                  <div className="ak-sec-head">
+                    <strong>
+                      {state.mode === 'smart_ai' ? '참가자 & 스마트 AI 현황' : '로컬 핫시트 참가자 현황'}
+                    </strong>
+                    <span>{state.players.length}인전</span>
+                  </div>
+                  <div className="ak-multi-cards">
+                    {state.players.map((p) => {
+                      const sc = scores.find((s) => s.name === p.name)?.total ?? 0;
+                      const isCur = state.currentTurnIndex === p.index && state.phase === 'playing';
+                      return (
+                        <div
+                          key={p.index}
+                          className={`ak-mp-card ${isCur ? 'is-current' : ''}`}
+                          style={{ borderColor: isCur ? COLOR_HEX[p.color] : undefined }}
+                        >
+                          <div className="ak-mp-top">
+                            <span className="ak-mp-name">
+                              <em style={{ background: COLOR_HEX[p.color] }} />
+                              <strong>{p.name}</strong>
+                              {p.aiPersona && (
+                                <small className="ak-mp-tag">{PERSONA_LABELS_KO[p.aiPersona]}</small>
+                              )}
+                              {p.passed && <small className="ak-mp-pass">패스</small>}
+                            </span>
+                            <strong className="ak-mp-vp">{sc} VP</strong>
+                          </div>
+                          <div className="ak-rival-stats">
+                            <span>일꾼 {p.workersAvailable}/{p.workersTotal}</span>
+                            <span>🔍 {p.glassTier}/8 · 📓 {p.bookTier}/7</span>
+                            <span>우상 {p.idolsOnBoard}</span>
+                            <span>조수 {p.assistants.length}</span>
+                            <span>수호자 {p.overcomeGuardians.length}</span>
+                            <span>사원 {p.templeTiles.length}</span>
+                            <span>💰{p.resources.coin} 🧭{p.resources.compass} 📜{p.resources.tablet} 💠{p.resources.arrowhead} 💎{p.resources.jewel}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
 
               <div className="ak-camp-sec">

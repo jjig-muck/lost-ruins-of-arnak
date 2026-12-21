@@ -2432,3 +2432,181 @@ button:disabled {
   font-size: 10px;
   color: #f8fafc;
 }
+
+/* ─── 스마트 AI · 2~4인전 확장 스타일 ─── */
+.ak-seg-grid.is-two {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.ak-ai-roster {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.ak-ai-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 23, 42, 0.55);
+  font-size: 11px;
+}
+
+.ak-ai-chip em {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.ak-ai-chip strong {
+  color: #f8fafc;
+  white-space: nowrap;
+}
+
+.ak-ai-chip small {
+  color: #94a3b8;
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ak-turn-badge.is-ai {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+
+.ak-multi-scores {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  padding-top: 2px;
+}
+
+.ak-ms-chip {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 10px;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.ak-ms-chip em {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.ak-ms-chip strong {
+  color: #f8fafc;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ak-ms-chip span {
+  color: #fde047;
+  font-weight: 800;
+}
+
+.ak-ms-chip.is-current {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.16);
+}
+
+.ak-ms-chip.is-passed {
+  opacity: 0.52;
+}
+
+.ak-second-slot-chip {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 8;
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid #38bdf8;
+  color: #e0f2fe;
+  font-size: clamp(5px, 0.95cqh, 7px);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.ak-multi-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ak-mp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.6);
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+}
+
+.ak-mp-card.is-current {
+  background: rgba(250, 204, 21, 0.08);
+}
+
+.ak-mp-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ak-mp-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #f8fafc;
+}
+
+.ak-mp-name em {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.ak-mp-tag {
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.2);
+  color: #bae6fd;
+  font-size: 9.5px;
+}
+
+.ak-mp-pass {
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.25);
+  color: #cbd5e1;
+  font-size: 9.5px;
+}
+
+.ak-mp-vp {
+  font-size: 13px;
+  color: #fde047;
+}

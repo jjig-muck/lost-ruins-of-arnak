@@ -358,15 +358,26 @@ export function ArnakBoardStage({
                   />
                 )}
 
+                {site.tier === 'basic' && (site.maxOccupants ?? 1) === 2 && site.occupants.length === 1 && !isFloodedBasic && (
+                  <span className="ak-second-slot-chip" title="2번째 칸 개방 (신발 2개 필요)">
+                    +🥾🥾
+                  </span>
+                )}
+
                 {site.occupants.length > 0 && (
                   <div className="ak-site-workers">
                     {site.occupants.map((occ, wIdx) => {
                       const isRival = occ === -1;
+                      const occPlayer = !isRival ? state.players[occ] : null;
                       const badgeText = isRival
                         ? 'AI'
-                        : state.players.length > 1
-                          ? `P${occ + 1}`
-                          : '나';
+                        : state.mode === 'smart_ai'
+                          ? occ === 0
+                            ? '나'
+                            : (occPlayer?.name.replace(/^AI\s*/, '').slice(0, 2) ?? 'AI')
+                          : state.players.length > 1
+                            ? `P${occ + 1}`
+                            : '나';
                       return (
                         <div
                           key={wIdx}
@@ -374,7 +385,7 @@ export function ArnakBoardStage({
                         >
                           <img
                             src={getWorkerImage(isRival ? 'rival' : state.players[occ].color)}
-                            alt={isRival ? 'AI 미플' : '내 탐험가'}
+                            alt={isRival ? 'AI 미플' : occPlayer?.name ?? '탐험가'}
                             draggable={false}
                           />
                           <span>{badgeText}</span>

@@ -398,19 +398,24 @@ export function CardTravelModal({
     state.mode === 'campaign' &&
     state.campaign?.chapterId === 4 &&
     getFloodedBasicSlots(state.campaign.floodLevel).includes(site.slotId);
+  const maxOccupants = site.tier === 'basic' ? (site.maxOccupants ?? 1) : 1;
+  const isSecondBasicSlot =
+    mode === 'dig' && site.tier === 'basic' && site.occupants.length === 1 && maxOccupants === 2;
 
   const requiredTravel: TravelIcon[] =
     mode === 'overcome' && guard
       ? guard.overcomeCost.travel ?? []
       : isFloodedBasic
         ? ['ship']
-        : mode === 'discover' && slotMeta
-          ? slotMeta.travelCost
-          : slotMeta
+        : isSecondBasicSlot
+          ? ['boot', 'boot']
+          : mode === 'discover' && slotMeta
             ? slotMeta.travelCost
-            : def
-              ? def.travelCost
-              : [];
+            : slotMeta
+              ? slotMeta.travelCost
+              : def
+                ? def.travelCost
+                : [];
 
   const requiredDiscardCount =
     mode === 'overcome' && guard ? guard.overcomeCost.discard ?? 0 : 0;
@@ -440,7 +445,7 @@ export function CardTravelModal({
   const isRedCave = mode === 'dig' && site.slotId === 'basic-5';
   const redCaveMissingDiscard = isRedCave && player.hand.length - pickedCardUids.length < 1;
   const hasWorker = mode === 'overcome' ? true : player.workersAvailable > 0;
-  const isOccupiedByOther = mode !== 'overcome' && site.occupants.length > 0;
+  const isOccupiedByOther = mode !== 'overcome' && site.occupants.length >= maxOccupants;
   const guardResourceOk =
     mode === 'overcome' && guard?.overcomeCost.resources
       ? Object.entries(guard.overcomeCost.resources).every(
@@ -519,6 +524,11 @@ export function CardTravelModal({
               {isFloodedBasic && (
                 <div className="ak-warn-box">
                   <span>🌊 밀물로 침수되어 이동 비용이 ⛵ 배로 변경되었습니다.</span>
+                </div>
+              )}
+              {isSecondBasicSlot && (
+                <div className="ak-reward-line">
+                  3~4인 기본 캠프 2번째 칸 · 신발 2개(🥾🥾)로 입장 가능
                 </div>
               )}
               {site.bonusItemCard && (

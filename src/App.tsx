@@ -33,12 +33,14 @@ import {
   requestPassWithKeepChoice,
   resolvePendingChoice,
 } from './engine/arnakEngine';
+import { runSingleSmartAiStep } from './engine/smartAiEngine';
 import type {
   ArnakGameState,
   BoardSlotSiteState,
   CampaignProgress,
   GameMode,
   KutilChapterId,
+  SmartAiDifficulty,
   TempleBoardId,
 } from './types/arnak';
 import { flyCardEffect, isFxOn, setFxOn, spawnBurstEffect } from './utils/arnakFx';
@@ -60,8 +62,10 @@ export function App() {
     initialSave?.summary ?? null,
   );
   const [lobbyBoard, setLobbyBoard] = useState<TempleBoardId>('bird');
-  const [lobbyMode, setLobbyMode] = useState<GameMode>('solo');
+  const [lobbyMode, setLobbyMode] = useState<GameMode>('smart_ai');
   const [lobbyDiff, setLobbyDiff] = useState<number>(2);
+  const [lobbyPlayerCount, setLobbyPlayerCount] = useState<2 | 3 | 4>(4);
+  const [lobbyAiDiff, setLobbyAiDiff] = useState<SmartAiDifficulty>('expert');
   const [lobbyChapter, setLobbyChapter] = useState<KutilChapterId>(1);
   const [campaignProgress, setCampaignProgress] = useState<CampaignProgress>(() =>
     loadCampaignProgress(),
@@ -141,11 +145,34 @@ export function App() {
   // 사운드 & 선택 카드 정리
   useEffect(() => {
     if (!gameState) return;
-    const p = getActivePlayer(gameState);
+    const p = gameState.mode === 'smart_ai' ? gameState.players[0] : getActivePlayer(gameState);
     if (selectedCardUid && !p.hand.some((c) => c.uid === selectedCardUid)) {
       setSelectedCardUid(null);
     }
   }, [gameState, selectedCardUid]);
+
+  // 스마트 AI 자동 턴 진행 (2~4인전 · 플레이어와 100% 동일 규칙)
+  const isAiTurn = Boolean(
+    gameState &&
+      gameState.mode === 'smart_ai' &&
+      gameState.phase === 'playing' &&
+      getActivePlayer(gameState).isAi,
+  );
+  useEffect(() => {
+    if (!gameState || !isAiTurn) return;
+    const delay = gameState.players[0]?.passed ? 140 : 420;
+    const timer = window.setTimeout(() => {
+      const step = runSingleSmartAiStep(gameState);
+      if (step.highlightSiteId) {
+        const el = document.querySelector<HTMLElement>(`[data-site-id="${step.highlightSiteId}"]`);
+        spawnBurstEffect(el, `${step.actorName}: ${step.didPass ? '패스' : '행동!'}`, '#38bdf8', true);
+      }
+      playSound(step.didPass ? 'tap' : 'discover');
+      showToast(`${step.actorName}: ${step.summaryKo}`);
+      commitState(step.state, false);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [gameState, isAiTurn, commitState, showToast]);
 
   const handleStartNew = () => {
     playSound('round');
@@ -153,6 +180,8 @@ export function App() {
       boardId: lobbyBoard,
       mode: lobbyMode,
       difficulty: lobbyDiff,
+      playerCount: lobbyMode === 'smart_ai' || lobbyMode === 'hotseat' ? lobbyPlayerCount : 1,
+      smartAiDifficulty: lobbyMode === 'smart_ai' ? lobbyAiDiff : undefined,
       campaignChapter: lobbyMode === 'campaign' ? lobbyChapter : undefined,
       carryOver: lobbyMode === 'campaign' ? campaignProgress.carryOver : undefined,
     });
@@ -216,7 +245,7 @@ export function App() {
   };
 
   const handleTapSite = (site: BoardSlotSiteState) => {
-    if (!gameState) return;
+    if (!gameState || isAiTurn) return;
     playSound('tap');
     if (
       gameState.pendingChoice?.kind === 'activate_site_free' ||
@@ -236,7 +265,7 @@ export function App() {
   };
 
   const handleTapMarketCard = (marketIndex: number) => {
-    if (!gameState) return;
+    if (!gameState || isAiTurn) return;
     playSound('tap');
     if (gameState.pendingChoice?.kind === 'buy_with_discount') {
       const res = resolvePendingChoice(gameState, { marketIndex });
@@ -251,7 +280,7 @@ export function App() {
   };
 
   const handlePlaySelectedCard = (uid: string, el: HTMLElement | null) => {
-    if (!gameState) return;
+    if (!gameState || isAiTurn) return;
     const p = getActivePlayer(gameState);
     const c = p.hand.find((h) => h.uid === uid);
     const def = c ? ALL_CARD_DEFS[c.defId] : null;
@@ -339,12 +368,16 @@ export function App() {
             boardId={lobbyBoard}
             mode={lobbyMode}
             difficulty={lobbyDiff}
+            playerCount={lobbyPlayerCount}
+            smartAiDifficulty={lobbyAiDiff}
             selectedChapter={lobbyChapter}
             campaignProgress={campaignProgress}
             savedSummary={savedSummary}
             onChangeBoard={setLobbyBoard}
             onChangeMode={setLobbyMode}
             onChangeDifficulty={setLobbyDiff}
+            onChangePlayerCount={setLobbyPlayerCount}
+            onChangeSmartAiDifficulty={setLobbyAiDiff}
             onChangeChapter={setLobbyChapter}
             onResetCampaign={() => {
               const fresh = resetCampaignProgress();
@@ -386,10 +419,12 @@ export function App() {
             onTapMarketCard={handleTapMarketCard}
             onTapSite={handleTapSite}
             onTapResearch={() => {
+              if (isAiTurn) return;
               playSound('tap');
               setBoardDialog({ kind: 'research' });
             }}
             onTapTempleTile={(vp) => {
+              if (isAiTurn) return;
               playSound('tap');
               setBoardDialog({ kind: 'temple', initialVp: vp });
             }}

@@ -1,4 +1,4 @@
-import type { ArnakGameState, CampaignProgress, GameMode, KutilChapterId, TempleBoardId } from '../types/arnak';
+import type { ArnakGameState, CampaignProgress, GameMode, KutilChapterId, SmartAiDifficulty, TempleBoardId } from '../types/arnak';
 
 const STORAGE_KEY = 'arnak_mobile_save_v1';
 const CAMPAIGN_STORAGE_KEY = 'arnak_kutil_campaign_v1';
@@ -11,6 +11,8 @@ export interface SavedArnakSummary {
   difficulty: number;
   idols: number;
   campaignChapter?: KutilChapterId;
+  playerCount?: number;
+  smartAiDifficulty?: SmartAiDifficulty;
 }
 
 export function createDefaultCampaignProgress(): CampaignProgress {
@@ -83,6 +85,8 @@ export function saveArnakGame(state: ArnakGameState): void {
       difficulty: state.rival.difficulty,
       idols: state.players[0]?.idolsOnBoard ?? 0,
       campaignChapter: state.campaign?.chapterId,
+      playerCount: state.players.length,
+      smartAiDifficulty: state.smartAiDifficulty,
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ summary, state }));
   } catch {

@@ -44,6 +44,8 @@ import type {
   PlayerState,
   ResourceBundle,
   ResourceKey,
+  SmartAiDifficulty,
+  SmartAiPersona,
   TempleBoardId,
   TempleVariantId,
   TravelIcon,
@@ -117,7 +119,8 @@ export interface NewArnakGameOptions {
   boardId?: TempleBoardId;
   mode?: GameMode;
   difficulty?: number; // 0..5 (6 = 보라 마스터)
-  playerCount?: 1 | 2;
+  playerCount?: 1 | 2 | 3 | 4;
+  smartAiDifficulty?: SmartAiDifficulty;
   seed?: number;
   campaignChapter?: KutilChapterId;
   carryOver?: CampaignCarryOver;
@@ -147,10 +150,26 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
   const seed = opts.seed ?? (Date.now() % 2147483647 || 2026);
   const rng = createRng(seed);
   const isRivalMode = mode === 'solo' || mode === 'campaign';
+  const smartAiDifficulty: SmartAiDifficulty | undefined =
+    mode === 'smart_ai' ? (opts.smartAiDifficulty ?? 'expert') : undefined;
 
-  const playerCount = mode === 'hotseat' ? (opts.playerCount ?? 2) : 1;
+  const playerCount = isRivalMode
+    ? 1
+    : Math.max(2, Math.min(4, opts.playerCount ?? 2));
+  const effectivePlayerCount = isRivalMode ? 2 : playerCount;
   const colors: PlayerColor[] = ['blue', 'red', 'green', 'yellow'];
   const namesKo = ['푸른 탐험가', '붉은 탐험가', '초록 탐험가', '황금 탐험가'];
+  const smartAiRoster: Array<{ name: string; persona: SmartAiPersona }> = [
+    { name: 'AI 알레나', persona: 'researcher' },
+    { name: 'AI 브루노', persona: 'explorer' },
+    { name: 'AI 클라라', persona: 'collector' },
+  ];
+  const startingResByIdx: Array<{ coin: number; compass: number }> = [
+    { coin: 2, compass: 0 },
+    { coin: 1, compass: 1 },
+    { coin: 2, compass: 1 },
+    { coin: 1, compass: 2 },
+  ];
 
   const players: PlayerState[] = Array.from({ length: playerCount }, (_, idx) => {
     const starterIds = [
@@ -168,13 +187,25 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
       })),
       rng,
     );
+    const startRes = startingResByIdx[idx] ?? { coin: 1, compass: 1 };
+    const isAi = mode === 'smart_ai' && idx > 0;
+    const aiMeta = isAi ? smartAiRoster[idx - 1] : undefined;
     const player: PlayerState = {
       index: idx,
-      name: !isRivalMode ? namesKo[idx] : '내 탐험대',
+      name: mode === 'smart_ai'
+        ? idx === 0
+          ? '내 탐험대'
+          : (aiMeta?.name ?? `AI ${idx}`)
+        : !isRivalMode
+          ? namesKo[idx]
+          : '내 탐험대',
       color: colors[idx],
+      isAi: isAi ? true : undefined,
+      aiPersona: aiMeta?.persona,
+      aiDifficulty: isAi ? smartAiDifficulty : undefined,
       resources: {
-        coin: idx === 0 ? 2 : 1,
-        compass: idx === 0 ? 0 : 1,
+        coin: startRes.coin,
+        compass: startRes.compass,
         tablet: 0,
         arrowhead: 0,
         jewel: 0,
@@ -260,20 +291,28 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
   let snakeTrackAssistants: string[] | undefined;
   const assistantStacks: Array<string[]> = [[], [], []];
   if (boardId === 'snake') {
-    snakeTrackAssistants = asstIds.splice(0, Math.min(2, asstIds.length));
+    snakeTrackAssistants = asstIds.splice(0, Math.min(effectivePlayerCount, asstIds.length));
   }
   for (let i = 0; i < asstIds.length; i += 1) {
     assistantStacks[i % 3].push(asstIds[i]);
   }
 
-  // 연구 트랙 보너스 토큰 배치 (4챕터 조수의 사원은 보너스 토큰 없음)
+  // 연구 트랙 보너스 토큰 배치 (4챕터 조수의 사원은 보너스 토큰 없음 · 인원 수 반영)
   const researchBonusSlots: ArnakGameState['researchBonusSlots'] = [];
   if (campaignChapter !== 4) {
     const trackDef = RESEARCH_TRACKS[boardId];
     for (let tier = 1; tier <= 8; tier += 1) {
       const spaces = trackDef[tier]?.spaces ?? [];
       spaces.forEach((sp, sIdx) => {
-        for (let k = 0; k < sp.twoPlayerTokens; k += 1) {
+        const tokenCount =
+          tier === 8 && sp.faceDown
+            ? effectivePlayerCount
+            : effectivePlayerCount >= 4
+              ? (sp.fourPlayerTokens ?? sp.threePlayerTokens ?? sp.twoPlayerTokens)
+              : effectivePlayerCount === 3
+                ? (sp.threePlayerTokens ?? sp.twoPlayerTokens)
+                : sp.twoPlayerTokens;
+        for (let k = 0; k < tokenCount; k += 1) {
           const tok = resTokens.shift() ?? null;
           if (tok) {
             researchBonusSlots.push({
@@ -289,8 +328,16 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
   }
 
   // 보드 발굴지 17곳 초기화 (기본 5 + I단계 8 + II단계 4)
+  // 원작 기본 캠프 2번째 칸(신발 2개) 차단/개방: 2인=전부 차단(1), 3인=3곳 차단·2곳 개방, 4인=전부 개방(2)
+  const openTwoSlotSet = new Set<number>(
+    effectivePlayerCount >= 4
+      ? [0, 1, 2, 3, 4]
+      : effectivePlayerCount === 3
+        ? shuffle([0, 1, 2, 3, 4], rng).slice(3)
+        : [],
+  );
   const boardSites: Record<string, BoardSlotSiteState> = {};
-  for (const camp of BASIC_CAMPS) {
+  BASIC_CAMPS.forEach((camp, cIdx) => {
     boardSites[camp.id] = {
       slotId: camp.id,
       tier: 'basic',
@@ -298,8 +345,9 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
       guardianId: null,
       idolIds: [],
       occupants: [],
+      maxOccupants: openTwoSlotSet.has(cIdx) ? 2 : 1,
     };
-  }
+  });
   for (const [slotId, meta] of Object.entries(SITE_SLOT_COSTS)) {
     if (campaignChapter === 2 && meta.tier === 'level1') {
       // 2챕터: I단계 8곳에 우상 대신 앞면 보급 도구 배치
@@ -368,9 +416,9 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
       }
     : null;
 
-  // 라이벌 셋업 & 2인 사원 승점 타일 6더미 (각 더미 2장: 11점 2, 6점 4, 2점 6)
+  // 라이벌 셋업 & 인원 수별 사원 승점 타일 6더미 (각 더미 n장: 2인 2/4/6, 3인 3/6/9, 4인 4/8/12)
   const rivalPack = buildRivalDeck(difficulty, rng);
-  const templeStacks = createInitialTempleStacks();
+  const templeStacks = createInitialTempleStacks(effectivePlayerCount);
   let rivalBonusVp = 0;
   if (campaignChapter === 2) {
     // 2챕터: 라이벌이 11점 사원 타일 1개 선점
@@ -384,7 +432,8 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
     difficulty,
     deck: isRivalMode ? rivalPack.deck : [],
     revealed: [],
-    workersAvailable: 2,
+    // 원작 솔로 규칙: 플레이어 색 외 나머지 3색의 탐험가 6명 전부를 라이벌이 사용
+    workersAvailable: 6,
     lastPlacedSiteId: null,
     glassTier: 0,
     bookTier: 0,
@@ -431,6 +480,7 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
     pendingChoiceQueue: [],
     pendingDigDiscount: null,
     campaign: campaignState,
+    smartAiDifficulty,
     phase: 'playing',
     logs: [],
     seed,
@@ -441,7 +491,9 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
     0,
     chapterDef
       ? `〈쿠틸 교수 수색〉 ${chapterDef.titleKo} 시작! (${boardId === 'bird' ? '새 사원' : '뱀 사원'} · 난이도 ${difficulty}${campaignChapter === 2 ? ' · 시작 상자 우상 +1' : ''})`
-      : `1라운드가 시작되었습니다. (${boardId === 'bird' ? '새 사원' : '뱀 사원'}${mode === 'solo' ? ` · 솔로 난이도 ${difficulty}` : ''})`,
+      : mode === 'smart_ai'
+        ? `스마트 AI 대전 시작! (${boardId === 'bird' ? '새 사원' : '뱀 사원'} · ${playerCount}인전 · AI ${smartAiDifficulty === 'easy' ? '쉬움' : smartAiDifficulty === 'normal' ? '보통' : '전문가'})`
+        : `1라운드가 시작되었습니다. (${boardId === 'bird' ? '새 사원' : '뱀 사원'}${mode === 'solo' ? ` · 솔로 난이도 ${difficulty}` : ` · ${playerCount}인`})`,
     'info',
   );
   // 원작 솔로 규칙: 매 라운드 라이벌(AI)이 선 플레이어로 먼저 1수를 진행
@@ -785,11 +837,12 @@ function payTravelCost(
   coinsSpent: number,
   discountTravel: TravelIcon[] = [],
 ): { ok: boolean; error?: string } {
-  const cards = discardCardUids.map((uid) => {
+  const cards: CardInstance[] = [];
+  for (const uid of discardCardUids) {
     const c = player.hand.find((h) => h.uid === uid);
-    if (!c) throw new Error('선택한 이동 카드가 손패에 없습니다.');
-    return c;
-  });
+    if (!c) return { ok: false, error: '선택한 이동 카드가 손패에 없습니다.' };
+    cards.push(c);
+  }
   if (coinsSpent < 0 || coinsSpent > player.resources.coin) {
     return { ok: false, error: '비행기 대체용 코인이 부족합니다.' };
   }
@@ -862,8 +915,9 @@ export function executeDig(
   if (!site || !site.siteDefId) {
     return { ok: false, state: prevState, error: '아직 개척되지 않은 발굴지입니다.' };
   }
-  if (site.occupants.length > 0) {
-    return { ok: false, state: prevState, error: '이미 다른 탐험가가 점유한 발굴지입니다.' };
+  const maxOcc = site.tier === 'basic' ? (site.maxOccupants ?? 1) : 1;
+  if (site.occupants.length >= maxOcc) {
+    return { ok: false, state: prevState, error: '이미 탐험가 칸이 가득 찬 발굴지입니다.' };
   }
   if (player.workersAvailable <= 0) {
     return { ok: false, state: prevState, error: '배치할 수 있는 탐험가 말이 없습니다.' };
@@ -874,9 +928,13 @@ export function executeDig(
     state.mode === 'campaign' &&
     state.campaign?.chapterId === 4 &&
     getFloodedBasicSlots(state.campaign.floodLevel).includes(slotId);
+  const isSecondBasicSlot =
+    site.tier === 'basic' && site.occupants.length === 1 && maxOcc === 2;
   const requiredTravel: TravelIcon[] = isFloodedBasic
     ? ['ship']
-    : (getSiteSlotMeta(state.boardId, slotId)?.travelCost ?? def.travelCost);
+    : isSecondBasicSlot
+      ? ['boot', 'boot']
+      : (getSiteSlotMeta(state.boardId, slotId)?.travelCost ?? def.travelCost);
   const activeDiscount = state.pendingDigDiscount?.travelDiscount ?? [];
   const payRes = payTravelCost(state, player, requiredTravel, discardCardUids, coinsSpent, activeDiscount);
   if (!payRes.ok) return { ok: false, state: prevState, error: payRes.error };
@@ -3506,11 +3564,11 @@ function finishRound(state: ArnakGameState): ArnakGameState {
     state.market[i] = kIdx < keptItems.length ? keptItems[kIdx] : (state.itemDeck.shift() ?? null);
   }
 
-  // 4. 라이벌 덱 재셔플
+  // 4. 라이벌 덱 재셔플 (원작 솔로 규칙: 라운드마다 일꾼 6명 전량 복귀)
   if (state.rival.active) {
     state.rival.deck = shuffle([...state.rival.deck, ...state.rival.revealed], rng);
     state.rival.revealed = [];
-    state.rival.workersAvailable = 2;
+    state.rival.workersAvailable = 6;
     state.rival.lastPlacedSiteId = null;
   }
 

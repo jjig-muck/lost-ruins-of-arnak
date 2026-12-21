@@ -39,6 +39,7 @@ import {
 import { RESEARCH_SPACE_COORDS } from '../src/data/boardCoords';
 import { evaluateCampaignAchievements, getEffectiveResearchCost, getFloodedBasicSlots } from '../src/data/kutilCampaign';
 import { evaluateRivalObjective, refillMarketSlotWithSlide, runRivalSingleTurn } from '../src/engine/rivalEngine';
+import { runSingleSmartAiStep, simulateFullAiGame } from '../src/engine/smartAiEngine';
 
 describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
   it('1. 초기 셋업이 원작 규격(5장 드로우, 코인 2, 시장 유물1+도구5, 라이벌 10장)을 준수한다', () => {
@@ -1381,6 +1382,123 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.equal(hiredFallback.ok, true);
     assert.equal(hiredFallback.state.players[0].assistants.length, 1);
     assert.ok(hiredFallback.state.campaign?.rescuedAssistantDefId);
+  });
+
+  it('45. 공식 솔로 오토마는 원작대로 일꾼 6명을 사용하며 라운드마다 6명으로 복귀한다', () => {
+    let s = createInitialGame({ boardId: 'bird', mode: 'solo', difficulty: 2, seed: 4545 });
+    // 시작 턴에 라이벌이 이미 1타일 실행했으므로 일꾼은 5 또는 6명
+    assert.ok(s.rival.workersAvailable === 5 || s.rival.workersAvailable === 6);
+
+    // 기본 5장 + 발굴 1장을 강제로 세팅해 한 라운드 6곳 동시 배치 확인
+    s.rival.workersAvailable = 6;
+    s.rival.revealed = [];
+    s.rival.deck = [
+      { id: 'b1', difficulty: 'green', kind: 'base', imagePath: '', titleKo: 'B1', descKo: '', resource: 'coin' },
+      { id: 'b2', difficulty: 'green', kind: 'base', imagePath: '', titleKo: 'B2', descKo: '', resource: 'compass' },
+      { id: 'b3', difficulty: 'green', kind: 'base', imagePath: '', titleKo: 'B3', descKo: '', resource: 'tablet' },
+      { id: 'b4', difficulty: 'green', kind: 'base', imagePath: '', titleKo: 'B4', descKo: '', resource: 'arrowhead' },
+      { id: 'b5', difficulty: 'green', kind: 'base', imagePath: '', titleKo: 'B5', descKo: '', resource: 'jewel' },
+      { id: 'd1', difficulty: 'green', kind: 'dig', imagePath: '', titleKo: 'D1', descKo: '' },
+    ];
+    for (const site of Object.values(s.boardSites)) site.occupants = [];
+    for (let i = 0; i < 6; i += 1) {
+      s = runRivalSingleTurn(s);
+    }
+    assert.equal(s.rival.workersAvailable, 0);
+    const rivalSites = Object.values(s.boardSites).filter((st) => st.occupants.includes(-1)).length;
+    assert.equal(rivalSites, 6);
+
+    // 라운드 패스 → 2라운드 시작 시 일꾼 6명으로 복귀 (선턴 라이벌 1수 소모 고려해 5 또는 6)
+    const passed = executePass(s, []);
+    assert.equal(passed.ok, true);
+    assert.ok(passed.state.rival.workersAvailable >= 5);
+  });
+
+  it('46. 원작 3인/4인 보드 셋업(시작 자원 차등·사원 타일 수량·기본 캠프 2번째 칸 신발 2개)이 정확하다', () => {
+    const g3 = createInitialGame({ boardId: 'bird', mode: 'smart_ai', playerCount: 3, seed: 4603 });
+    assert.equal(g3.players.length, 3);
+    assert.equal(g3.rival.active, false);
+    assert.deepEqual(
+      g3.players.map((p) => [p.resources.coin, p.resources.compass]),
+      [[2, 0], [1, 1], [2, 1]],
+    );
+    assert.equal(g3.templeSupply.vp11, 3);
+    assert.equal(g3.templeSupply.vp6, 6);
+    assert.equal(g3.templeSupply.vp2, 9);
+    const openTwoG3 = Object.values(g3.boardSites).filter(
+      (s) => s.tier === 'basic' && s.maxOccupants === 2,
+    ).length;
+    assert.equal(openTwoG3, 2);
+
+    const g4 = createInitialGame({ boardId: 'snake', mode: 'smart_ai', playerCount: 4, seed: 4604 });
+    assert.equal(g4.players.length, 4);
+    assert.deepEqual(
+      g4.players.map((p) => [p.resources.coin, p.resources.compass]),
+      [[2, 0], [1, 1], [2, 1], [1, 2]],
+    );
+    assert.equal(g4.templeSupply.vp11, 4);
+    assert.equal(g4.templeSupply.vp6, 8);
+    assert.equal(g4.templeSupply.vp2, 12);
+    const openTwoG4 = Object.values(g4.boardSites).filter(
+      (s) => s.tier === 'basic' && s.maxOccupants === 2,
+    ).length;
+    assert.equal(openTwoG4, 5);
+    assert.equal(g4.snakeTrackAssistants?.length, 4);
+
+    // 기본 캠프 2번째 칸 입장 시 신발 2개 필요 & 3번째 입장 차단
+    g4.players[0].hand = [{ uid: 'b0', defId: 'fear' }]; // 신발 1개
+    const dig1 = executeDig(g4, 'basic-1', ['b0'], 0);
+    assert.equal(dig1.ok, true, dig1.error);
+    const next = executeEndTurn(dig1.state);
+    next.players[1].hand = [{ uid: 'b1', defId: 'fear' }]; // 신발 1개뿐 → 실패!
+    assert.equal(executeDig(next, 'basic-1', ['b1'], 0).ok, false);
+    next.players[1].hand = [
+      { uid: 'b1', defId: 'fear' },
+      { uid: 'b2', defId: 'fear' },
+    ];
+    const dig2 = executeDig(next, 'basic-1', ['b1', 'b2'], 0);
+    assert.equal(dig2.ok, true, dig2.error);
+    // 3번째 입장은 차단
+    const third = executeEndTurn(dig2.state);
+    third.players[2].hand = [{ uid: 'p3', defId: 'item-4' }];
+    assert.equal(executeDig(third, 'basic-1', ['p3'], 0).ok, false);
+  });
+
+  it('47. 스마트 AI 4인전(새 사원·뱀 사원)이 크래시·무한루프 없이 5라운드를 정상 완주한다', () => {
+    for (const boardId of ['bird', 'snake'] as const) {
+      const res = simulateFullAiGame({
+        boardId,
+        playerCount: 4,
+        difficulty: 'normal',
+        seed: boardId === 'bird' ? 4701 : 4702,
+      });
+      assert.equal(res.state.phase, 'game_over', `${boardId} 4인전이 종료되지 않았습니다.`);
+      assert.equal(res.state.pendingChoice, null);
+      assert.equal(res.scores.length, 4);
+      assert.ok(res.scores[0].total >= 15, `${boardId} 최고 점수가 비정상적으로 낮습니다: ${res.scores[0].total}`);
+    }
+  });
+
+  it('48. 스마트 AI는 무료 행동 콤보와 뱀 사원 우상을 활용해 정상적으로 1턴을 수행한다', () => {
+    let s = createInitialGame({ boardId: 'snake', mode: 'smart_ai', playerCount: 2, smartAiDifficulty: 'expert', seed: 4848 });
+    // P1(인간) 패스 → P2(AI 전문가) 턴
+    s.players[1].glassTier = 3;
+    s.players[1].glassSpace = 0;
+    s.players[1].idolsOnBoard = 1;
+    s.players[1].idolSlotsUsed = [false, false, false, false];
+    s.players[1].hand = [
+      { uid: 'ai-free-coin', defId: 'starter-funding-car' },
+      { uid: 'ai-free-comp', defId: 'starter-explore-ship' },
+    ];
+    const p1Pass = executePass(s, []);
+    assert.equal(p1Pass.ok, true);
+    assert.equal(p1Pass.state.currentTurnIndex, 1);
+
+    const step = runSingleSmartAiStep(p1Pass.state);
+    assert.equal(step.state.pendingChoice, null);
+    assert.ok(step.summaryKo.length > 0);
+    // 뱀 사원 4단계 상자 우상 1개 보존 덕분에 돋보기 4단계 도달 가능
+    assert.ok(step.state.players[1].glassTier >= 3);
   });
 });
 

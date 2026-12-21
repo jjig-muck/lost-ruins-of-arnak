@@ -547,8 +547,8 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       tier: 2,
       costs: [{ jewel: 1 }, { tablet: 1, arrowhead: 1 }],
       spaces: [
-        { fromSpaces: [0], twoPlayerTokens: 1 },
-        { fromSpaces: [0, 1], twoPlayerTokens: 1 },
+        { fromSpaces: [0], twoPlayerTokens: 1, threePlayerTokens: 1, fourPlayerTokens: 2 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 1, threePlayerTokens: 1, fourPlayerTokens: 2 },
       ],
       glassVp: 2,
       glassReward: { compass: 1 },
@@ -576,9 +576,9 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
         { arrowhead: 2 },
       ],
       spaces: [
-        { fromSpaces: [0], twoPlayerTokens: 1 },
-        { fromSpaces: [0], twoPlayerTokens: 1 },
-        { fromSpaces: [0], twoPlayerTokens: 1 },
+        { fromSpaces: [0], twoPlayerTokens: 1, threePlayerTokens: 1, fourPlayerTokens: 1 },
+        { fromSpaces: [0], twoPlayerTokens: 1, threePlayerTokens: 2, fourPlayerTokens: 2 },
+        { fromSpaces: [0], twoPlayerTokens: 1, threePlayerTokens: 1, fourPlayerTokens: 1 },
       ],
       glassVp: 6,
       glassReward: { compass: 1 },
@@ -602,8 +602,8 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       tier: 6,
       costs: [{ compass: 1, jewel: 1 }, { tablet: 2, arrowhead: 1 }],
       spaces: [
-        { fromSpaces: [0], twoPlayerTokens: 1 },
-        { fromSpaces: [0], twoPlayerTokens: 1 },
+        { fromSpaces: [0], twoPlayerTokens: 1, threePlayerTokens: 2, fourPlayerTokens: 2 },
+        { fromSpaces: [0], twoPlayerTokens: 1, threePlayerTokens: 2, fourPlayerTokens: 2 },
       ],
       glassVp: 12,
       glassReward: { draw: 1 },
@@ -671,9 +671,9 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
         { arrowhead: 2 },
       ],
       spaces: [
-        { fromSpaces: [0], twoPlayerTokens: 1 },
-        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
-        { fromSpaces: [1], twoPlayerTokens: 1 },
+        { fromSpaces: [0], twoPlayerTokens: 1, threePlayerTokens: 1, fourPlayerTokens: 1 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0, threePlayerTokens: 1, fourPlayerTokens: 1 },
+        { fromSpaces: [1], twoPlayerTokens: 1, threePlayerTokens: 1, fourPlayerTokens: 1 },
       ],
       glassVp: 2,
       glassReward: { coin: 2 },
@@ -711,8 +711,8 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       tier: 5,
       costs: [{ arrowhead: 2 }, { tablet: 1, jewel: 1 }],
       spaces: [
-        { fromSpaces: [0], twoPlayerTokens: 0 },
-        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [0], twoPlayerTokens: 0, threePlayerTokens: 0, fourPlayerTokens: 1 },
+        { fromSpaces: [0], twoPlayerTokens: 0, threePlayerTokens: 0, fourPlayerTokens: 1 },
       ],
       glassVp: 5,
       glassReward: { upgradeAssistant: true },
@@ -738,7 +738,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 7,
       costs: [{ coin: 1, tablet: 1, arrowhead: 1 }],
-      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 2 }],
+      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 2, threePlayerTokens: 3, fourPlayerTokens: 3 }],
       glassVp: 15,
       glassReward: { fear: 1 },
       glassTextKo: '15VP · 공포 카드 +1',
@@ -851,15 +851,16 @@ export const TEMPLE_TILE_VARIANTS: Record<TempleBoardId, TempleTileVariantDef[]>
   ],
 };
 
-/** 2인/솔로 기본 사원 타일 더미 수량 (각 더미 2장: 11점 2, 6점 4, 2점 6) */
-export function createInitialTempleStacks(): Record<TempleVariantId, number> {
+/** 인원 수(2..4인)별 사원 승점 타일 더미 수량 (각 더미 n장: 11점 n, 6점 2n, 2점 3n) */
+export function createInitialTempleStacks(playerCount = 2): Record<TempleVariantId, number> {
+  const n = Math.max(2, Math.min(4, playerCount));
   return {
-    vp11_abc: 2,
-    vp6_ab: 2,
-    vp6_bc: 2,
-    vp2_a: 2,
-    vp2_b: 2,
-    vp2_c: 2,
+    vp11_abc: n,
+    vp6_ab: n,
+    vp6_bc: n,
+    vp2_a: n,
+    vp2_b: n,
+    vp2_c: n,
   };
 }
 

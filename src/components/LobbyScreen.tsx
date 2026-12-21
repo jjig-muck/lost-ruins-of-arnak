@@ -1,8 +1,9 @@
 import { BookOpen, Compass, Flame, Lock, Play, RotateCcw, Shield, Sparkles, Star, Users } from 'lucide-react';
+import { PERSONA_DESC_KO, PERSONA_LABELS_KO } from '../data/aiWeights';
 import { ALL_CARD_DEFS } from '../data/arnakCards';
 import { ASSISTANT_MAP } from '../data/arnakTiles';
 import { KUTIL_CHAPTER_LIST, KUTIL_CHAPTERS } from '../data/kutilCampaign';
-import type { CampaignProgress, GameMode, KutilChapterId, TempleBoardId } from '../types/arnak';
+import type { CampaignProgress, GameMode, KutilChapterId, SmartAiDifficulty, SmartAiPersona, TempleBoardId } from '../types/arnak';
 import { assetUrl } from '../utils/assets';
 import type { SavedArnakSummary } from '../utils/storage';
 
@@ -10,18 +11,28 @@ interface LobbyScreenProps {
   boardId: TempleBoardId;
   mode: GameMode;
   difficulty: number;
+  playerCount: 2 | 3 | 4;
+  smartAiDifficulty: SmartAiDifficulty;
   selectedChapter: KutilChapterId;
   campaignProgress: CampaignProgress;
   savedSummary: SavedArnakSummary | null;
   onChangeBoard: (b: TempleBoardId) => void;
   onChangeMode: (m: GameMode) => void;
   onChangeDifficulty: (d: number) => void;
+  onChangePlayerCount: (n: 2 | 3 | 4) => void;
+  onChangeSmartAiDifficulty: (d: SmartAiDifficulty) => void;
   onChangeChapter: (ch: KutilChapterId) => void;
   onResetCampaign: () => void;
   onStartNew: () => void;
   onResume: () => void;
   onDiscardSave: () => void;
 }
+
+const SMART_AI_PREVIEW: Array<{ name: string; persona: SmartAiPersona; color: string }> = [
+  { name: 'AI 알레나', persona: 'researcher', color: '#ef4444' },
+  { name: 'AI 브루노', persona: 'explorer', color: '#22c55e' },
+  { name: 'AI 클라라', persona: 'collector', color: '#eab308' },
+];
 
 const DIFF_LABELS: Record<number, string> = {
   0: '0 · 입문 (초록 5)',
@@ -37,12 +48,16 @@ export function LobbyScreen({
   boardId,
   mode,
   difficulty,
+  playerCount,
+  smartAiDifficulty,
   selectedChapter,
   campaignProgress,
   savedSummary,
   onChangeBoard,
   onChangeMode,
   onChangeDifficulty,
+  onChangePlayerCount,
+  onChangeSmartAiDifficulty,
   onChangeChapter,
   onResetCampaign,
   onStartNew,
@@ -80,9 +95,11 @@ export function LobbyScreen({
                 {savedSummary.boardId === 'bird' ? '새 사원' : '뱀 사원'} · {savedSummary.round}/5라운드 ·{' '}
                 {savedSummary.mode === 'campaign'
                   ? `캠페인 제${savedSummary.campaignChapter ?? 1}장`
-                  : savedSummary.mode === 'solo'
-                    ? `솔로 Lv.${savedSummary.difficulty}`
-                    : '2인 핫시트'}{' '}
+                  : savedSummary.mode === 'smart_ai'
+                    ? `스마트 AI ${savedSummary.playerCount ?? 2}인`
+                    : savedSummary.mode === 'solo'
+                      ? `공식 오토마 Lv.${savedSummary.difficulty}`
+                      : `${savedSummary.playerCount ?? 2}인 핫시트`}{' '}
                 · 우상 {savedSummary.idols}개
               </span>
             </div>
@@ -108,14 +125,22 @@ export function LobbyScreen({
             <Users size={14} />
             <span>플레이 모드</span>
           </div>
-          <div className="ak-seg-grid is-three">
+          <div className="ak-seg-grid is-two">
+            <button
+              type="button"
+              className={`ak-seg ${mode === 'smart_ai' ? 'is-active' : ''}`}
+              onClick={() => onChangeMode('smart_ai')}
+            >
+              <strong>🧠 스마트 AI 대전</strong>
+              <small>2~4인 풀-룰 수읽기 AI</small>
+            </button>
             <button
               type="button"
               className={`ak-seg ${mode === 'solo' ? 'is-active' : ''}`}
               onClick={() => onChangeMode('solo')}
             >
-              <strong>🤖 솔로 대전</strong>
-              <small>라이벌 AI 1:1</small>
+              <strong>🤖 공식 오토마</strong>
+              <small>원작 라이벌 1:1 · 일꾼 6명</small>
             </button>
             <button
               type="button"
@@ -130,11 +155,72 @@ export function LobbyScreen({
               className={`ak-seg ${mode === 'hotseat' ? 'is-active' : ''}`}
               onClick={() => onChangeMode('hotseat')}
             >
-              <strong>👥 2인 핫시트</strong>
-              <small>한 화면 교대</small>
+              <strong>👥 2~4인 핫시트</strong>
+              <small>한 화면 교대 플레이</small>
             </button>
           </div>
         </div>
+
+        {(mode === 'smart_ai' || mode === 'hotseat') && (
+          <div className="ak-lobby-block">
+            <div className="ak-block-title">
+              <Users size={14} />
+              <span>대전 인원 수 (원작 다인 보드 규격)</span>
+            </div>
+            <div className="ak-seg-grid is-three">
+              {([2, 3, 4] as const).map((cnt) => (
+                <button
+                  key={cnt}
+                  type="button"
+                  className={`ak-seg ${playerCount === cnt ? 'is-active' : ''}`}
+                  onClick={() => onChangePlayerCount(cnt)}
+                >
+                  <strong>{cnt}인전</strong>
+                  <small>{mode === 'smart_ai' ? `AI ${cnt - 1}명` : `로컬 ${cnt}명`}</small>
+                </button>
+              ))}
+            </div>
+            {mode === 'smart_ai' && (
+              <div className="ak-ai-roster">
+                {SMART_AI_PREVIEW.slice(0, playerCount - 1).map((ai) => (
+                  <span key={ai.name} className="ak-ai-chip" style={{ borderColor: ai.color }}>
+                    <em style={{ background: ai.color }} />
+                    <strong>{ai.name}</strong>
+                    <small>{PERSONA_LABELS_KO[ai.persona]} · {PERSONA_DESC_KO[ai.persona]}</small>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {mode === 'smart_ai' && (
+          <div className="ak-lobby-block">
+            <div className="ak-block-title">
+              <Shield size={14} />
+              <span>스마트 AI 두뇌 난이도</span>
+            </div>
+            <div className="ak-seg-grid is-three">
+              {(
+                [
+                  { id: 'easy', label: '쉬움', desc: '1수 탐색 · 가벼운 실수' },
+                  { id: 'normal', label: '보통', desc: '콤보 탐색 · 자가대전 AI' },
+                  { id: 'expert', label: '전문가', desc: '2턴 수읽기 · 학습 가중치' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`ak-seg ${smartAiDifficulty === opt.id ? 'is-active' : ''}`}
+                  onClick={() => onChangeSmartAiDifficulty(opt.id)}
+                >
+                  <strong>{opt.label}</strong>
+                  <small>{opt.desc}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {mode !== 'campaign' && (
           <div className="ak-lobby-block">
@@ -267,7 +353,9 @@ export function LobbyScreen({
           <span>
             {mode === 'campaign'
               ? `${activeChapterDef.titleKo} 시작하기`
-              : '모바일 탐험 시작하기'}
+              : mode === 'smart_ai'
+                ? `스마트 AI ${playerCount}인전 시작하기`
+                : '모바일 탐험 시작하기'}
           </span>
         </button>
       </div>

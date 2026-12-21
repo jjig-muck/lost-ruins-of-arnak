@@ -1,7 +1,9 @@
 // 〈아르낙의 잊혀진 유적〉 핵심 게임 타입 정의
 
 export type TempleBoardId = 'bird' | 'snake';
-export type GameMode = 'solo' | 'hotseat' | 'campaign';
+export type GameMode = 'solo' | 'smart_ai' | 'hotseat' | 'campaign';
+export type SmartAiDifficulty = 'easy' | 'normal' | 'expert';
+export type SmartAiPersona = 'researcher' | 'explorer' | 'collector';
 export type KutilChapterId = 1 | 2 | 3 | 4;
 
 export interface CampaignCarryOver {
@@ -227,6 +229,8 @@ export type TempleVariantId =
 export interface ResearchSpaceDef {
   fromSpaces: number[];
   twoPlayerTokens: number;
+  threePlayerTokens?: number;
+  fourPlayerTokens?: number;
   faceDown?: boolean;
 }
 
@@ -256,7 +260,9 @@ export interface BoardSlotSiteState {
   guardianId: string | null; // 현재 놓인 수호자
   idolIds: string[]; // 미발견 시 우상 보유 목록 (I단계 1개, II단계 2개)
   bonusItemCard?: CardInstance | null; // 캠페인 2장 I단계 보급 도구 카드
-  occupants: number[]; // 플레이어 인덱스 목록 (기본 캠프는 복수 가능할 때, 일반은 1명)
+  occupants: number[]; // 플레이어 인덱스 목록 (기본 캠프는 3~4인 개방 시 최대 2명)
+  /** 기본 캠프 최대 동시 점유 인원 (2인/차단=1, 3~4인 개방=2 · 2번째 입장은 신발 2개) */
+  maxOccupants?: number;
 }
 
 export interface RivalTileDef {
@@ -407,6 +413,9 @@ export interface PlayerState {
   index: number;
   name: string;
   color: PlayerColor;
+  isAi?: boolean;
+  aiPersona?: SmartAiPersona;
+  aiDifficulty?: SmartAiDifficulty;
   resources: Record<ResourceKey, number>;
   workersTotal: number;
   workersAvailable: number;
@@ -502,6 +511,7 @@ export interface ArnakGameState {
     sourceLabel: string;
   } | null;
   campaign: CampaignState | null;
+  smartAiDifficulty?: SmartAiDifficulty;
   phase: 'playing' | 'round_end' | 'game_over';
   logs: ActionLog[];
   seed: number;
