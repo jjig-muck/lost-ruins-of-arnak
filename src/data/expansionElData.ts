@@ -147,7 +147,7 @@ export const EL_ITEM_CARDS: ArnakCardDef[] = [
     travel: ['car'],
     isFreeAction: false,
     effectCode: 'el_sieve',
-    effectTextKo: '코인 1개 + 최대 2회 (카드 1장 드로우 후 1장 버림).',
+    effectTextKo: '코인 1개 + 최대 2회 (카드 1장 드로우 후 반드시 1장 버림).',
   },
   {
     id: 'el-1104',
@@ -225,7 +225,7 @@ export const EL_ITEM_CARDS: ArnakCardDef[] = [
     travel: ['ship'],
     isFreeAction: false,
     effectCode: 'el_crowbar',
-    effectTextKo: '시장 카드 1장을 추방·리필하고, 같은 종류(도구 -1코인 / 유물 -1나침반) 할인 구매합니다.',
+    effectTextKo: '시장 카드 1장을 추방·리필하고, 도구(-1코인) 또는 유물(-1나침반)을 할인 구매합니다.',
   },
   {
     id: 'el-1110',
@@ -385,7 +385,7 @@ export const EL_ARTIFACT_CARDS: ArnakCardDef[] = [
     travel: ['plane'],
     isFreeAction: false,
     effectCode: 'el_guardians_lute',
-    effectTextKo: '카드 1장 드로우 + 내 점유지 수호자 1마리를 무료 극복합니다.',
+    effectTextKo: '카드 1장 드로우 + 이미 사용한 수호자 축복 1개를 재준비합니다.',
   },
   {
     id: 'el-1204',
@@ -437,7 +437,7 @@ export const EL_ARTIFACT_CARDS: ArnakCardDef[] = [
     travel: ['plane'],
     isFreeAction: false,
     effectCode: 'el_divine_riders',
-    effectTextKo: '이번 라운드 동안 아무 수호자 축복을 [업그레이드1 + 화살촉1]로 사용할 수 있습니다.',
+    effectTextKo: '석판 2개 획득 + 이번 라운드 수호자 축복을 [⚡업그레이드1 + 화살촉1]로 사용 가능.',
   },
   {
     id: 'el-1209',

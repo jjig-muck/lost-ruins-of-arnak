@@ -128,7 +128,9 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
           (s) =>
             s.siteDefId !== null &&
             pc.allowedTiers.includes(s.tier) &&
+            (!pc.allowedSlotIds || pc.allowedSlotIds.includes(s.slotId)) &&
             (!pc.mustBeEmpty || s.occupants.length === 0) &&
+            (!pc.mustBeOccupied || s.occupants.length > 0) &&
             (!pc.onlyMyOccupied || s.occupants.includes(player.index)) &&
             (!pc.excludedSlotIds || !pc.excludedSlotIds.includes(s.slotId)),
         ).length
@@ -233,7 +235,21 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
 
         {pc.kind === 'discard_from_hand' && (
           <div className="ak-choice-body">
-            <p>버릴 카드를 손패에서 1장 선택하세요.</p>
+            <p>
+              버릴 카드를 손패에서 1장 선택하세요.
+              {pc.thenReward?.draw ? (
+                <span className="ak-deck-rem-pill">내 덱 잔여: {player.deck.length}장</span>
+              ) : null}
+            </p>
+            {pc.thenReward?.draw && player.deck.length < pc.thenReward.draw && (
+              <div className="ak-warn-box">
+                <span>
+                  ⚠ 현재 덱에 <strong>{player.deck.length}장</strong>만 남아 최대{' '}
+                  <strong>{player.deck.length}장</strong>만 드로우됩니다. 아르낙 원작 규칙상
+                  라운드 중에는 버린/사용한 카드를 다시 섞지 않습니다.
+                </span>
+              </div>
+            )}
             <div className="ak-choice-grid">
               {player.hand.map((c) => {
                 const def = ALL_CARD_DEFS[c.defId];
@@ -332,7 +348,7 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
             <p>골드 등급으로 승급할 조수를 선택하세요.</p>
             <div className="ak-choice-grid">
               {player.assistants.map((a, idx) => {
-                if (a.gold) return null;
+                if (a.gold || (pc.excludeAssistantDefId && a.defId === pc.excludeAssistantDefId)) return null;
                 const def = ASSISTANT_MAP[a.defId];
                 return (
                   <button
@@ -356,7 +372,9 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
             (s) =>
               s.siteDefId !== null &&
               pc.allowedTiers.includes(s.tier) &&
+              (!pc.allowedSlotIds || pc.allowedSlotIds.includes(s.slotId)) &&
               (!pc.mustBeEmpty || s.occupants.length === 0) &&
+              (!pc.mustBeOccupied || s.occupants.length > 0) &&
               (!pc.onlyMyOccupied || s.occupants.includes(player.index)) &&
               (!pc.excludedSlotIds || !pc.excludedSlotIds.includes(s.slotId)),
           );
@@ -401,8 +419,10 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
         })()}
 
         {pc.kind === 'relocate_worker' && (() => {
-          const myWorkerSites = Object.values(state.boardSites).filter((s) =>
-            s.occupants.includes(player.index),
+          const myWorkerSites = Object.values(state.boardSites).filter(
+            (s) =>
+              s.occupants.includes(player.index) &&
+              (!pc.fromAllowedTiers || pc.fromAllowedTiers.includes(s.tier)),
           );
           const activeFromSlotId = myWorkerSites.some((s) => s.slotId === selectedFromSlotId)
             ? selectedFromSlotId
@@ -410,6 +430,7 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
           const targets = Object.values(state.boardSites).filter(
             (s) =>
               s.siteDefId !== null &&
+              s.slotId !== activeFromSlotId &&
               pc.allowedTiers.includes(s.tier) &&
               (!pc.mustBeEmpty || s.occupants.length === 0) &&
               (!pc.noGuardian || s.guardianId === null),
@@ -1401,6 +1422,31 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
                   </button>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {pc.kind === 'el_sieve_step' && (
+          <div className="ak-choice-body">
+            <p>
+              [사금 체] 카드 1장을 뽑고 1장을 반드시 버리시겠습니까? (남은 횟수: {pc.remainingSteps}회)
+              <span className="ak-deck-rem-pill">내 덱 잔여: {player.deck.length}장</span>
+            </p>
+            {player.deck.length === 0 && (
+              <div className="ak-warn-box">
+                <span>
+                  ⚠ 덱에 남은 카드가 0장입니다. 지금 실행하면 뽑지 못하고 손패 1장만 버리게 됩니다. (라운드 중 리셔플 없음)
+                </span>
+              </div>
+            )}
+            <div className="ak-choice-opt-col">
+              <button
+                type="button"
+                className="ak-btn ak-btn-primary ak-full-btn"
+                onClick={() => onResolve({ optionId: 'do_sieve' })}
+              >
+                1장 드로우 후 1장 버리기
+              </button>
             </div>
           </div>
         )}

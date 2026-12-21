@@ -350,10 +350,11 @@ export function applyElCardEffect(
   card: CardInstance,
   def: ArnakCardDef,
   helpers: {
-    drawCards: (p: PlayerState, n: number) => CardInstance[];
+    drawCards: (p: PlayerState, n: number, st?: ArnakGameState) => CardInstance[];
     openExileExcluding: (s: ArnakGameState, pIdx: number, label: string, exUid: string) => void;
     grantBundle: (s: ArnakGameState, pIdx: number, bundle: Record<string, unknown>, label: string) => void;
     enqueue: (s: ArnakGameState, choice: PendingChoice) => void;
+    getMaxAssistants: (s: ArnakGameState) => number;
   },
 ): boolean {
   const player = state.players[playerIndex];
@@ -372,7 +373,7 @@ export function applyElCardEffect(
       }
       return true;
     case 'el_goat':
-      helpers.drawCards(player, 1);
+      helpers.drawCards(player, 1, state);
       state.pendingDigDiscount = {
         travelDiscount: ['boot'],
         compassDiscount: 0,
@@ -381,22 +382,11 @@ export function applyElCardEffect(
       return true;
     case 'el_sieve':
       player.resources.coin += 1;
-      helpers.drawCards(player, 1);
-      if (player.hand.length > 0) {
-        helpers.enqueue(state, {
-          kind: 'discard_from_hand',
-          count: 1,
-          optional: true,
-          sourceLabel: `${def.nameKo} (1차 교환)`,
-          thenReward: { draw: 1 },
-          thenPendingChoice: {
-            kind: 'discard_from_hand',
-            count: 1,
-            optional: false,
-            sourceLabel: `${def.nameKo} (2차 버리기)`,
-          },
-        });
-      }
+      helpers.enqueue(state, {
+        kind: 'el_sieve_step',
+        remainingSteps: 2,
+        sourceLabel: def.nameKo,
+      });
       return true;
     case 'el_shovel':
       helpers.enqueue(state, {
@@ -404,6 +394,7 @@ export function applyElCardEffect(
         cardKind: 'artifact',
         discount: 2,
         includeDeckTop: false,
+        exileAfterResolve: true,
         sourceLabel: def.nameKo,
       });
       return true;
@@ -488,22 +479,32 @@ export function applyElCardEffect(
         appendElLog(state, playerIndex, `[${def.nameKo}] 시장에 사용할 도구가 없습니다.`, 'warn');
       }
       return true;
-    case 'el_cat':
+    case 'el_cat': {
       player.resources.coin += 1;
-      helpers.enqueue(state, {
-        kind: 'activate_site_free',
-        allowedTiers: ['basic'],
-        mustBeEmpty: false,
-        times: 1,
-        sourceLabel: def.nameKo,
-      });
+      const hasOccupiedBasic = Object.values(state.boardSites).some(
+        (s) => s.tier === 'basic' && s.siteDefId !== null && s.occupants.length > 0,
+      );
+      if (hasOccupiedBasic) {
+        helpers.enqueue(state, {
+          kind: 'activate_site_free',
+          allowedTiers: ['basic'],
+          mustBeEmpty: false,
+          mustBeOccupied: true,
+          times: 1,
+          sourceLabel: def.nameKo,
+        });
+      } else {
+        appendElLog(state, playerIndex, `[${def.nameKo}] 점유된 기본 발굴지가 없어 코인만 받았습니다.`, 'info');
+      }
       return true;
+    }
     case 'el_airship':
       player.resources.compass += 2;
       return true;
     case 'el_hammock':
       helpers.enqueue(state, {
         kind: 'relocate_worker',
+        fromAllowedTiers: ['level1'],
         allowedTiers: ['basic'],
         mustBeEmpty: true,
         sourceLabel: def.nameKo,
@@ -518,42 +519,67 @@ export function applyElCardEffect(
         sourceLabel: def.nameKo,
       });
       return true;
-    case 'el_camera':
-      helpers.enqueue(state, {
-        kind: 'activate_site_free',
-        allowedTiers: ['level1'],
-        mustBeEmpty: false,
-        times: 1,
-        sourceLabel: def.nameKo,
-      });
+    case 'el_camera': {
+      const topRow = ['l1-1', 'l1-2', 'l1-3', 'l1-4'];
+      const botRow = ['l1-5', 'l1-6', 'l1-7', 'l1-8'];
+      const inTop = topRow.some((id) => state.boardSites[id]?.occupants.includes(playerIndex));
+      const inBot = botRow.some((id) => state.boardSites[id]?.occupants.includes(playerIndex));
+      const allowedSlotIds: string[] = [];
+      if (inTop) allowedSlotIds.push(...topRow.filter((id) => state.boardSites[id]?.siteDefId !== null));
+      if (inBot) allowedSlotIds.push(...botRow.filter((id) => state.boardSites[id]?.siteDefId !== null));
+      if (allowedSlotIds.length > 0) {
+        helpers.enqueue(state, {
+          kind: 'activate_site_free',
+          allowedTiers: ['level1'],
+          mustBeEmpty: false,
+          allowedSlotIds,
+          times: 1,
+          sourceLabel: def.nameKo,
+        });
+      } else {
+        appendElLog(state, playerIndex, `[${def.nameKo}] 내 일꾼이 있는 줄에 공개된 I단계 발굴지가 없습니다.`, 'warn');
+      }
       return true;
+    }
     // 유물 11장
     case 'el_cape_of_dawn':
       if (player.playArea.filter((c) => c.uid !== card.uid).length === 0) {
-        helpers.drawCards(player, 2);
+        helpers.drawCards(player, 2, state);
       } else {
         player.resources.coin += 3;
       }
       return true;
-    case 'el_friendship_medallion':
-      if (player.assistants.length < 2) {
-        helpers.enqueue(state, { kind: 'hire_assistant', sourceLabel: def.nameKo });
-      }
-      if (player.assistants.some((a) => !a.gold)) {
+    case 'el_friendship_medallion': {
+      const hasSilver = player.assistants.some((a) => !a.gold);
+      const canHire = player.assistants.length < helpers.getMaxAssistants(state);
+      // 원작: 서로 다른 조수 1명 고용 + 1명 업그레이드 (기존 실버 조수 먼저 업그레이드 후 신규 고용)
+      if (hasSilver) {
         helpers.enqueue(state, { kind: 'upgrade_assistant', sourceLabel: def.nameKo });
       }
-      return true;
-    case 'el_guardians_lute':
-      helpers.drawCards(player, 1);
-      if (Object.values(state.boardSites).some((s) => s.guardianId && s.occupants.includes(playerIndex))) {
-        helpers.enqueue(state, {
-          kind: 'overcome_guardian_free',
-          requireUnoccupiedByOthers: false,
-          requireMyOccupied: true,
-          sourceLabel: def.nameKo,
-        });
+      if (canHire) {
+        helpers.enqueue(state, { kind: 'hire_assistant', sourceLabel: def.nameKo });
+      }
+      if (!hasSilver && !canHire) {
+        appendElLog(state, playerIndex, `[${def.nameKo}] 고용하거나 업그레이드할 조수가 없습니다.`, 'warn');
       }
       return true;
+    }
+    case 'el_guardians_lute': {
+      helpers.drawCards(player, 1, state);
+      const usedGuard = player.overcomeGuardians.find((g) => g.boonUsed);
+      if (usedGuard) {
+        usedGuard.boonUsed = false;
+        appendElLog(
+          state,
+          playerIndex,
+          `[${def.nameKo}] 수호자 [${GUARDIAN_MAP[usedGuard.defId]?.nameKo ?? usedGuard.defId}] 축복을 재준비했습니다!`,
+          'good',
+        );
+      } else {
+        appendElLog(state, playerIndex, `[${def.nameKo}] 재준비할 소진된 수호자 축복이 없습니다.`, 'info');
+      }
+      return true;
+    }
     case 'el_cursed_idol':
       player.discard.push({ uid: `fear-cursed-${state.logs.length}`, defId: 'fear' });
       helpers.enqueue(state, {
@@ -574,7 +600,7 @@ export function applyElCardEffect(
       }
       return true;
     case 'el_rod_of_division':
-      helpers.drawCards(player, 2);
+      helpers.drawCards(player, 2, state);
       if (player.hand.length > 0) {
         helpers.enqueue(state, {
           kind: 'discard_from_hand',
@@ -586,8 +612,14 @@ export function applyElCardEffect(
       }
       return true;
     case 'el_divine_riders':
+      player.resources.tablet += 2;
       player.divineRidersThisRound = true;
-      helpers.grantBundle(state, playerIndex, { upgrade: 1, arrowhead: 1 }, def.nameKo);
+      appendElLog(
+        state,
+        playerIndex,
+        `[${def.nameKo}] 석판 +2! 이번 라운드 수호자 축복을 [업그레이드1+화살촉1]로 사용 가능합니다.`,
+        'good',
+      );
       return true;
     case 'el_pedestal': {
       const usedIdx = player.idolSlotsUsed.findIndex(Boolean);
@@ -596,7 +628,7 @@ export function applyElCardEffect(
         player.idolsOnBoard -= 1;
         player.resources.coin += 3;
       } else {
-        player.resources.coin += 3;
+        appendElLog(state, playerIndex, `[${def.nameKo}] 슬롯에 배치된 우상이 없습니다.`, 'warn');
       }
       return true;
     }
@@ -612,6 +644,7 @@ export function applyElCardEffect(
     case 'el_pathfinders_hat':
       helpers.enqueue(state, {
         kind: 'relocate_worker',
+        fromAllowedTiers: ['basic'],
         allowedTiers: ['basic'],
         mustBeEmpty: true,
         sourceLabel: def.nameKo,

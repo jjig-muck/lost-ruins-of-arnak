@@ -1931,6 +1931,233 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
       assert.ok(scores[0].total >= 15, `${boardId} 최고 점수가 비정상적으로 낮습니다: ${scores[0].total}`);
     }
   });
+
+  // =====================================================================
+  // 등반 로프(덱 부족 드로우 규칙) & 전체 도구·유물 감사 수정 검증 (66~71)
+  // =====================================================================
+  it('66. 등반 로프(item-29): 덱 2장 이상이면 정상 2드로우, 덱 0장이면 원작대로 리셔플 없이 0장 드로우 & 안내 로그 기록', () => {
+    const s = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 6601 });
+    const p = s.players[0];
+    p.hand = [
+      { uid: 'rope-1', defId: 'item-29' },
+      { uid: 'disc-1', defId: 'fear' },
+    ];
+    p.deck = [
+      { uid: 'dk-1', defId: 'starter-funding-car' },
+      { uid: 'dk-2', defId: 'starter-explore-ship' },
+    ];
+    const play1 = executePlayCard(s, 'rope-1');
+    assert.equal(play1.ok, true, play1.error);
+    assert.equal(play1.state.pendingChoice?.kind, 'discard_from_hand');
+    const res1 = resolvePendingChoice(play1.state, { cardUid: 'disc-1' });
+    assert.equal(res1.ok, true, res1.error);
+    assert.equal(res1.state.players[0].hand.length, 2, '덱 2장 이상이면 2장 드로우되어야 합니다.');
+    assert.equal(res1.state.players[0].deck.length, 0);
+
+    // 덱 0장 상태에서 등반 로프 재사용 → 버린/플레이 카드 리셔플 없이 0장 드로우 + 안내 로그 기록
+    const s2 = cloneArnakState(s);
+    s2.players[0].deck = [];
+    s2.players[0].discard = [{ uid: 'dis-old', defId: 'starter-funding-ship' }];
+    s2.players[0].playArea = [{ uid: 'pa-old', defId: 'starter-explore-car' }];
+    const play2 = executePlayCard(s2, 'rope-1');
+    assert.equal(play2.ok, true, play2.error);
+    const res2 = resolvePendingChoice(play2.state, { cardUid: 'disc-1' });
+    assert.equal(res2.ok, true, res2.error);
+    assert.equal(res2.state.players[0].hand.length, 0, '아르낙 원작 규칙: 라운드 중 리셔플 없이 0장 드로우');
+    assert.ok(
+      res2.state.logs.some((l) => l.message.includes('라운드 중 리셔플 없음')),
+      '덱 부족 안내 로그가 기록되어야 합니다.',
+    );
+  });
+
+  it('67. 수호자의 류트(el-1203) 1드로우+축복 재준비 & 신성한 기수(el-1207) 석판+2+축복 변형', () => {
+    const s = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 6701,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+    });
+    const p = s.players[0];
+    p.resources.tablet = 5;
+    p.overcomeGuardians = [{ defId: 'guardian-1', boonUsed: true }];
+    p.hand = [{ uid: 'lute', defId: 'el-1203' }];
+    p.deck = [{ uid: 'dk', defId: 'starter-funding-car' }];
+    const luteRes = executePlayCard(s, 'lute');
+    assert.equal(luteRes.ok, true, luteRes.error);
+    assert.equal(luteRes.state.players[0].hand.length, 1);
+    assert.equal(luteRes.state.players[0].overcomeGuardians[0].boonUsed, false);
+
+    // 신성한 기수: 즉시 석판 +2 + 이번 라운드 수호자 축복 변형 플래그
+    const s2 = cloneArnakState(s);
+    s2.players[0].resources.tablet = 1;
+    s2.players[0].resources.arrowhead = 0;
+    s2.players[0].hand = [{ uid: 'riders', defId: 'el-1207' }];
+    const ridersRes = executePlayCard(s2, 'riders');
+    assert.equal(ridersRes.ok, true, ridersRes.error);
+    assert.equal(ridersRes.state.players[0].resources.tablet, 2, '석판 1 지불 후 +2 = 2');
+    assert.equal(ridersRes.state.players[0].resources.arrowhead, 0, '즉시 화살촉 지급이 아니라 축복 사용 시 발동');
+    assert.equal(ridersRes.state.players[0].divineRidersThisRound, true);
+  });
+
+  it('68. 야전 삽(el-1104)으로 유물 구매 시 효과 해결 후 해당 유물이 추방된다', () => {
+    const s = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 6801,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+    });
+    const p = s.players[0];
+    p.resources.compass = 10;
+    s.market[0] = { uid: 'art-target', defId: 'artifact-2' }; // 효과 즉시 종료되는 단순 유물
+    p.hand = [{ uid: 'shovel', defId: 'el-1104' }];
+    const play = executePlayCard(s, 'shovel');
+    assert.equal(play.ok, true, play.error);
+    assert.equal(play.state.pendingChoice?.kind, 'buy_with_discount');
+    if (play.state.pendingChoice?.kind === 'buy_with_discount') {
+      assert.equal(play.state.pendingChoice.exileAfterResolve, true);
+    }
+    const buy = resolvePendingChoice(play.state, { marketIndex: 0 });
+    assert.equal(buy.ok, true, buy.error);
+    assert.ok(buy.state.exilePile.some((c) => c.uid === 'art-target'), '야전 삽 구매 유물은 추방되어야 합니다.');
+    assert.ok(!buy.state.players[0].playArea.some((c) => c.uid === 'art-target'));
+  });
+
+  it('69. 검은 고양이(점유 기본), 카메라(같은 줄 I단계), 해먹/길잡이 모자(출발 등급) 필터가 정확하다', () => {
+    const s = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 6901,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+    });
+    s.boardSites['basic-1'].occupants = [1];
+    s.boardSites['l1-1'].siteDefId = 'site-l10-1';
+    s.boardSites['l1-1'].occupants = [0];
+    s.boardSites['l1-2'].siteDefId = 'site-l10-2'; // 같은 상단 줄
+    s.boardSites['l1-5'].siteDefId = 'site-l10-3'; // 다른 하단 줄
+
+    // 검은 고양이: basic-1만 허용, 빈 basic-2 거부
+    s.players[0].hand = [{ uid: 'cat', defId: 'el-1114' }];
+    const cat = executePlayCard(s, 'cat');
+    assert.equal(cat.ok, true, cat.error);
+    assert.equal(resolvePendingChoice(cat.state, { slotId: 'basic-2' }).ok, false);
+    assert.equal(resolvePendingChoice(cat.state, { slotId: 'basic-1' }).ok, true);
+
+    // 카메라: 상단 줄(l1-1, l1-2)만 허용, 하단 줄(l1-5) 거부
+    const sCam = cloneArnakState(s);
+    sCam.players[0].hand = [{ uid: 'cam', defId: 'el-1118' }];
+    const cam = executePlayCard(sCam, 'cam');
+    assert.equal(cam.ok, true, cam.error);
+    assert.equal(resolvePendingChoice(cam.state, { slotId: 'l1-5' }).ok, false);
+    assert.equal(resolvePendingChoice(cam.state, { slotId: 'l1-2' }).ok, true);
+
+    // 해먹: l1-1 출발 → basic-2 이동 허용
+    const sHam = cloneArnakState(s);
+    sHam.players[0].hand = [{ uid: 'ham', defId: 'el-1116' }];
+    const ham = executePlayCard(sHam, 'ham');
+    assert.equal(ham.ok, true, ham.error);
+    assert.equal(resolvePendingChoice(ham.state, { fromSlotId: 'l1-1', slotId: 'basic-2' }).ok, true);
+
+    // 길잡이의 모자: 기본 발굴지에 내 일꾼이 없으므로 차단
+    const sHat = cloneArnakState(s);
+    sHat.players[0].resources.tablet = 2;
+    sHat.players[0].hand = [{ uid: 'hat', defId: 'el-1211' }];
+    assert.equal(executePlayCard(sHat, 'hat').ok, false);
+  });
+
+  it('70. 고대 받침대(슬롯 우상 필수), 사금 체(필수 버림), 쇠지렛대(도구/유물 양쪽 선택) 원작 동작 검증', () => {
+    const s = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 7001,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+    });
+    // 고대 받침대: 슬롯 우상 0개면 차단, 1개 있으면 제거+코인3
+    s.players[0].resources.tablet = 2;
+    s.players[0].hand = [{ uid: 'ped', defId: 'el-1209' }];
+    assert.equal(executePlayCard(s, 'ped').ok, false);
+    s.players[0].idolsOnBoard = 1;
+    s.players[0].idolSlotsUsed = [true, false, false, false];
+    const pedOk = executePlayCard(s, 'ped');
+    assert.equal(pedOk.ok, true, pedOk.error);
+    assert.equal(pedOk.state.players[0].idolsOnBoard, 0);
+    assert.equal(pedOk.state.players[0].resources.coin, s.players[0].resources.coin + 3);
+
+    // 사금 체: el_sieve_step 실행 시 1드로우 후 필수 버림(optional=false)
+    const sSieve = cloneArnakState(s);
+    sSieve.players[0].hand = [{ uid: 'sv', defId: 'el-1103' }];
+    sSieve.players[0].deck = [{ uid: 'd1', defId: 'fear' }];
+    const sv1 = executePlayCard(sSieve, 'sv');
+    assert.equal(sv1.ok, true, sv1.error);
+    assert.equal(sv1.state.pendingChoice?.kind, 'el_sieve_step');
+    const svStep = resolvePendingChoice(sv1.state, { optionId: 'do_sieve' });
+    assert.equal(svStep.ok, true, svStep.error);
+    assert.equal(svStep.state.pendingChoice?.kind, 'discard_from_hand');
+    if (svStep.state.pendingChoice?.kind === 'discard_from_hand') {
+      assert.equal(svStep.state.pendingChoice.optional, false);
+    }
+
+    // 쇠지렛대: 시장 카드 추방 후 도구/유물 양쪽 선택지 오픈
+    const sCrow = cloneArnakState(s);
+    sCrow.players[0].hand = [{ uid: 'cr', defId: 'el-1109' }];
+    const cr1 = executePlayCard(sCrow, 'cr');
+    assert.equal(cr1.ok, true, cr1.error);
+    assert.equal(cr1.state.pendingChoice?.kind, 'el_exile_market_card');
+    const cr2 = resolvePendingChoice(cr1.state, { marketIndex: 0 });
+    assert.equal(cr2.ok, true, cr2.error);
+    assert.equal(cr2.state.pendingChoice?.kind, 'choose_binary_option');
+    if (cr2.state.pendingChoice?.kind === 'choose_binary_option') {
+      assert.ok(cr2.state.pendingChoice.options.some((o) => o.id === 'crowbar_buy_item'));
+      assert.ok(cr2.state.pendingChoice.options.some((o) => o.id === 'crowbar_buy_artifact'));
+    }
+  });
+
+  it('71. 기본+확장 전체 도구·유물 104장 전수 스모크 테스트 (예외·미처리 0건)', () => {
+    const itemsAndArts = Object.values(ALL_CARD_DEFS).filter(
+      (d) => d.kind === 'item' || d.kind === 'artifact',
+    );
+    assert.equal(itemsAndArts.length, 104, `도구+유물 총 104장이어야 합니다 (현재 ${itemsAndArts.length})`);
+    for (const def of itemsAndArts) {
+      const s = createInitialGame({
+        boardId: 'bird',
+        mode: 'hotseat',
+        playerCount: 2,
+        seed: 7101,
+        expansions: { expeditionLeaders: true, redMoonStaff: false },
+        playerLeaders: ['professor', 'captain'],
+      });
+      const p = s.players[0];
+      p.resources = { coin: 10, compass: 10, tablet: 10, arrowhead: 10, jewel: 10 };
+      p.idolsOnBoard = 2;
+      p.idolSlotsUsed = [true, false, false, false];
+      p.glassTier = 4;
+      p.bookTier = 2;
+      p.workersAvailable = 1;
+      p.assistants = [{ defId: 'assistant-1', gold: false, exhausted: true }];
+      p.overcomeGuardians = [{ defId: 'guardian-1', boonUsed: true }];
+      s.boardSites['basic-1'].occupants = [0];
+      s.boardSites['l1-1'].siteDefId = 'site-l10-1';
+      s.boardSites['l1-1'].occupants = [0];
+      s.boardSites['l1-1'].guardianId = 'guardian-1';
+      s.boardSites['l1-2'].siteDefId = 'site-l10-2';
+      s.exilePile.push({ uid: 'ex-it', defId: 'item-5' });
+      p.hand = [
+        { uid: 'target-card', defId: def.id },
+        { uid: 'h1', defId: 'starter-funding-car' },
+        { uid: 'h2', defId: 'fear' },
+      ];
+      p.deck = [
+        { uid: 'd1', defId: 'starter-funding-car' },
+        { uid: 'd2', defId: 'starter-explore-ship' },
+        { uid: 'd3', defId: 'item-1' },
+      ];
+      const res = executePlayCard(s, 'target-card');
+      assert.equal(res.ok, true, `${def.id} (${def.nameKo}) 실행 실패: ${res.error}`);
+    }
+  });
 });
 
 function ALL_SITE_DEFS_TEST_LOOKUP(id: string | null) {

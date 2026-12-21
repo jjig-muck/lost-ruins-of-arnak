@@ -166,6 +166,13 @@ export function MobileHandDock({
           {campAlertCount > 0 && <em className="ak-qbadge">{campAlertCount}</em>}
         </button>
 
+        <span
+          className={`ak-deck-chip ${player.deck.length === 0 ? 'is-empty' : ''}`}
+          title="내 덱에 남은 카드 수 (아르낙 규칙: 라운드 중 리셔플 없음)"
+        >
+          덱 {player.deck.length}장
+        </span>
+
         <button
           type="button"
           className="ak-qbtn"

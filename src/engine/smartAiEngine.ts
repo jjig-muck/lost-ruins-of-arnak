@@ -419,7 +419,9 @@ function resolveAllPendingChoicesForAi(
           (s) =>
             s.siteDefId !== null &&
             pc.allowedTiers.includes(s.tier) &&
+            (!pc.allowedSlotIds || pc.allowedSlotIds.includes(s.slotId)) &&
             (!pc.mustBeEmpty || s.occupants.length === 0) &&
+            (!pc.mustBeOccupied || s.occupants.length > 0) &&
             (!pc.onlyMyOccupied || s.occupants.includes(playerIndex)) &&
             (!pc.excludedSlotIds || !pc.excludedSlotIds.includes(s.slotId)),
         );
@@ -458,7 +460,11 @@ function resolveAllPendingChoicesForAi(
       }
 
       case 'relocate_worker': {
-        const mySites = Object.values(state.boardSites).filter((s) => s.occupants.includes(playerIndex));
+        const mySites = Object.values(state.boardSites).filter(
+          (s) =>
+            s.occupants.includes(playerIndex) &&
+            (!pc.fromAllowedTiers || pc.fromAllowedTiers.includes(s.tier)),
+        );
         const targets = Object.values(state.boardSites).filter(
           (s) =>
             s.siteDefId !== null &&
@@ -468,6 +474,7 @@ function resolveAllPendingChoicesForAi(
         );
         for (const from of mySites) {
           for (const to of targets.slice(0, 8)) {
+            if (from.slotId === to.slotId) continue;
             payloads.push({ fromSlotId: from.slotId, slotId: to.slotId });
           }
         }
@@ -665,6 +672,11 @@ function resolveAllPendingChoicesForAi(
           if (pile >= 3) payloads.push({ optionId: '3' });
           if (pile >= 2) payloads.push({ optionId: '2' });
         }
+        payloads.push({ skip: true });
+        break;
+
+      case 'el_sieve_step':
+        if (player.deck.length > 0) payloads.push({ optionId: 'do_sieve' });
         payloads.push({ skip: true });
         break;
 

@@ -396,6 +396,7 @@ export type PendingChoice =
     }
   | {
       kind: 'upgrade_assistant';
+      excludeAssistantDefId?: string;
       sourceLabel: string;
     }
   | {
@@ -406,6 +407,8 @@ export type PendingChoice =
       kind: 'activate_site_free';
       allowedTiers: Array<'basic' | 'level1' | 'level2'>;
       mustBeEmpty: boolean;
+      mustBeOccupied?: boolean;
+      allowedSlotIds?: string[];
       times?: number;
       excludedSlotIds?: string[];
       onlyMyOccupied?: boolean;
@@ -420,6 +423,7 @@ export type PendingChoice =
       includeDeckTop: boolean;
       toHand?: boolean;
       toDeckTop?: boolean;
+      exileAfterResolve?: boolean;
       sourceLabel: string;
     }
   | {
@@ -431,6 +435,7 @@ export type PendingChoice =
     }
   | {
       kind: 'relocate_worker';
+      fromAllowedTiers?: Array<'basic' | 'level1' | 'level2'>;
       allowedTiers: Array<'basic' | 'level1' | 'level2'>;
       mustBeEmpty: boolean;
       noGuardian?: boolean;
@@ -548,6 +553,11 @@ export type PendingChoice =
     }
   | {
       kind: 'el_swap_archive_artifact';
+      sourceLabel: string;
+    }
+  | {
+      kind: 'el_sieve_step';
+      remainingSteps: number;
       sourceLabel: string;
     };
 
