@@ -233,6 +233,11 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
               ? state.siteL2Deck
               : state.siteL1Deck;
           candidate.siteDefId = deck.shift() ?? null;
+          // 캠페인 2장 I단계 미개척지에 놓인 보급 도구를 라이벌이 개척 시 보드에서 제거
+          if (candidate.bonusItemCard) {
+            state.exilePile.push(candidate.bonusItemCard);
+            candidate.bonusItemCard = null;
+          }
           if (candidate.idolIds.length > 0) {
             state.rival.idolTypes ??= [];
             for (const iId of candidate.idolIds) {

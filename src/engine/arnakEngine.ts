@@ -128,7 +128,9 @@ export function getMaxAssistants(state: ArnakGameState): number {
   if (
     state.mode === 'campaign' &&
     state.campaign &&
-    (state.campaign.chapterId >= 3 || state.campaign.rescuedAssistantDefId !== null)
+    (state.campaign.chapterId >= 3 ||
+      state.campaign.rescuedAssistantDefId !== null ||
+      (state.campaign.chapterId === 2 && state.campaign.triggeredStoryTiers.includes(4)))
   ) {
     return 3;
   }
@@ -238,6 +240,11 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
   const siteL2Deck = shuffle(SITE_L2_DEFS.map((s) => s.id), rng);
   const guardianDeck = shuffle(GUARDIAN_DEFS.map((g) => g.id), rng);
   const idolDeck = shuffle(IDOL_DEFS.map((x) => x.id), rng);
+  // 캠페인 2챕터(생존자): I단계에 우상 대신 보급 도구가 배치되므로 시작 시 상자 우상 1개 지급
+  if (campaignChapter === 2) {
+    idolDeck.shift();
+    players[0].idolsOnBoard = 1;
+  }
   const resTokens = shuffle(RESEARCH_BONUS_DEFS.map((r) => r.id), rng);
   // 조수 12종 배치 (뱀 사원은 4단계 구출 조수 더미 2명 분리, 나머지를 하단 3더미로 분배)
   const asstIds = shuffle(ASSISTANT_DEFS.map((a) => a.id), rng);
@@ -433,7 +440,7 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
     state,
     0,
     chapterDef
-      ? `〈쿠틸 교수 수색〉 ${chapterDef.titleKo} 시작! (${boardId === 'bird' ? '새 사원' : '뱀 사원'} · 난이도 ${difficulty})`
+      ? `〈쿠틸 교수 수색〉 ${chapterDef.titleKo} 시작! (${boardId === 'bird' ? '새 사원' : '뱀 사원'} · 난이도 ${difficulty}${campaignChapter === 2 ? ' · 시작 상자 우상 +1' : ''})`
       : `1라운드가 시작되었습니다. (${boardId === 'bird' ? '새 사원' : '뱀 사원'}${mode === 'solo' ? ` · 솔로 난이도 ${difficulty}` : ''})`,
     'info',
   );
@@ -2238,6 +2245,9 @@ function advanceResearchInternal(
     if (!costOpt.idol) spendResources(player, costOpt, discount);
   }
 
+  const isCampaign2Rescue =
+    state.mode === 'campaign' && state.campaign?.chapterId === 2 && nextTier === 4;
+
   if (track === 'glass') {
     player.glassTier = nextTier;
     player.glassSpace = costIndex;
@@ -2249,8 +2259,8 @@ function advanceResearchInternal(
       const vp = TEMPLE_REACH_VP[player.templeReachOrder];
       addLog(state, playerIndex, `잃어버린 사원 정상 도달! (${vp} VP)`, 'vp');
     }
-    // 뱀 사원 돋보기 4단계: 연구 트랙 구출 조수 더미에서 고용 (피로 상태)
-    if (state.boardId === 'snake' && nextTier === 4) {
+    // 뱀 사원 돋보기 4단계: 연구 트랙 구출 조수 더미에서 고용 (캠페인 2장은 스토리 마커에서 통합 1회 처리)
+    if (state.boardId === 'snake' && nextTier === 4 && !isCampaign2Rescue) {
       if (
         (state.snakeTrackAssistants?.length ?? 0) > 0 &&
         player.assistants.length < getMaxAssistants(state)
@@ -2263,7 +2273,7 @@ function advanceResearchInternal(
       } else {
         addLog(state, playerIndex, '구출할 조수가 남아 있지 않거나 조수 한도에 도달했습니다.', 'info');
       }
-    } else {
+    } else if (!isCampaign2Rescue) {
       grantResourceBundle(state, playerIndex, tierDef.glassReward, '연구 보상');
     }
   } else {
@@ -2354,9 +2364,11 @@ function advanceResearchInternal(
         state.campaign.campaignBonusVp += 10;
       }
       if (marker.rescueAssistant && player.assistants.length < getMaxAssistants(state)) {
-        // 2챕터 생존자 구출: 공급처 조수 1명 선택 모달 오픈
+        const hasSnakeTrackAsst = (state.snakeTrackAssistants?.length ?? 0) > 0;
+        // 2챕터 생존자 구출: 뱀 사원 트랙 구출 조수가 남아있으면 거기서, 비었으면 공급처에서 1명만 구출
         enqueuePendingChoice(state, {
           kind: 'hire_assistant',
+          fromSnakeTrack: hasSnakeTrackAsst ? true : undefined,
           isFree: true,
           sourceLabel: '생존 조종사 구출',
         });
@@ -2771,6 +2783,7 @@ export function resolvePendingChoice(
         const asstId = list.splice(pickIdx, 1)[0];
         if (!asstId) {
           state.pendingChoice = null;
+          popNextPendingChoice(state);
           return { ok: true, state };
         }
         // 일반 뱀 사원 4단계 구출 조수는 피로(소진) 상태로 합류

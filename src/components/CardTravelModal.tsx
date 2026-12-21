@@ -261,6 +261,18 @@ export function CardTravelModal({
             </button>
           </div>
           <div className="ak-sheet-body">
+            {state.pendingChoice && (
+              <div className="ak-warn-box">
+                <ShieldAlert size={14} />
+                <span>진행 중인 선택 효과부터 완료해야 연구를 진행할 수 있습니다.</span>
+              </div>
+            )}
+            {state.mainActionUsedThisTurn && !state.pendingChoice && (
+              <div className="ak-warn-box">
+                <ShieldAlert size={14} />
+                <span>이번 턴의 주요 행동을 이미 사용했습니다. [턴 종료] 후 다음 턴에 진행하세요.</span>
+              </div>
+            )}
             <div className="ak-res-section">
               <strong>
                 🔍 돋보기 전진 (현재 {player.glassTier}/8단계)
@@ -278,13 +290,14 @@ export function CardTravelModal({
                     {nextGlass.costs.map((raw, idx) => {
                       const c = getEffectiveResearchCost(state, nextGlass.tier, raw);
                       const connected = isSpaceConnected('glass', nextGlass.tier, idx);
+                      const affordable = canAffordCost(c);
                       const bonusHint = getSpaceBonusHint(nextGlass.tier, idx, true);
                       return (
                         <button
                           key={idx}
                           type="button"
                           className="ak-btn ak-btn-gold ak-res-opt-btn"
-                          disabled={!connected || !canAffordCost(c) || state.mainActionUsedThisTurn}
+                          disabled={!connected || !affordable || state.mainActionUsedThisTurn || Boolean(state.pendingChoice)}
                           onClick={() => {
                             onConfirmResearch('glass', idx);
                             resetAndClose();
@@ -295,7 +308,10 @@ export function CardTravelModal({
                             {renderCostChips(c)}
                           </span>
                           {!connected && <small>(경로 미연결)</small>}
-                          {connected && bonusHint && <small>{bonusHint}</small>}
+                          {connected && !affordable && (
+                            <small>{c.idol && availCrateIdols < c.idol ? '(상자 우상 부족)' : '(자원 부족)'}</small>
+                          )}
+                          {connected && affordable && bonusHint && <small>{bonusHint}</small>}
                         </button>
                       );
                     })}
@@ -323,13 +339,14 @@ export function CardTravelModal({
                     {nextBook.costs.map((raw, idx) => {
                       const c = getEffectiveResearchCost(state, nextBook.tier, raw);
                       const connected = isSpaceConnected('book', nextBook.tier, idx);
+                      const affordable = canAffordCost(c);
                       const bonusHint = getSpaceBonusHint(nextBook.tier, idx, false);
                       return (
                         <button
                           key={idx}
                           type="button"
                           className="ak-btn ak-btn-gold ak-res-opt-btn"
-                          disabled={!connected || !canAffordCost(c) || state.mainActionUsedThisTurn}
+                          disabled={!connected || !affordable || state.mainActionUsedThisTurn || Boolean(state.pendingChoice)}
                           onClick={() => {
                             onConfirmResearch('book', idx);
                             resetAndClose();
@@ -340,7 +357,10 @@ export function CardTravelModal({
                             {renderCostChips(c)}
                           </span>
                           {!connected && <small>(경로 미연결)</small>}
-                          {connected && bonusHint && <small>{bonusHint}</small>}
+                          {connected && !affordable && (
+                            <small>{c.idol && availCrateIdols < c.idol ? '(상자 우상 부족)' : '(자원 부족)'}</small>
+                          )}
+                          {connected && affordable && bonusHint && <small>{bonusHint}</small>}
                         </button>
                       );
                     })}

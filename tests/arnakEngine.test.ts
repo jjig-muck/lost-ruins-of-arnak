@@ -594,9 +594,10 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.equal(achs.length, 3);
   });
 
-  it('24. 캠페인 제2장(생존자)은 I단계 보급 도구 8곳·라이벌 11점 타일·4단계 조수 구출을 반영한다', () => {
+  it('24. 캠페인 제2장(생존자)은 시작 상자 우상 1개·I단계 보급 도구 8곳·라이벌 11점 타일·4단계 조수 단일 구출을 반영한다', () => {
     let s = createInitialGame({ mode: 'campaign', campaignChapter: 2, seed: 2424 });
     assert.equal(s.boardId, 'snake');
+    assert.equal(s.players[0].idolsOnBoard, 1);
     assert.equal(s.templeSupply.vp11, 1);
     assert.equal(s.rival.bonusVp, 11);
     assert.ok(s.boardSites['l1-1'].bonusItemCard);
@@ -611,17 +612,24 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.equal(disc.state.campaign?.supplyItemsCollected, 1);
     assert.equal(disc.state.players[0].deck.some((c) => c.uid === expectedItemUid), true);
 
-    // 돋보기 4단계 도달 시 조종사 구출 (조수 무료 고용 + rescuedAssistantDefId 기록)
+    // 하드코딩 우상 없이 시작 우상 1개로 돋보기 3→4단계 도달 → 조수 구출 단 1회만 발동
     const s4 = cloneArnakState(disc.state);
     s4.mainActionUsedThisTurn = false;
     s4.pendingChoice = null;
+    s4.pendingChoiceQueue = [];
     s4.players[0].glassTier = 3;
-    s4.players[0].idolsOnBoard = 1;
+    s4.players[0].glassSpace = 0;
     const r4 = executeResearch(s4, 'glass', 0);
-    assert.equal(r4.ok, true);
+    assert.equal(r4.ok, true, r4.error);
+    assert.equal(r4.state.players[0].idolsOnBoard, 0);
     assert.equal(r4.state.pendingChoice?.kind, 'hire_assistant');
+    assert.equal(r4.state.pendingChoiceQueue?.length ?? 0, 0, '캠페인 2장 4단계 구출이 중복 적재되면 안 됩니다.');
     const hired = resolvePendingChoice(r4.state, { stackIndex: 0 });
+    assert.equal(hired.ok, true);
+    assert.equal(hired.state.pendingChoice, null);
     assert.ok(hired.state.campaign?.rescuedAssistantDefId);
+    assert.equal(hired.state.players[0].assistants.length, 1);
+    assert.equal(hired.state.players[0].assistants[0].exhausted, false);
     assert.equal(getMaxAssistants(hired.state), 3);
   });
 
@@ -1337,6 +1345,42 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
         }
       }
     }
+  });
+
+  it('44. 캠페인 제2장 돋보기 4단계: 조수 2명 보유 시 구출 정상 발동 및 트랙 조수 소진 시 공급처 폴백', () => {
+    // 케이스 1: 이미 조수 2명을 보유해도 4단계 도달 시 한도가 3명으로 늘어나 조종사 구출이 발동한다
+    const s = createInitialGame({ mode: 'campaign', campaignChapter: 2, seed: 4444 });
+    s.players[0].glassTier = 3;
+    s.players[0].glassSpace = 0;
+    s.players[0].assistants = [
+      { defId: 'assistant-1', gold: false, exhausted: false },
+      { defId: 'assistant-2', gold: false, exhausted: false },
+    ];
+    const r4 = executeResearch(s, 'glass', 0);
+    assert.equal(r4.ok, true, r4.error);
+    assert.equal(getMaxAssistants(r4.state), 3);
+    assert.equal(r4.state.pendingChoice?.kind, 'hire_assistant');
+    const hired = resolvePendingChoice(r4.state, { stackIndex: 0 });
+    assert.equal(hired.ok, true);
+    assert.equal(hired.state.players[0].assistants.length, 3);
+    assert.ok(hired.state.campaign?.rescuedAssistantDefId);
+
+    // 케이스 2: 라이벌이 snakeTrackAssistants 2명을 모두 가져가 비었을 때 공급처 조수로 안전하게 폴백
+    const s2 = createInitialGame({ mode: 'campaign', campaignChapter: 2, seed: 4445 });
+    s2.players[0].glassTier = 3;
+    s2.players[0].glassSpace = 0;
+    s2.snakeTrackAssistants = [];
+    const r4Fallback = executeResearch(s2, 'glass', 0);
+    assert.equal(r4Fallback.ok, true, r4Fallback.error);
+    assert.equal(r4Fallback.state.pendingChoice?.kind, 'hire_assistant');
+    assert.equal(
+      r4Fallback.state.pendingChoice?.kind === 'hire_assistant' && Boolean(r4Fallback.state.pendingChoice.fromSnakeTrack),
+      false,
+    );
+    const hiredFallback = resolvePendingChoice(r4Fallback.state, { stackIndex: 0 });
+    assert.equal(hiredFallback.ok, true);
+    assert.equal(hiredFallback.state.players[0].assistants.length, 1);
+    assert.ok(hiredFallback.state.campaign?.rescuedAssistantDefId);
   });
 });
 

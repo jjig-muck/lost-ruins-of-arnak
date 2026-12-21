@@ -69,7 +69,8 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
   const [keepCardUids, setKeepCardUids] = useState<string[]>([]);
 
   const pc = state.pendingChoice;
-  if (!pc) return null;
+  // 캠페인 스토리 이벤트 팝업이 떠 있을 때는 선택 모달이 겹치지 않도록 대기
+  if (!pc || state.campaign?.pendingStoryEvent) return null;
 
   const player = getActivePlayer(state);
   const activateTargetsCount =
@@ -706,18 +707,31 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
                   {nextGlass ? (
                     <>
                       <small className="ak-reward-line">보상: {nextGlass.glassTextKo}</small>
+                      {state.boardId === 'snake' && nextGlass.tier === 4 && (
+                        <small className="ak-warn-inline">
+                          ※ 슬롯에 끼우지 않은 상자 우상만 지불 가능 (보유 {availCrateIdols}개)
+                        </small>
+                      )}
                       <div className="ak-cost-options">
                         {nextGlass.costs.map((raw, idx) => {
                           const c = getEffectiveResearchCost(state, nextGlass.tier, raw);
                           const connected = isConnected('glass', nextGlass.tier, idx);
+                          const affordable = canAffordDiscounted(c);
                           const posLabel = getResearchSpaceLabel(nextGlass.costs.length, idx);
                           const bonusHint = connected ? getDiscountSpaceBonusHint(nextGlass.tier, idx, true) : null;
+                          const reasonHint = !connected
+                            ? ' (미연결)'
+                            : !affordable
+                              ? c.idol && availCrateIdols < c.idol
+                                ? ' (상자 우상 부족)'
+                                : ' (자원 부족)'
+                              : '';
                           return (
                             <button
                               key={idx}
                               type="button"
                               className="ak-btn ak-btn-gold"
-                              disabled={!connected || !canAffordDiscounted(c)}
+                              disabled={!connected || !affordable}
                               onClick={() =>
                                 onResolve({
                                   researchTrack: 'glass',
@@ -729,7 +743,7 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
                               {posLabel}
                               {renderDiscountedCost(c)}
                               {bonusHint ?? ''}
-                              {!connected ? ' (미연결)' : ''}
+                              {reasonHint}
                             </button>
                           );
                         })}
@@ -746,18 +760,31 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
                 {nextBook ? (
                   <>
                     <small className="ak-reward-line">보상: {nextBook.bookTextKo}</small>
+                    {state.boardId === 'snake' && nextBook.tier === 4 && (
+                      <small className="ak-warn-inline">
+                        ※ 슬롯에 끼우지 않은 상자 우상만 지불 가능 (보유 {availCrateIdols}개)
+                      </small>
+                    )}
                     <div className="ak-cost-options">
                       {nextBook.costs.map((raw, idx) => {
                         const c = getEffectiveResearchCost(state, nextBook.tier, raw);
                         const connected = isConnected('book', nextBook.tier, idx);
+                        const affordable = canAffordDiscounted(c);
                         const posLabel = getResearchSpaceLabel(nextBook.costs.length, idx);
                         const bonusHint = connected ? getDiscountSpaceBonusHint(nextBook.tier, idx, false) : null;
+                        const reasonHint = !connected
+                          ? ' (미연결)'
+                          : !affordable
+                            ? c.idol && availCrateIdols < c.idol
+                              ? ' (상자 우상 부족)'
+                              : ' (자원 부족)'
+                            : '';
                         return (
                           <button
                             key={idx}
                             type="button"
                             className="ak-btn ak-btn-gold"
-                            disabled={!connected || !canAffordDiscounted(c)}
+                            disabled={!connected || !affordable}
                             onClick={() =>
                               onResolve({
                                 researchTrack: 'book',
@@ -769,7 +796,7 @@ export function ChoiceModal({ state, onResolve }: ChoiceModalProps) {
                             {posLabel}
                             {renderDiscountedCost(c)}
                             {bonusHint ?? ''}
-                            {!connected ? ' (미연결)' : ''}
+                            {reasonHint}
                           </button>
                         );
                       })}

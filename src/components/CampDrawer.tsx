@@ -122,6 +122,11 @@ export function CampDrawer({
                   <strong>우상 슬롯 보너스 (보유 우상 {availIdols}개 배치 가능)</strong>
                   <span>빈 슬롯 점수 대신 ⚡보너스 획득</span>
                 </div>
+                {state.boardId === 'snake' && player.glassTier < 4 && availIdols === 1 && (
+                  <small className="ak-warn-inline">
+                    ⚠ 뱀 사원 4단계 돋보기 연구에 미배치 상자 우상 1개가 필요합니다.
+                  </small>
+                )}
                 <div className="ak-idol-bonus-grid">
                   {IDOL_BONUSES.map((b) => (
                     <button
