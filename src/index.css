@@ -1345,16 +1345,21 @@ button:disabled {
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid var(--ak-border);
+  /* player-{color}.jpg 하단 단색 여백(575/1036 이하) 크롭 */
+  aspect-ratio: 1346 / 574;
 }
 
 .ak-camp-board-img {
   width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
   display: block;
 }
 
 .ak-idol-slots-row {
   position: absolute;
-  top: 7%;
+  top: 12.6%;
   left: 43%;
   width: 34%;
   display: grid;
