@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { BookOpen, Bot, Home, RotateCcw, Sparkles, Tent, Volume2, VolumeX, X } from 'lucide-react';
 import { PERSONA_LABELS_KO, SMART_AI_DIFFICULTY_META } from '../data/aiWeights';
+import { ALL_CARD_DEFS } from '../data/arnakCards';
 import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP } from '../data/arnakTiles';
+import { EL_LEADER_MAP } from '../data/expansionElData';
+import { FALCONER_EAGLE_REWARDS, MYSTIC_RITUALS } from '../engine/expansionElEngine';
 import { calculateFinalScores, getActivePlayer, getMaxAssistants } from '../engine/arnakEngine';
 import { evaluateRivalObjective } from '../engine/rivalEngine';
 import type { ArnakGameState, PlayerColor } from '../types/arnak';
-import { assetUrl, getPlayerBoardImage } from '../utils/assets';
+import { assetUrl, getLeaderBoardImage, getPlayerBoardImage } from '../utils/assets';
 
 const COLOR_HEX: Record<PlayerColor, string> = {
   blue: '#38bdf8',
@@ -26,6 +29,11 @@ interface CampDrawerProps {
   onUseIdolBonus: (bonus: 'coin_jewel' | 'arrowhead' | 'tablets' | 'coin_compass' | 'draw') => void;
   onUseAssistant: (idx: number, choice: 'resource' | 'travel') => void;
   onUseGuardianBoon: (idx: number) => void;
+  onCallSpecialist?: (stackIdx: number) => void;
+  onRecallEagle?: () => void;
+  onPerformRitual?: (cost: 2 | 3 | 4) => void;
+  onUseExplorerSnack?: (fromSlotId: string, toSlotId: string) => void;
+  onBuyArchiveArtifact?: (archiveIdx: number) => void;
   onToggleSound: () => void;
   onToggleFx: () => void;
   onRestart: () => void;
@@ -54,12 +62,19 @@ export function CampDrawer({
   onUseIdolBonus,
   onUseAssistant,
   onUseGuardianBoon,
+  onCallSpecialist,
+  onRecallEagle,
+  onPerformRitual,
+  onUseExplorerSnack,
+  onBuyArchiveArtifact,
   onToggleSound,
   onToggleFx,
   onRestart,
   onBackToLobby,
 }: CampDrawerProps) {
   const [dualChoiceIds] = useState(new Set(['assistant-7', 'assistant-8', 'assistant-9', 'assistant-10']));
+  const [snackFrom, setSnackFrom] = useState<string>('');
+  const [snackTo, setSnackTo] = useState<string>('');
 
   if (!openTab) return null;
   const activePlayer = getActivePlayer(state);
@@ -108,24 +123,231 @@ export function CampDrawer({
         <div className="ak-sheet-body">
           {openTab === 'camp' && (
             <div className="ak-camp-wrap">
-              <div className="ak-camp-board-card">
-                <img
-                  src={getPlayerBoardImage(player.color)}
-                  alt="내 개인 보드"
-                  className="ak-camp-board-img"
-                />
-                <div className="ak-idol-slots-row">
-                  {player.idolSlotsUsed.map((used, idx) => (
-                    <div key={idx} className={`ak-idol-slot-pip ${used ? 'is-used' : ''}`}>
-                      {used ? (
-                        <img src={assetUrl('tokens/idol-back.png')} alt="사용됨" />
-                      ) : (
-                        <span>+{idx + 1}VP</span>
-                      )}
-                    </div>
-                  ))}
+              {player.leaderId && player.leaderId !== 'none' ? (
+                <div className="ak-leader-board-card">
+                  <img
+                    src={getLeaderBoardImage(player.leaderId) ?? getPlayerBoardImage(player.color)}
+                    alt={`${EL_LEADER_MAP[player.leaderId]?.nameKo} 보드`}
+                    className="ak-leader-board-img"
+                  />
+                  <div className="ak-leader-badge-strip">
+                    <strong>{EL_LEADER_MAP[player.leaderId]?.nameKo}</strong>
+                    <span>{EL_LEADER_MAP[player.leaderId]?.taglineKo}</span>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="ak-camp-board-card">
+                  <img
+                    src={getPlayerBoardImage(player.color)}
+                    alt="내 개인 보드"
+                    className="ak-camp-board-img"
+                  />
+                  <div className="ak-idol-slots-row">
+                    {player.idolSlotsUsed.map((used, idx) => (
+                      <div key={idx} className={`ak-idol-slot-pip ${used ? 'is-used' : ''}`}>
+                        {used ? (
+                          <img src={assetUrl('tokens/idol-back.png')} alt="사용됨" />
+                        ) : (
+                          <span>+{idx + 1}VP</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 탐험대장 전용 능력 대시보드 */}
+              {player.leaderId && player.leaderId !== 'none' && (
+                <section className="ak-camp-sec ak-leader-panel">
+                  <div className="ak-sec-head">
+                    <strong>🧭 {EL_LEADER_MAP[player.leaderId]?.nameKo} 전용 능력</strong>
+                    <span>{EL_LEADER_MAP[player.leaderId]?.abilitySummaryKo.slice(0, 32)}…</span>
+                  </div>
+
+                  {player.leaderId === 'captain' && (
+                    <div className="ak-leader-action-group">
+                      <small className="ak-empty-note">
+                        전문가 호출(주요 행동 · 라운드 1회): 일꾼 1명을 써서 공급처 앞면 조수의 실버 효과를 사용합니다.
+                      </small>
+                      <div className="ak-idol-bonus-grid">
+                        {state.assistantStacks.map((st, sIdx) => {
+                          const topId = st[0];
+                          const def = topId ? ASSISTANT_MAP[topId] : null;
+                          return (
+                            <button
+                              key={sIdx}
+                              type="button"
+                              className="ak-bonus-btn"
+                              disabled={
+                                isAiTurn ||
+                                !def ||
+                                Boolean(player.leaderState?.specialistWorkerUsed) ||
+                                player.workersAvailable < 1 ||
+                                state.mainActionUsedThisTurn
+                              }
+                              onClick={() => onCallSpecialist?.(sIdx)}
+                            >
+                              {def ? (
+                                <>
+                                  <img src={assetUrl(def.silverImagePath)} alt="" className="ak-mini-ic" />
+                                  <span>{def.nameKo}</span>
+                                </>
+                              ) : (
+                                <span>비어 있음</span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {player.leaderId === 'falconer' && (() => {
+                    const lv = player.leaderState?.eagleLevel ?? 0;
+                    const rew = lv >= 1 && lv <= 4 ? FALCONER_EAGLE_REWARDS[lv as 1 | 2 | 3 | 4] : null;
+                    return (
+                      <div className="ak-leader-action-group">
+                        <div className="ak-eagle-track">
+                          {[1, 2, 3, 4].map((step) => (
+                            <div key={step} className={`ak-eagle-pip ${lv >= step ? 'is-on' : ''}`}>
+                              <strong>Lv.{step}</strong>
+                              <small>{FALCONER_EAGLE_REWARDS[step as 1 | 2 | 3 | 4].labelKo}</small>
+                            </div>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          className="ak-btn ak-btn-gold ak-full-btn"
+                          disabled={isAiTurn || lv <= 0}
+                          onClick={() => onRecallEagle?.()}
+                        >
+                          {rew ? `🦅 매 호출 (Lv.${lv}: ${rew.labelKo})` : '매 대기 중 (다음 라운드 +1)'}
+                        </button>
+                      </div>
+                    );
+                  })()}
+
+                  {player.leaderId === 'baroness' && (
+                    <div className="ak-leader-action-group">
+                      <div className="ak-reward-line">
+                        특급 배달:{' '}
+                        <strong>
+                          {player.leaderState?.specialDeliveryAvailable ? '✅ 활성 (다음 도구 구매 시 즉시 손으로!)' : '사용 완료 (다음 라운드 충전)'}
+                        </strong>
+                      </div>
+                      <small className="ak-empty-note">2~5라운드 시작마다 투자 배당 코인 +1 자동 획득</small>
+                    </div>
+                  )}
+
+                  {player.leaderId === 'mystic' && (() => {
+                    const pile = player.leaderState?.ritualFearPile ?? 0;
+                    return (
+                      <div className="ak-leader-action-group">
+                        <div className="ak-reward-line">
+                          의식 공포 더미: <strong>{pile}장</strong> (게임 종료 시 감점 없음)
+                        </div>
+                        <div className="ak-idol-bonus-grid">
+                          {MYSTIC_RITUALS.map((rt) => (
+                            <button
+                              key={rt.id}
+                              type="button"
+                              className="ak-bonus-btn"
+                              disabled={isAiTurn || pile < rt.cost}
+                              onClick={() => onPerformRitual?.(rt.cost)}
+                            >
+                              <span>🔥 {rt.labelKo}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {player.leaderId === 'explorer' && (() => {
+                    const rem = player.leaderState?.snacksRemaining ?? 0;
+                    const tot = player.leaderState?.snacksTotal ?? 2;
+                    const mySites = Object.values(state.boardSites).filter((s) =>
+                      s.occupants.includes(player.index),
+                    );
+                    const visited = new Set(player.leaderState?.visitedWithSnackSlotIds ?? []);
+                    const destSites = Object.values(state.boardSites).filter(
+                      (s) =>
+                        s.occupants.length < (s.maxOccupants ?? 1) &&
+                        !visited.has(s.slotId) &&
+                        s.slotId !== snackFrom,
+                    );
+                    const chosenFrom = snackFrom || mySites[0]?.slotId || '';
+                    const chosenTo = snackTo || destSites[0]?.slotId || '';
+                    return (
+                      <div className="ak-leader-action-group">
+                        <div className="ak-reward-line">
+                          남은 간식 토큰: <strong>{rem}/{tot}개</strong> (3라운드+ 최대 3개)
+                        </div>
+                        {mySites.length === 0 ? (
+                          <small className="ak-empty-note">보드에 일꾼을 배치한 뒤 간식으로 재이동할 수 있습니다.</small>
+                        ) : (
+                          <>
+                            <div className="ak-snack-selects">
+                              <select value={chosenFrom} onChange={(e) => setSnackFrom(e.target.value)}>
+                                {mySites.map((s) => (
+                                  <option key={s.slotId} value={s.slotId}>
+                                    출발: {ALL_SITE_DEFS[s.siteDefId ?? s.slotId]?.nameKo ?? s.slotId}
+                                  </option>
+                                ))}
+                              </select>
+                              <select value={chosenTo} onChange={(e) => setSnackTo(e.target.value)}>
+                                {destSites.map((s) => (
+                                  <option key={s.slotId} value={s.slotId}>
+                                    도착: {s.siteDefId ? (ALL_SITE_DEFS[s.siteDefId]?.nameKo ?? s.slotId) : `${s.slotId} (미개척)`}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <button
+                              type="button"
+                              className="ak-btn ak-btn-primary ak-full-btn"
+                              disabled={isAiTurn || rem <= 0 || state.mainActionUsedThisTurn || !chosenFrom || !chosenTo}
+                              onClick={() => onUseExplorerSnack?.(chosenFrom, chosenTo)}
+                            >
+                              🥪 간식 1개 소모해 재이동·발굴
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {player.leaderId === 'professor' && (() => {
+                    const archive = player.leaderState?.archiveArtifacts ?? [];
+                    return (
+                      <div className="ak-leader-action-group">
+                        <small className="ak-empty-note">
+                          개인 서고 유물 ({archive.length}장) · 2~5R 시작 시 여행가방 보너스 자동 수령
+                        </small>
+                        <div className="ak-archive-grid">
+                          {archive.map((art, aIdx) => {
+                            const def = ALL_CARD_DEFS[art.defId];
+                            if (!def) return null;
+                            return (
+                              <button
+                                key={art.uid}
+                                type="button"
+                                className="ak-archive-card"
+                                disabled={isAiTurn || state.mainActionUsedThisTurn || player.resources.compass < def.cost}
+                                onClick={() => onBuyArchiveArtifact?.(aIdx)}
+                              >
+                                <img src={assetUrl(def.imagePath)} alt={def.nameKo} />
+                                <strong>{def.nameKo}</strong>
+                                <small>🧭 {def.cost} 구매</small>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </section>
+              )}
 
               {/* 우상 보너스 발동 */}
               <section className="ak-camp-sec">

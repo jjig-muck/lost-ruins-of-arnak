@@ -8,6 +8,7 @@ import {
   RESEARCH_TRACKS,
   TEMPLE_TILE_VARIANTS,
   getSiteSlotMeta,
+  getTempleTopTier,
 } from '../data/arnakTiles';
 import { getEffectiveResearchCost, getFloodedBasicSlots, isResearchTierFlooded } from '../data/kutilCampaign';
 import { getActivePlayer, solveTravelPayment } from '../engine/arnakEngine';
@@ -18,7 +19,7 @@ import type {
   TempleVariantId,
   TravelIcon,
 } from '../types/arnak';
-import { RESOURCE_ICON_MAP, TRAVEL_EMOJI, TRAVEL_LABEL_KO, assetUrl } from '../utils/assets';
+import { RESOURCE_ICON_MAP, TRAVEL_EMOJI, TRAVEL_LABEL_KO, assetUrl, getTempleNameKo } from '../utils/assets';
 
 function getResearchSpaceLabel(count: number, idx: number): string {
   if (count === 2) return idx === 0 ? '[좌] ' : '[우] ';
@@ -30,6 +31,7 @@ export type BoardActionDialog =
   | { kind: 'site'; site: BoardSlotSiteState }
   | { kind: 'market'; marketIndex: number }
   | { kind: 'research' }
+  | { kind: 'lizard_guardian' }
   | { kind: 'temple'; initialVp?: 11 | 6 | 2 };
 
 interface CardTravelModalProps {
@@ -39,6 +41,7 @@ interface CardTravelModalProps {
   onConfirmDig: (slotId: string, cardUids: string[], coins: number) => void;
   onConfirmDiscover: (slotId: string, cardUids: string[], coins: number) => void;
   onConfirmOvercomeGuardian: (slotId: string, cardUids: string[], coins: number) => void;
+  onConfirmOvercomeLizardGuardian?: (cardUids: string[], coins: number) => void;
   onConfirmBuyMarket: (marketIndex: number) => void;
   onConfirmResearch: (track: 'glass' | 'book', optionIndex: number) => void;
   onConfirmBuyTemple: (vp: 11 | 6 | 2, variantId: TempleVariantId) => void;
@@ -51,6 +54,7 @@ export function CardTravelModal({
   onConfirmDig,
   onConfirmDiscover,
   onConfirmOvercomeGuardian,
+  onConfirmOvercomeLizardGuardian,
   onConfirmBuyMarket,
   onConfirmResearch,
   onConfirmBuyTemple,
@@ -125,9 +129,98 @@ export function CardTravelModal({
     );
   }
 
+  if (dialog.kind === 'lizard_guardian') {
+    const gId = state.lizardTrackGuardianId;
+    const gDef = gId ? GUARDIAN_MAP[gId] : null;
+    if (!gDef) return null;
+    const reqTravel = gDef.overcomeCost.travel ?? [];
+    const pickedCards = pickedCardUids
+      .map((u) => player.hand.find((c) => c.uid === u))
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+    const travelCheck =
+      reqTravel.length > 0
+        ? solveTravelPayment(reqTravel, pickedCards, player.floatingTravel, coinsForPlanes, player.allTravelPlaneThisRound, [])
+        : { ok: true };
+    const resOk = Object.entries(gDef.overcomeCost.resources ?? {}).every(
+      ([k, v]) => player.resources[k as ResourceKey] >= (v ?? 0),
+    );
+    const canSubmit = !state.mainActionUsedThisTurn && resOk && travelCheck.ok;
+    return (
+      <div className="ak-sheet-backdrop" onClick={resetAndClose}>
+        <div className="ak-sheet-panel is-compact" onClick={(e) => e.stopPropagation()}>
+          <div className="ak-sheet-head">
+            <strong>도마뱀 사원 4단계 수호자 극복 · {gDef.nameKo}</strong>
+            <button type="button" className="ak-icon-btn" onClick={resetAndClose}>
+              <X size={16} />
+            </button>
+          </div>
+          <div className="ak-sheet-body">
+            <div className="ak-site-dialog-top">
+              <img src={assetUrl(gDef.imagePath)} alt={gDef.nameKo} className="ak-sd-img" />
+              <div className="ak-sd-meta">
+                <div className="ak-warn-box">
+                  <ShieldAlert size={13} />
+                  <span>처치 전까지 5단계 이상 연구가 차단되며, 라운드 종료 시 4단계 마커마다 공포 1장을 받습니다.</span>
+                </div>
+                <div className="ak-reward-line">축복: {gDef.boonTextKo} (+5 VP)</div>
+                {gDef.overcomeCost.resources && (
+                  <small>
+                    필요 자원:{' '}
+                    {Object.entries(gDef.overcomeCost.resources)
+                      .map(([k, v]) => `${RESOURCE_ICON_MAP[k as ResourceKey].labelKo} ${v}`)
+                      .join(' + ')}
+                  </small>
+                )}
+              </div>
+            </div>
+            {reqTravel.length > 0 && (
+              <div className="ak-pick-hand">
+                <small>필요 이동: {reqTravel.map((t) => `${TRAVEL_EMOJI[t]}${TRAVEL_LABEL_KO[t]}`).join(' + ')}</small>
+                <div className="ak-pick-grid">
+                  {player.hand.map((c) => {
+                    const cDef = ALL_CARD_DEFS[c.defId];
+                    const on = pickedCardUids.includes(c.uid);
+                    return (
+                      <button
+                        key={c.uid}
+                        type="button"
+                        className={`ak-pick-card ${on ? 'is-active' : ''}`}
+                        onClick={() =>
+                          setPickedCardUids((prev) =>
+                            prev.includes(c.uid) ? prev.filter((u) => u !== c.uid) : [...prev, c.uid],
+                          )
+                        }
+                      >
+                        <img src={assetUrl(cDef.imagePath)} alt={cDef.nameKo} />
+                        <span>{cDef.travel.map((t) => TRAVEL_EMOJI[t]).join('')}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            <button
+              type="button"
+              className="ak-btn ak-btn-primary ak-full-btn"
+              disabled={!canSubmit}
+              onClick={() => {
+                onConfirmOvercomeLizardGuardian?.(pickedCardUids, coinsForPlanes);
+                resetAndClose();
+              }}
+            >
+              <Check size={16} />
+              <span>{canSubmit ? `${gDef.nameKo} 극복 확정 (+5 VP · 트랙 개통)` : '비용이 부족합니다'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (dialog.kind === 'temple') {
     const variants = TEMPLE_TILE_VARIANTS[state.boardId];
-    const reached = player.glassTier >= 8;
+    const topTier = getTempleTopTier(state.boardId);
+    const reached = player.glassTier >= topTier;
     const renderCost = (cost: Partial<Record<ResourceKey, number>>) =>
       Object.entries(cost)
         .filter(([, v]) => Boolean(v))
@@ -140,7 +233,7 @@ export function CardTravelModal({
       <div className="ak-sheet-backdrop" onClick={resetAndClose}>
         <div className="ak-sheet-panel is-compact" onClick={(e) => e.stopPropagation()}>
           <div className="ak-sheet-head">
-            <strong>사원 승점 타일 ({state.boardId === 'bird' ? '새 사원' : '뱀 사원'})</strong>
+            <strong>사원 승점 타일 ({getTempleNameKo(state.boardId)})</strong>
             <button type="button" className="ak-icon-btn" onClick={resetAndClose}>
               <X size={16} />
             </button>
@@ -149,7 +242,7 @@ export function CardTravelModal({
             {!reached && (
               <div className="ak-warn-box">
                 <ShieldAlert size={14} />
-                <span>돋보기가 사원 정상(8단계)에 도달해야 사원 타일을 구매할 수 있습니다.</span>
+                <span>돋보기가 사원 정상({topTier}단계)에 도달해야 사원 타일을 구매할 수 있습니다.</span>
               </div>
             )}
             <small className="ak-reward-line">
@@ -192,9 +285,10 @@ export function CardTravelModal({
 
   if (dialog.kind === 'research') {
     const trackDefs = RESEARCH_TRACKS[state.boardId];
-    const nextGlass = player.glassTier < 8 ? trackDefs[player.glassTier + 1] : null;
+    const topTier = getTempleTopTier(state.boardId);
+    const nextGlass = player.glassTier < topTier ? trackDefs[player.glassTier + 1] : null;
     const nextBook =
-      player.bookTier < 7 && player.bookTier < player.glassTier
+      player.bookTier < topTier - 1 && player.bookTier < player.glassTier
         ? trackDefs[player.bookTier + 1]
         : null;
     const availCrateIdols = Math.max(0, player.idolsOnBoard - player.idolSlotsUsed.filter(Boolean).length);

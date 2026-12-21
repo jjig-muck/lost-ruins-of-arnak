@@ -6,8 +6,9 @@ import {
   RIVAL_ACTION_TILES,
   RIVAL_BASE_TILES,
   RIVAL_OBJECTIVES,
-  TEMPLE_REACH_VP,
+  TEMPLE_REACH_VP_BY_BOARD,
   getSiteSlotMeta,
+  getTempleTopTier,
   summarizeTempleSupply,
 } from '../data/arnakTiles';
 import type { ArnakGameState, RivalTileDef } from '../types/arnak';
@@ -270,7 +271,9 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
         appendRivalLog(state, `${tile.titleKo}: 5라운드에는 연구를 쉬어 갑니다.`);
         break;
       }
-      if (state.rival.glassTier < 8) {
+      const topTier = getTempleTopTier(state.boardId);
+      const reachVps = TEMPLE_REACH_VP_BY_BOARD[state.boardId];
+      if (state.rival.glassTier < topTier) {
         state.rival.glassTier += 1;
         // 해당 칸 연구 보너스 토큰 제거 (선점 견제)
         const tokenSlot = state.researchBonusSlots.find(
@@ -282,11 +285,11 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
         } else {
           state.rival.glassSpace = 0;
         }
-        if (state.rival.glassTier === 8 && state.rival.templeReachOrder === null) {
+        if (state.rival.glassTier === topTier && state.rival.templeReachOrder === null) {
           const takenCount =
             state.players.filter((p) => p.templeReachOrder !== null).length;
           state.rival.templeReachOrder = Math.min(3, takenCount);
-          const vp = TEMPLE_REACH_VP[state.rival.templeReachOrder];
+          const vp = reachVps[state.rival.templeReachOrder];
           appendRivalLog(state, `라이벌이 잃어버린 사원 정상에 도달했습니다! (${vp} VP)`, 'vp');
         }
       } else if (state.templeStacks.vp6_ab > 0) {
@@ -299,7 +302,7 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
         state.rival.templeTilesCount += 1;
       }
 
-      if (tile.difficulty === 'purple' && state.rival.bookTier < state.rival.glassTier && state.rival.bookTier < 7) {
+      if (tile.difficulty === 'purple' && state.rival.bookTier < state.rival.glassTier && state.rival.bookTier < topTier - 1) {
         state.rival.bookTier += 1;
       }
 
@@ -333,12 +336,14 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
       const guardedSite =
         rivalGuardedSites.find((s) => s.tier === 'level2') ??
         rivalGuardedSites[0];
+      const topTierG = getTempleTopTier(state.boardId);
+      const reachVpsG = TEMPLE_REACH_VP_BY_BOARD[state.boardId];
       if (guardedSite) {
         guardedSite.guardianId = null;
         state.rival.guardiansCount += 1;
         const siteKo = guardedSite.siteDefId ? (ALL_SITE_DEFS[guardedSite.siteDefId]?.nameKo ?? guardedSite.slotId) : guardedSite.slotId;
         appendRivalLog(state, `${tile.titleKo}: [${siteKo}]의 수호자를 극복했습니다 (+5 VP).`, 'vp');
-      } else if (state.rival.glassTier < 8) {
+      } else if (state.rival.glassTier < topTierG) {
         state.rival.glassTier += 1;
         // 해당 칸 연구 보너스 토큰 제거 (선점 견제)
         const tokenSlot = state.researchBonusSlots.find(
@@ -350,17 +355,17 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
         } else {
           state.rival.glassSpace = 0;
         }
-        if (state.rival.glassTier === 8 && state.rival.templeReachOrder === null) {
+        if (state.rival.glassTier === topTierG && state.rival.templeReachOrder === null) {
           const takenCount =
             state.players.filter((p) => p.templeReachOrder !== null).length;
           state.rival.templeReachOrder = Math.min(3, takenCount);
-          const vp = TEMPLE_REACH_VP[state.rival.templeReachOrder];
+          const vp = reachVpsG[state.rival.templeReachOrder];
           appendRivalLog(state, `라이벌이 잃어버린 사원 정상에 도달했습니다! (${vp} VP)`, 'vp');
         }
         appendRivalLog(state, `${tile.titleKo}: 라이벌이 점유한 수호자가 없어 연구 트랙을 ${state.rival.glassTier}단계로 전진했습니다.`);
       }
       // 보라 마스터 타일: 추가로 노트북 1칸 전진
-      if (tile.difficulty === 'purple' && state.rival.bookTier < state.rival.glassTier && state.rival.bookTier < 7) {
+      if (tile.difficulty === 'purple' && state.rival.bookTier < state.rival.glassTier && state.rival.bookTier < topTierG - 1) {
         state.rival.bookTier += 1;
         appendRivalLog(state, `${tile.titleKo} (마스터): 노트북을 ${state.rival.bookTier}단계로 추가 전진했습니다.`);
       }
@@ -408,9 +413,11 @@ export function calculateRivalScore(state: ArnakGameState): {
     return { researchVp: 0, templeVp: 0, idolVp: 0, guardianVp: 0, cardsVp: 0, total: 0 };
   }
   const track = RESEARCH_TRACKS[state.boardId];
+  const topTier = getTempleTopTier(state.boardId);
+  const reachVps = TEMPLE_REACH_VP_BY_BOARD[state.boardId];
   const glassVp =
-    state.rival.glassTier === 8 && state.rival.templeReachOrder !== null
-      ? TEMPLE_REACH_VP[state.rival.templeReachOrder]
+    state.rival.glassTier === topTier && state.rival.templeReachOrder !== null
+      ? reachVps[state.rival.templeReachOrder]
       : track[state.rival.glassTier].glassVp;
   const bookVp = track[state.rival.bookTier].bookVp;
   const researchVp = glassVp + bookVp;

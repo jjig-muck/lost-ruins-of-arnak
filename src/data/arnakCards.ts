@@ -1,4 +1,5 @@
 import type { ArnakCardDef } from '../types/arnak';
+import { ALL_EL_CARDS } from './expansionElData';
 
 /** 공포 카드 */
 export const FEAR_CARD_DEF: ArnakCardDef = {
@@ -1055,8 +1056,7 @@ export const ARTIFACT_CARD_DEFS: ArnakCardDef[] = [
 ];
 
 export const ALL_CARD_DEFS: Record<string, ArnakCardDef> = Object.fromEntries(
-  [FEAR_CARD_DEF, ...STARTER_CARD_DEFS, ...ITEM_CARD_DEFS, ...ARTIFACT_CARD_DEFS].map((c) => [
-    c.id,
-    c,
-  ]),
+  [FEAR_CARD_DEF, ...STARTER_CARD_DEFS, ...ITEM_CARD_DEFS, ...ARTIFACT_CARD_DEFS, ...ALL_EL_CARDS].map(
+    (c) => [c.id, c],
+  ),
 );

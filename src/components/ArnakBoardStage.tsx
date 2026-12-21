@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
 import { ALL_CARD_DEFS } from '../data/arnakCards';
-import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP, RESEARCH_BONUS_MAP, getSiteSlotMeta } from '../data/arnakTiles';
+import {
+  ALL_SITE_DEFS,
+  ASSISTANT_MAP,
+  GUARDIAN_MAP,
+  IDOL_MAP,
+  RESEARCH_BONUS_MAP,
+  TEMPLE_REACH_VP_BY_BOARD,
+  getSiteSlotMeta,
+  getTempleTopTier,
+} from '../data/arnakTiles';
 import { KUTIL_CHAPTERS, getFloodedBasicSlots } from '../data/kutilCampaign';
 import {
   ASSISTANT_STACK_COORDS,
@@ -10,10 +19,14 @@ import {
   BOARD_WIDTH,
   CAMERA_PRESETS,
   type CameraPresetId,
+  LIZARD_GUARDIAN_COORD,
+  LIZARD_IDOL_COORD,
   MARKET_SLOT_COORDS,
+  MONKEY_ARTIFACT_COORD,
   MOON_STAFF_COORDS,
   RESEARCH_SPACE_COORDS,
   TEMPLE_BONUS_TOKEN_COORD,
+  TEMPLE_OVERLAY_RECT,
   TEMPLE_REACH_SLOT_COORDS,
   TEMPLE_TILE_COORDS,
 } from '../data/boardCoords';
@@ -23,7 +36,15 @@ function clampSpace(boardId: TempleBoardId, tier: number, rawSpace: number | und
   const maxIdx = Math.max(0, (RESEARCH_SPACE_COORDS[boardId][tier]?.length ?? 1) - 1);
   return Math.max(0, Math.min(maxIdx, rawSpace ?? 0));
 }
-import { assetUrl, getBoardImage, getBookImage, getGlassImage, getWorkerImage } from '../utils/assets';
+import {
+  assetUrl,
+  getBoardImage,
+  getBookImage,
+  getGlassImage,
+  getTempleNameKo,
+  getTempleOverlayImage,
+  getWorkerImage,
+} from '../utils/assets';
 import type { ArnakHoverTarget } from './HoverPreviewOverlay';
 
 interface ArnakBoardStageProps {
@@ -31,6 +52,7 @@ interface ArnakBoardStageProps {
   onTapMarketCard: (marketIndex: number) => void;
   onTapSite: (site: BoardSlotSiteState) => void;
   onTapResearch: () => void;
+  onTapLizardGuardian?: () => void;
   onTapTempleTile: (vp: 11 | 6 | 2) => void;
   onTapAssistantSupply: () => void;
   onTapCampaignBar: () => void;
@@ -43,6 +65,7 @@ export function ArnakBoardStage({
   onTapMarketCard,
   onTapSite,
   onTapResearch,
+  onTapLizardGuardian,
   onTapTempleTile,
   onTapAssistantSupply,
   onTapCampaignBar,
@@ -117,6 +140,9 @@ export function ArnakBoardStage({
   };
 
   const researchSpaceCoords = RESEARCH_SPACE_COORDS[state.boardId];
+  const topTier = getTempleTopTier(state.boardId);
+  const reachVps = TEMPLE_REACH_VP_BY_BOARD[state.boardId];
+  const templeOverlayImg = getTempleOverlayImage(state.boardId);
   const moonCoord = MOON_STAFF_COORDS[Math.max(0, Math.min(4, state.round - 1))];
 
   return (
@@ -256,10 +282,95 @@ export function ArnakBoardStage({
         >
           <img
             src={getBoardImage(state.boardId)}
-            alt={state.boardId === 'bird' ? '아르낙 새 사원 보드' : '아르낙 뱀 사원 보드'}
+            alt={`아르낙 ${getTempleNameKo(state.boardId)} 보드`}
             className="ak-board-img"
             draggable={false}
           />
+
+          {/* 확장 사원(원숭이·도마뱀) 우측 연구 트랙 실물 오버레이 */}
+          {templeOverlayImg && (
+            <img
+              src={templeOverlayImg}
+              alt={`${getTempleNameKo(state.boardId)} 연구 트랙`}
+              className="ak-temple-overlay-img"
+              style={{
+                left: `${TEMPLE_OVERLAY_RECT.left * 100}%`,
+                top: `${TEMPLE_OVERLAY_RECT.top * 100}%`,
+                width: `${TEMPLE_OVERLAY_RECT.width * 100}%`,
+                height: `${TEMPLE_OVERLAY_RECT.height * 100}%`,
+              }}
+              draggable={false}
+            />
+          )}
+
+          {/* 원숭이 사원: 유물 칸 카드 렌더링 */}
+          {state.boardId === 'monkey' && state.monkeyTrackArtifact && (() => {
+            const artDef = ALL_CARD_DEFS[state.monkeyTrackArtifact.defId];
+            if (!artDef) return null;
+            return (
+              <button
+                type="button"
+                className="ak-monkey-artifact-pin"
+                style={{
+                  left: `${MONKEY_ARTIFACT_COORD.x * 100}%`,
+                  top: `${MONKEY_ARTIFACT_COORD.y * 100}%`,
+                }}
+                onClick={onTapResearch}
+                onPointerEnter={(e) => {
+                  if (e.pointerType !== 'touch') onHoverTarget({ kind: 'card', defId: artDef.id });
+                }}
+                onPointerLeave={() => onHoverTarget(null)}
+                onTouchStart={() => startHold({ kind: 'card', defId: artDef.id })}
+                onTouchEnd={clearHold}
+                onTouchCancel={clearHold}
+                aria-label={`원숭이 사원 유물: ${artDef.nameKo}`}
+              >
+                <img src={assetUrl(artDef.imagePath)} alt={artDef.nameKo} draggable={false} />
+                <span>무료 발동</span>
+              </button>
+            );
+          })()}
+
+          {/* 도마뱀 사원: 4단계 수호자 및 6단계 우상 렌더링 */}
+          {state.boardId === 'lizard' && state.lizardTrackGuardianId && (() => {
+            const gDef = GUARDIAN_MAP[state.lizardTrackGuardianId];
+            if (!gDef) return null;
+            return (
+              <button
+                type="button"
+                className="ak-lizard-guardian-pin"
+                style={{
+                  left: `${LIZARD_GUARDIAN_COORD.x * 100}%`,
+                  top: `${LIZARD_GUARDIAN_COORD.y * 100}%`,
+                }}
+                onClick={() => {
+                  clearHold();
+                  if (onTapLizardGuardian) onTapLizardGuardian();
+                  else onTapResearch();
+                }}
+                aria-label={`도마뱀 사원 수호자: ${gDef.nameKo} (극복 필요)`}
+              >
+                <img src={assetUrl(gDef.imagePath)} alt={gDef.nameKo} draggable={false} />
+                <span>⚠ 극복 필요</span>
+              </button>
+            );
+          })()}
+
+          {state.boardId === 'lizard' && state.lizardTrackIdolId && (() => {
+            const idol = IDOL_MAP[state.lizardTrackIdolId];
+            return (
+              <div
+                className="ak-lizard-idol-pin"
+                style={{
+                  left: `${LIZARD_IDOL_COORD.x * 100}%`,
+                  top: `${LIZARD_IDOL_COORD.y * 100}%`,
+                }}
+                title={idol?.nameKo ?? '우상'}
+              >
+                <img src={assetUrl(idol?.imagePath ?? 'tokens/idol-back.png')} alt="도마뱀 사원 우상" draggable={false} />
+              </div>
+            );
+          })()}
 
           {/* 달 지팡이 라운드 마커 */}
           <img
@@ -454,7 +565,7 @@ export function ArnakBoardStage({
           })}
 
           {/* 연구 트랙 돋보기 · 노트북 마커 및 보너스 토큰 (칸별 정밀 위치) */}
-          {researchSpaceCoords.slice(0, 8).map((spaces, tier) =>
+          {researchSpaceCoords.slice(0, topTier).map((spaces, tier) =>
             spaces.map((pt, spaceIdx) => {
               const playersGlassHere = state.players.filter(
                 (p) => p.glassTier === tier && clampSpace(state.boardId, tier, p.glassSpace) === spaceIdx,
@@ -538,26 +649,26 @@ export function ArnakBoardStage({
             }),
           )}
 
-          {/* 사원 정상(8단계) 돋보기 4홈 (23/21/20/19 VP) */}
+          {/* 사원 정상 돋보기 4홈 */}
           {TEMPLE_REACH_SLOT_COORDS.map((pt, reachIdx) => {
             const playersHere = state.players.filter(
-              (p) => p.glassTier === 8 && (p.templeReachOrder ?? 0) === reachIdx,
+              (p) => p.glassTier === topTier && (p.templeReachOrder ?? 0) === reachIdx,
             );
             const rivalHere =
               state.rival.active &&
-              state.rival.glassTier === 8 &&
+              state.rival.glassTier === topTier &&
               (state.rival.templeReachOrder ?? 0) === reachIdx;
 
             return (
               <button
                 key={`temple-reach-${reachIdx}`}
                 type="button"
-                data-research-tier={8}
+                data-research-tier={topTier}
                 data-research-space={reachIdx}
                 className="ak-research-node is-temple-slot"
                 style={{ left: `${pt.x * 100}%`, top: `${pt.y * 100}%` }}
                 onClick={onTapResearch}
-                aria-label={`사원 정상 ${[23, 21, 20, 19][reachIdx]}점 칸`}
+                aria-label={`사원 정상 ${reachVps[reachIdx]}점 칸`}
               >
                 <div className="ak-research-markers">
                   {playersHere.map((p) => (
@@ -582,16 +693,16 @@ export function ArnakBoardStage({
             );
           })}
 
-          {/* 사원 정상(8단계) 우측 뒷면 보너스 토큰 슬롯 */}
+          {/* 사원 정상 우측 뒷면 보너스 토큰 슬롯 */}
           {(() => {
             const faceDownTokens = state.researchBonusSlots.filter(
-              (b) => b.tier === 8 && b.faceDown && b.tokenId !== null,
+              (b) => b.tier === topTier && b.faceDown && b.tokenId !== null,
             );
             if (faceDownTokens.length === 0) return null;
             return (
               <button
                 type="button"
-                data-research-tier={8}
+                data-research-tier={topTier}
                 data-research-token="facedown"
                 className="ak-research-node is-temple-token"
                 style={{

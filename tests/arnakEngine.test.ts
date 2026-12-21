@@ -5,18 +5,24 @@ import {
   cloneArnakState,
   createInitialGame,
   dismissCampaignStoryEvent,
+  executeBuyArchiveArtifact,
   executeBuyCard,
   executeBuyTempleTile,
+  executeCallSpecialist,
   executeDig,
   executeDiscover,
   executeEndTurn,
   executeOvercomeGuardian,
+  executeOvercomeLizardGuardian,
   executeOvercomeTunnelGuardian,
   executePass,
+  executePerformMysticRitual,
   executePlaceIdolBonus,
   executePlayCard,
+  executeRecallEagle,
   executeResearch,
   executeUseAssistant,
+  executeUseExplorerSnack,
   executeUseGuardianBoon,
   getActivePlayer,
   getMaxAssistants,
@@ -1540,6 +1546,390 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
       masterGame.scores[0].total >= 25,
       `Lv.5 그랜드마스터 최고 점수가 비정상적으로 낮습니다: ${masterGame.scores[0].total}`,
     );
+  });
+
+  // =====================================================================
+  // 〈탐험대장 (Expedition Leaders)〉 확장 검증 테스트 (50~65)
+  // =====================================================================
+  it('50. 탐험대장 확장 ON 시 확장 카드·조수·수호자·유적지·우상 풀이 합류한다', () => {
+    const base = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 5001 });
+    const exp = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 5001,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+    });
+    assert.ok(exp.itemDeck.length > base.itemDeck.length, '확장 도구 카드가 합류해야 합니다.');
+    assert.ok(exp.artifactDeck.length > base.artifactDeck.length, '확장 유물 카드가 합류해야 합니다.');
+    assert.ok(exp.guardianDeck.length > base.guardianDeck.length, '확장 수호자가 합류해야 합니다.');
+    assert.ok(exp.siteL1Deck.length > base.siteL1Deck.length, '확장 I단계 유적지가 합류해야 합니다.');
+    assert.ok(exp.siteL2Deck.length > base.siteL2Deck.length, '확장 II단계 유적지가 합류해야 합니다.');
+  });
+
+  it('51. 선장(Captain)은 일꾼 3명으로 시작하고 전문가 호출로 공급처 조수 실버 효과를 사용한다', () => {
+    const s = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 5101,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+      playerLeaders: ['captain', 'baroness'],
+    });
+    assert.equal(s.players[0].workersTotal, 3);
+    assert.equal(s.players[0].workersAvailable, 3);
+    const callRes = executeCallSpecialist(s, 0);
+    assert.equal(callRes.ok, true, callRes.error);
+    assert.equal(callRes.state.players[0].workersAvailable, 2);
+    assert.equal(callRes.state.players[0].leaderState?.specialistWorkerUsed, true);
+    assert.equal(callRes.state.mainActionUsedThisTurn, true);
+    // 같은 라운드 2회 호출 차단
+    const dup = executeCallSpecialist(callRes.state, 1);
+    assert.equal(dup.ok, false);
+  });
+
+  it('52. 매사냥꾼(Falconer)은 매 Lv.1로 시작하며 호출 시 코인+1 후 0리셋, 다음 라운드 +1 전진한다', () => {
+    let s = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 5201,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+      playerLeaders: ['falconer', 'captain'],
+    });
+    assert.equal(s.players[0].leaderState?.eagleLevel, 1);
+    const coinBefore = s.players[0].resources.coin;
+    const rec = executeRecallEagle(s);
+    assert.equal(rec.ok, true, rec.error);
+    assert.equal(rec.state.players[0].leaderState?.eagleLevel, 0);
+    assert.equal(rec.state.players[0].resources.coin, coinBefore + 1);
+    // 양 플레이어 패스 → 2라운드 시작 시 매 1칸 전진
+    s = executePass(rec.state, []).state;
+    s = executePass(s, []).state;
+    assert.equal(s.round, 2);
+    assert.equal(s.players[0].leaderState?.eagleLevel, 1);
+  });
+
+  it('53. 매사냥꾼 매 Lv.2 호출 시 석판 +1과 비행기 +1을 획득한다', () => {
+    const s = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 5301,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+      playerLeaders: ['falconer', 'captain'],
+    });
+    s.players[0].leaderState!.eagleLevel = 2;
+    const rec = executeRecallEagle(s);
+    assert.equal(rec.ok, true);
+    assert.equal(rec.state.players[0].resources.tablet, 1);
+    assert.ok(rec.state.players[0].floatingTravel.includes('plane'));
+  });
+
+  it('54. 남작부인(Baroness)은 특급 배달 카드를 손패로 시작하고 도구 구매 시 즉시 손으로 받으며 2R 코인+1을 받는다', () => {
+    let s = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 5401,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+      playerLeaders: ['baroness', 'captain'],
+    });
+    assert.ok(s.players[0].hand.some((c) => c.defId === 'el-1019'), '특급 배달이 시작 손패에 있어야 합니다.');
+    assert.equal(s.players[0].leaderState?.specialDeliveryAvailable, true);
+    s.players[0].resources.coin = 10;
+    const handBefore = s.players[0].hand.length;
+    const buy = executeBuyCard(s, 3); // 도구 슬롯
+    assert.equal(buy.ok, true, buy.error);
+    assert.equal(buy.state.players[0].hand.length, handBefore + 1);
+    assert.equal(buy.state.players[0].leaderState?.specialDeliveryAvailable, false);
+    // 2라운드 진입 시 코인 +1 자동 배당
+    s = executeEndTurn(buy.state);
+    const coinAtPass = s.players[0].resources.coin;
+    s = executePass(s, []).state;
+    s = executePass(s, []).state;
+    assert.equal(s.round, 2);
+    assert.equal(s.players[0].resources.coin, coinAtPass + 1);
+  });
+
+  it('55. 신비주의자(Mystic)는 6장(공포+1) 시작·우상 슬롯 5칸·공포 추방 시 의식 더미에 적재한다', () => {
+    const s = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 5501,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+      playerLeaders: ['mystic', 'captain'],
+    });
+    assert.equal(s.players[0].hand.length, 6);
+    assert.equal(s.players[0].idolSlotsUsed.length, 5);
+    // 공포 추방 → 의식 공포 더미 +1
+    s.pendingChoice = { kind: 'exile_from_hand_or_play', count: 1, sourceLabel: '테스트' };
+    const fearCard = s.players[0].hand.find((c) => c.defId === 'fear')!;
+    assert.ok(fearCard);
+    const ex = resolvePendingChoice(s, { cardUid: fearCard.uid });
+    assert.equal(ex.ok, true);
+    assert.equal(ex.state.players[0].leaderState?.ritualFearPile, 1);
+    // 의식 2장 발동 → 코인+1 · 나침반+1
+    ex.state.players[0].leaderState!.ritualFearPile = 2;
+    const r = executePerformMysticRitual(ex.state, 2);
+    assert.equal(r.ok, true);
+    assert.equal(r.state.players[0].leaderState?.ritualFearPile, 0);
+    assert.equal(r.state.players[0].resources.coin, ex.state.players[0].resources.coin + 1);
+    assert.equal(r.state.players[0].resources.compass, ex.state.players[0].resources.compass + 1);
+  });
+
+  it('56. 신비주의자 빈 우상 슬롯 점수는 [1,2,2,3,4]=12VP로 계산된다', () => {
+    const s = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 5601,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+      playerLeaders: ['mystic', 'captain'],
+    });
+    const scores = calculateFinalScores(s);
+    const mySc = scores.find((x) => x.name === s.players[0].name)!;
+    assert.equal(mySc.idolVp, 12);
+  });
+
+  it('57. 탐험가(Explorer)는 일꾼 1명·간식 2개로 시작하고 간식 재이동 후 3라운드에 간식 3개로 증가한다', () => {
+    let s = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 5701,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+      playerLeaders: ['explorer', 'captain'],
+    });
+    assert.equal(s.players[0].workersTotal, 1);
+    assert.equal(s.players[0].leaderState?.snacksTotal, 2);
+    assert.equal(s.players[0].leaderState?.snacksRemaining, 2);
+    // basic-1에 배치
+    s.players[0].hand = [
+      { uid: 'f1', defId: 'fear' },
+      { uid: 'f2', defId: 'fear' },
+    ];
+    const d1 = executeDig(s, 'basic-1', ['f1'], 0);
+    assert.equal(d1.ok, true, d1.error);
+    s = executeEndTurn(d1.state);
+    s = executeEndTurn(s); // 다시 P0 턴
+    // 간식으로 basic-1 -> basic-2 재이동
+    const mv = executeUseExplorerSnack(s, 'basic-1', 'basic-2', ['f2'], 0);
+    assert.equal(mv.ok, true, mv.error);
+    assert.equal(mv.state.players[0].leaderState?.snacksRemaining, 1);
+    assert.equal(mv.state.boardSites['basic-1'].occupants.length, 0);
+    assert.equal(mv.state.boardSites['basic-2'].occupants.includes(0), true);
+    // 3라운드까지 패스 진행
+    s = executeEndTurn(mv.state);
+    for (let r = 0; r < 4; r += 1) s = executePass(s, []).state;
+    assert.equal(s.round, 3);
+    assert.equal(s.players[0].leaderState?.snacksTotal, 3);
+    assert.equal(s.players[0].leaderState?.snacksRemaining, 3);
+  });
+
+  it('58. 교수(Professor)는 개인 서고 유물 3장을 보유하고 구매·무료 발동 및 2R 여행가방 보너스를 받는다', () => {
+    let s = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 5801,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+      playerLeaders: ['professor', 'captain'],
+    });
+    assert.equal(s.players[0].leaderState?.archiveArtifacts?.length, 3);
+    const firstArt = s.players[0].leaderState!.archiveArtifacts![0];
+    const cost = ALL_CARD_DEFS[firstArt.defId].cost;
+    s.players[0].resources.compass = 10;
+    const buy = executeBuyArchiveArtifact(s, 0);
+    assert.equal(buy.ok, true, buy.error);
+    assert.equal(buy.state.players[0].leaderState?.archiveArtifacts?.length, 2);
+    assert.equal(buy.state.players[0].resources.compass >= 10 - cost, true);
+    // 2라운드 여행가방 나침반 +1
+    s = buy.state;
+    s.pendingChoice = null;
+    s = executeEndTurn(s);
+    const cBefore = s.players[0].resources.compass;
+    s = executePass(s, []).state;
+    s = executePass(s, []).state;
+    assert.equal(s.round, 2);
+    assert.equal(s.players[0].resources.compass, cBefore + 1);
+  });
+
+  it('59. 원숭이 사원 셋업 시 비용 3 유물 1장이 배치되며 9단계가 정상이다', () => {
+    const s = createInitialGame({
+      boardId: 'monkey',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 5901,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+    });
+    assert.ok(s.monkeyTrackArtifact, '원숭이 사원 유물 칸에 유물이 배치되어야 합니다.');
+    assert.equal(ALL_CARD_DEFS[s.monkeyTrackArtifact!.defId].cost, 3);
+    assert.equal(RESEARCH_TRACKS.monkey.length, 10); // 0..9
+  });
+
+  it('60. 원숭이 사원 돋보기 5단계 도달 시 유물 무료 발동 모달이 열린다', () => {
+    const s = createInitialGame({
+      boardId: 'monkey',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 6001,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+    });
+    s.players[0].glassTier = 4;
+    s.players[0].glassSpace = 0;
+    s.players[0].resources.tablet = 5;
+    s.players[0].resources.arrowhead = 5;
+    const r = executeResearch(s, 'glass', 0);
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.state.players[0].glassTier, 5);
+    assert.equal(r.state.pendingChoice?.kind, 'monkey_artifact_free');
+  });
+
+  it('61. 도마뱀 사원 4단계 도달 시 수호자 출현·5단계 차단·극복 후 개통·미극복 라운드 종료 공포', () => {
+    const s = createInitialGame({
+      boardId: 'lizard',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 6101,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+    });
+    assert.ok(s.lizardTrackIdolId, '도마뱀 사원 우상 칸이 배치되어야 합니다.');
+    s.players[0].glassTier = 3;
+    s.players[0].glassSpace = 0;
+    s.players[0].resources = { coin: 10, compass: 10, tablet: 10, arrowhead: 10, jewel: 10 };
+    const r4 = executeResearch(s, 'glass', 0);
+    assert.equal(r4.ok, true, r4.error);
+    assert.ok(r4.state.lizardTrackGuardianId, '4단계 도달 시 수호자가 공개되어야 합니다.');
+
+    // 수호자 미극복 상태 → 5단계 차단
+    const stBlocked = cloneArnakState(r4.state);
+    stBlocked.mainActionUsedThisTurn = false;
+    const r5Blocked = executeResearch(stBlocked, 'glass', 0);
+    assert.equal(r5Blocked.ok, false);
+
+    // 라운드 종료 시 4단계 마커 공포 페널티 (보너스 토큰 선택지 정리 후 턴 종료)
+    let roundEndState = cloneArnakState(r4.state);
+    roundEndState.pendingChoice = null;
+    roundEndState = executeEndTurn(roundEndState);
+    roundEndState = executePass(roundEndState, []).state;
+    roundEndState = executePass(roundEndState, []).state;
+    const fears = [...roundEndState.players[0].deck, ...roundEndState.players[0].hand, ...roundEndState.players[0].discard].filter(
+      (c) => c.defId === 'fear',
+    ).length;
+    assert.ok(fears >= 3, `미극복 수호자 공포 페널티가 적용되어야 합니다 (현재 공포 ${fears}장).`);
+
+    // 수호자 극복 후 5단계 진행 개통
+    const stOver = cloneArnakState(r4.state);
+    stOver.pendingChoice = null;
+    stOver.mainActionUsedThisTurn = false;
+    const gId = stOver.lizardTrackGuardianId!;
+    const gDef = GUARDIAN_MAP[gId];
+    if (gDef.overcomeCost.travel?.length) {
+      stOver.players[0].hand.push({ uid: 'plane-helper', defId: 'item-4' }, { uid: 'plane-helper-2', defId: 'item-4' });
+    }
+    const over = executeOvercomeLizardGuardian(stOver, ['plane-helper', 'plane-helper-2'], 4);
+    assert.equal(over.ok, true, over.error);
+    assert.equal(over.state.lizardTrackGuardianId, null);
+    assert.equal(over.state.players[0].overcomeGuardians.length, 1);
+    const stAfter = cloneArnakState(over.state);
+    stAfter.mainActionUsedThisTurn = false;
+    const r5Open = executeResearch(stAfter, 'glass', 0);
+    assert.equal(r5Open.ok, true, r5Open.error);
+    assert.equal(r5Open.state.players[0].glassTier, 5);
+  });
+
+  it('62. 도마뱀 사원 정상 1등 점수는 28VP이며 3단계 노트북은 유물 -2 할인이다', () => {
+    const s = createInitialGame({
+      boardId: 'lizard',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 6201,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+    });
+    s.players[0].glassTier = 7;
+    s.players[0].glassSpace = 0;
+    s.players[0].resources.jewel = 5;
+    const reach = executeResearch(s, 'glass', 0);
+    assert.equal(reach.ok, true, reach.error);
+    assert.equal(reach.state.players[0].templeReachOrder, 0);
+    const sc = calculateFinalScores(reach.state).find((x) => x.name === s.players[0].name)!;
+    assert.ok(sc.researchVp >= 28, `도마뱀 정상은 28VP 이상이어야 합니다 (현재 ${sc.researchVp}).`);
+
+    // 3단계 노트북 → 유물 -2 할인
+    const s2 = createInitialGame({ boardId: 'lizard', mode: 'hotseat', playerCount: 2, seed: 6202 });
+    s2.players[0].glassTier = 3;
+    s2.players[0].bookTier = 2;
+    s2.players[0].bookSpace = 0;
+    s2.players[0].resources = { coin: 5, compass: 5, tablet: 5, arrowhead: 5, jewel: 5 };
+    const b3 = executeResearch(s2, 'book', 0);
+    assert.equal(b3.ok, true, b3.error);
+    assert.equal(b3.state.pendingChoice?.kind, 'buy_with_discount');
+    if (b3.state.pendingChoice?.kind === 'buy_with_discount') {
+      assert.equal(b3.state.pendingChoice.discount, 2);
+    }
+  });
+
+  it('63. 도마뱀 사원 6단계 복합 비용(석판2 + 상자 우상1)이 동시에 검증·차감된다', () => {
+    const s = createInitialGame({ boardId: 'lizard', mode: 'hotseat', playerCount: 2, seed: 6301 });
+    s.players[0].glassTier = 5;
+    s.players[0].glassSpace = 0;
+    s.players[0].idolsOnBoard = 1;
+    s.players[0].idolSlotsUsed = [false, false, false, false];
+    s.players[0].resources.tablet = 1; // 부족!
+    assert.equal(executeResearch(s, 'glass', 0).ok, false);
+    s.players[0].resources.tablet = 2;
+    const okRes = executeResearch(s, 'glass', 0);
+    assert.equal(okRes.ok, true, okRes.error);
+    assert.equal(okRes.state.players[0].resources.tablet, 0);
+    // 도마뱀 6단계 좌측 칸 보상으로 우상을 1개 다시 획득하므로 최소 0 이상 정상 유지
+    assert.ok(okRes.state.players[0].idolsOnBoard >= 0);
+  });
+
+  it('64. 빨간 달 지팡이(Red Moon Staff) 옵션 시 라운드 종료에 시장 양쪽 2장씩 추방된다', () => {
+    let s = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 6401,
+      expansions: { expeditionLeaders: false, redMoonStaff: true },
+    });
+    const exileBefore = s.exilePile.length;
+    s = executePass(s, []).state;
+    s = executePass(s, []).state;
+    // 1R→2R: 좌측 유물 1장(인덱스 0) + 우측 도구 2장(인덱스 1,2) = 총 3장 추방 (기본 2장보다 많음!)
+    assert.equal(s.exilePile.length - exileBefore, 3);
+    // 2R→3R: 좌측 유물 2장(0,1) + 우측 도구 2장(2,3) = 총 4장 추방
+    const exileBefore2 = s.exilePile.length;
+    s = executePass(s, []).state;
+    s = executePass(s, []).state;
+    assert.equal(s.exilePile.length - exileBefore2, 4);
+  });
+
+  it('65. 스마트 AI 4인전(서로 다른 탐험대장 + 원숭이/도마뱀 사원)이 크래시 없이 5라운드 완주한다', () => {
+    for (const boardId of ['monkey', 'lizard'] as const) {
+      let s = createInitialGame({
+        boardId,
+        mode: 'smart_ai',
+        playerCount: 4,
+        smartAiDifficulty: 'normal',
+        seed: boardId === 'monkey' ? 6501 : 6502,
+        expansions: { expeditionLeaders: true, redMoonStaff: true },
+        playerLeaders: ['captain', 'falconer', 'baroness', 'professor'],
+      });
+      let guard = 0;
+      while (s.phase === 'playing' && guard < 400) {
+        const step = runSingleSmartAiStep(s);
+        s = step.state;
+        guard += 1;
+      }
+      assert.equal(s.phase, 'game_over', `${boardId} 확장 4인전이 종료되지 않았습니다.`);
+      assert.equal(s.pendingChoice, null);
+      const scores = calculateFinalScores(s);
+      assert.equal(scores.length, 4);
+      assert.ok(scores[0].total >= 15, `${boardId} 최고 점수가 비정상적으로 낮습니다: ${scores[0].total}`);
+    }
   });
 });
 

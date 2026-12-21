@@ -7,9 +7,19 @@ import {
 } from '../data/aiWeights';
 import { ALL_CARD_DEFS } from '../data/arnakCards';
 import { ASSISTANT_MAP } from '../data/arnakTiles';
+import { EL_LEADER_DEFS, EL_LEADER_MAP } from '../data/expansionElData';
 import { KUTIL_CHAPTER_LIST, KUTIL_CHAPTERS } from '../data/kutilCampaign';
-import type { CampaignProgress, GameMode, KutilChapterId, SmartAiDifficulty, SmartAiPersona, TempleBoardId } from '../types/arnak';
-import { assetUrl } from '../utils/assets';
+import type {
+  CampaignProgress,
+  ExpansionConfig,
+  GameMode,
+  KutilChapterId,
+  LeaderId,
+  SmartAiDifficulty,
+  SmartAiPersona,
+  TempleBoardId,
+} from '../types/arnak';
+import { assetUrl, getTempleNameKo } from '../utils/assets';
 import type { SavedArnakSummary } from '../utils/storage';
 
 interface LobbyScreenProps {
@@ -21,12 +31,16 @@ interface LobbyScreenProps {
   selectedChapter: KutilChapterId;
   campaignProgress: CampaignProgress;
   savedSummary: SavedArnakSummary | null;
+  expansions: ExpansionConfig;
+  selectedLeader: LeaderId;
   onChangeBoard: (b: TempleBoardId) => void;
   onChangeMode: (m: GameMode) => void;
   onChangeDifficulty: (d: number) => void;
   onChangePlayerCount: (n: 2 | 3 | 4) => void;
   onChangeSmartAiDifficulty: (d: SmartAiDifficulty) => void;
   onChangeChapter: (ch: KutilChapterId) => void;
+  onChangeExpansions: (exp: ExpansionConfig) => void;
+  onChangeLeader: (lid: LeaderId) => void;
   onResetCampaign: () => void;
   onStartNew: () => void;
   onResume: () => void;
@@ -58,12 +72,16 @@ export function LobbyScreen({
   selectedChapter,
   campaignProgress,
   savedSummary,
+  expansions,
+  selectedLeader,
   onChangeBoard,
   onChangeMode,
   onChangeDifficulty,
   onChangePlayerCount,
   onChangeSmartAiDifficulty,
   onChangeChapter,
+  onChangeExpansions,
+  onChangeLeader,
   onResetCampaign,
   onStartNew,
   onResume,
@@ -97,7 +115,10 @@ export function LobbyScreen({
             <div className="ak-resume-text">
               <strong>탐험 기록 이어하기</strong>
               <span>
-                {savedSummary.boardId === 'bird' ? '새 사원' : '뱀 사원'} · {savedSummary.round}/5라운드 ·{' '}
+                {getTempleNameKo(savedSummary.boardId)} · {savedSummary.round}/5라운드 ·{' '}
+                {savedSummary.leaderId && savedSummary.leaderId !== 'none'
+                  ? `${EL_LEADER_MAP[savedSummary.leaderId]?.nameKo} · `
+                  : ''}
                 {savedSummary.mode === 'campaign'
                   ? `캠페인 제${savedSummary.campaignChapter ?? 1}장`
                   : savedSummary.mode === 'smart_ai'
@@ -230,10 +251,100 @@ export function LobbyScreen({
         {mode !== 'campaign' && (
           <div className="ak-lobby-block">
             <div className="ak-block-title">
-              <Compass size={14} />
-              <span>사원 보드 선택 (양면 실물 맵)</span>
+              <Sparkles size={14} />
+              <span>확장팩 설정</span>
             </div>
-            <div className="ak-seg-grid">
+            <div className="ak-seg-grid is-two">
+              <button
+                type="button"
+                className={`ak-seg ${expansions.expeditionLeaders ? 'is-active' : ''}`}
+                onClick={() => {
+                  const next = !expansions.expeditionLeaders;
+                  onChangeExpansions({ ...expansions, expeditionLeaders: next });
+                  if (!next) {
+                    onChangeLeader('none');
+                    if (boardId === 'monkey' || boardId === 'lizard') onChangeBoard('bird');
+                  }
+                }}
+              >
+                <strong>🧭 탐험대장 확장</strong>
+                <small>리더 6명 · 카드 53장 · 원숭이/도마뱀 사원</small>
+              </button>
+              <button
+                type="button"
+                className={`ak-seg ${expansions.redMoonStaff ? 'is-active' : ''}`}
+                onClick={() =>
+                  onChangeExpansions({ ...expansions, redMoonStaff: !expansions.redMoonStaff })
+                }
+              >
+                <strong>🌑 빨간 달 지팡이</strong>
+                <small>라운드 종료 시 시장 양옆 2장씩 고속 갱신</small>
+              </button>
+            </div>
+            <div className="ak-exp-roadmap">
+              <span>로드맵</span>
+              <small>2단계 〈실종된 탐험대〉 · 3단계 〈모험의 궤 / 뒤틀린 길〉 순차 추가 예정</small>
+            </div>
+          </div>
+        )}
+
+        {mode !== 'campaign' && expansions.expeditionLeaders && (
+          <div className="ak-lobby-block">
+            <div className="ak-block-title is-between">
+              <span className="ak-bt-left">
+                <Users size={14} />
+                <span>내 탐험대장 선택</span>
+              </span>
+              <button
+                type="button"
+                className="ak-text-reset-btn"
+                onClick={() => {
+                  const r = EL_LEADER_DEFS[Math.floor(Math.random() * EL_LEADER_DEFS.length)];
+                  onChangeLeader(r.id);
+                }}
+              >
+                🎲 랜덤
+              </button>
+            </div>
+            <div className="ak-leader-picker">
+              <button
+                type="button"
+                className={`ak-leader-card ${selectedLeader === 'none' ? 'is-active' : ''}`}
+                onClick={() => onChangeLeader('none')}
+              >
+                <div className="ak-lc-head">
+                  <strong>기본 탐험가</strong>
+                  <small>표준</small>
+                </div>
+                <span>대칭 시작 덱 · 일꾼 2명</span>
+              </button>
+              {EL_LEADER_DEFS.map((ld) => (
+                <button
+                  key={ld.id}
+                  type="button"
+                  className={`ak-leader-card ${selectedLeader === ld.id ? 'is-active' : ''}`}
+                  style={{ borderColor: selectedLeader === ld.id ? ld.accentColor : undefined }}
+                  onClick={() => onChangeLeader(ld.id)}
+                >
+                  <img src={assetUrl(ld.imagePath)} alt={ld.nameKo} className="ak-lc-thumb" />
+                  <div className="ak-lc-head">
+                    <strong>{ld.nameKo}</strong>
+                    <small>{'★'.repeat(ld.difficultyStars)}</small>
+                  </div>
+                  <span>{ld.taglineKo}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {mode !== 'campaign' && (
+          <div className="ak-lobby-block">
+            <div className="ak-block-title">
+              <Compass size={14} />
+              <span>사원 보드 선택 ({expansions.expeditionLeaders ? '4종 실물 맵' : '양면 실물 맵'})</span>
+            </div>
+            <div className="ak-seg-grid is-two">
               <button
                 type="button"
                 className={`ak-seg ${boardId === 'bird' ? 'is-active' : ''}`}
@@ -249,6 +360,32 @@ export function LobbyScreen({
               >
                 <strong>🐍 뱀 사원</strong>
                 <small>고득점 · 공포·우상 트랙</small>
+              </button>
+              <button
+                type="button"
+                className={`ak-seg ${boardId === 'monkey' ? 'is-active' : ''}`}
+                onClick={() => {
+                  if (!expansions.expeditionLeaders) {
+                    onChangeExpansions({ ...expansions, expeditionLeaders: true });
+                  }
+                  onChangeBoard('monkey');
+                }}
+              >
+                <strong>🐒 원숭이 사원</strong>
+                <small>확장 · 유물 무료 발동 · 9단계</small>
+              </button>
+              <button
+                type="button"
+                className={`ak-seg ${boardId === 'lizard' ? 'is-active' : ''}`}
+                onClick={() => {
+                  if (!expansions.expeditionLeaders) {
+                    onChangeExpansions({ ...expansions, expeditionLeaders: true });
+                  }
+                  onChangeBoard('lizard');
+                }}
+              >
+                <strong>🦎 도마뱀 사원</strong>
+                <small>확장 · 수호자 차단 · 정상 28점</small>
               </button>
             </div>
           </div>

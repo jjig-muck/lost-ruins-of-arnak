@@ -1,4 +1,5 @@
 import { Menu, Undo2, Volume2, VolumeX } from 'lucide-react';
+import { EL_LEADER_MAP } from '../data/expansionElData';
 import { calculateFinalScores, getActivePlayer } from '../engine/arnakEngine';
 import type { ArnakGameState, PlayerColor, ResourceKey } from '../types/arnak';
 import { RESOURCE_ICON_MAP, assetUrl, getWorkerImage } from '../utils/assets';
@@ -53,6 +54,26 @@ export function MobileHud({
             <img src={getWorkerImage(displayPlayer.color)} alt="탐험가" />
             <strong>{displayPlayer.workersAvailable}/{displayPlayer.workersTotal}</strong>
           </span>
+          {displayPlayer.leaderId && displayPlayer.leaderId !== 'none' && (
+            <span className="ak-leader-hud-pill" title="내 탐험대장 상태">
+              <strong>{EL_LEADER_MAP[displayPlayer.leaderId]?.nameKo}</strong>
+              {displayPlayer.leaderId === 'falconer' && (
+                <small>매 Lv.{displayPlayer.leaderState?.eagleLevel ?? 0}</small>
+              )}
+              {displayPlayer.leaderId === 'explorer' && (
+                <small>간식 {displayPlayer.leaderState?.snacksRemaining ?? 0}</small>
+              )}
+              {displayPlayer.leaderId === 'mystic' && (
+                <small>의식 {displayPlayer.leaderState?.ritualFearPile ?? 0}</small>
+              )}
+              {displayPlayer.leaderId === 'baroness' && displayPlayer.leaderState?.specialDeliveryAvailable && (
+                <small>특급배달</small>
+              )}
+              {displayPlayer.leaderId === 'professor' && (
+                <small>서고 {displayPlayer.leaderState?.archiveArtifacts?.length ?? 0}</small>
+              )}
+            </span>
+          )}
         </div>
 
         <div className="ak-hud-right">

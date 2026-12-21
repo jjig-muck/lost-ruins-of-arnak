@@ -1,4 +1,4 @@
-import type { PlayerColor, ResourceKey, TempleBoardId, TravelIcon } from '../types/arnak';
+import type { LeaderId, PlayerColor, ResourceKey, TempleBoardId, TravelIcon } from '../types/arnak';
 
 export function assetUrl(relPath: string): string {
   const clean = relPath.replace(/^\/+/, '');
@@ -6,7 +6,33 @@ export function assetUrl(relPath: string): string {
 }
 
 export function getBoardImage(boardId: TempleBoardId): string {
-  return assetUrl(boardId === 'bird' ? 'boards/bird-temple.jpg' : 'boards/snake-temple.jpg');
+  if (boardId === 'snake') return assetUrl('boards/snake-temple.jpg');
+  return assetUrl('boards/bird-temple.jpg');
+}
+
+/** 확장 사원(원숭이·도마뱀 등) 우측 연구 트랙 오버레이 이미지 */
+export function getTempleOverlayImage(boardId: TempleBoardId): string | null {
+  if (boardId === 'monkey') return assetUrl('expansions/el/boards/monkey-temple.jpg');
+  if (boardId === 'lizard') return assetUrl('expansions/el/boards/lizard-temple.jpg');
+  return null;
+}
+
+export function getLeaderBoardImage(leaderId: LeaderId): string | null {
+  if (!leaderId || leaderId === 'none') return null;
+  return assetUrl(`expansions/el/leaders/${leaderId}.png`);
+}
+
+export function getTempleNameKo(boardId: TempleBoardId): string {
+  switch (boardId) {
+    case 'bird':
+      return '새 사원';
+    case 'snake':
+      return '뱀 사원';
+    case 'monkey':
+      return '원숭이 사원';
+    case 'lizard':
+      return '도마뱀 사원';
+  }
 }
 
 export function getPlayerBoardImage(color: PlayerColor): string {

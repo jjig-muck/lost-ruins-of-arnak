@@ -17,17 +17,23 @@ import {
   clearPendingDigDiscount,
   createInitialGame,
   dismissCampaignStoryEvent,
+  executeBuyArchiveArtifact,
   executeBuyCard,
   executeBuyTempleTile,
+  executeCallSpecialist,
   executeDig,
   executeDiscover,
   executeEndTurn,
   executeOvercomeGuardian,
+  executeOvercomeLizardGuardian,
   executeOvercomeTunnelGuardian,
+  executePerformMysticRitual,
   executePlaceIdolBonus,
   executePlayCard,
+  executeRecallEagle,
   executeResearch,
   executeUseAssistant,
+  executeUseExplorerSnack,
   executeUseGuardianBoon,
   getActivePlayer,
   requestPassWithKeepChoice,
@@ -38,8 +44,10 @@ import type {
   ArnakGameState,
   BoardSlotSiteState,
   CampaignProgress,
+  ExpansionConfig,
   GameMode,
   KutilChapterId,
+  LeaderId,
   SmartAiDifficulty,
   TempleBoardId,
 } from './types/arnak';
@@ -67,6 +75,11 @@ export function App() {
   const [lobbyPlayerCount, setLobbyPlayerCount] = useState<2 | 3 | 4>(4);
   const [lobbyAiDiff, setLobbyAiDiff] = useState<SmartAiDifficulty>('expert');
   const [lobbyChapter, setLobbyChapter] = useState<KutilChapterId>(1);
+  const [lobbyExpansions, setLobbyExpansions] = useState<ExpansionConfig>({
+    expeditionLeaders: true,
+    redMoonStaff: false,
+  });
+  const [lobbyLeader, setLobbyLeader] = useState<LeaderId>('none');
   const [campaignProgress, setCampaignProgress] = useState<CampaignProgress>(() =>
     loadCampaignProgress(),
   );
@@ -184,6 +197,11 @@ export function App() {
       smartAiDifficulty: lobbyMode === 'smart_ai' ? lobbyAiDiff : undefined,
       campaignChapter: lobbyMode === 'campaign' ? lobbyChapter : undefined,
       carryOver: lobbyMode === 'campaign' ? campaignProgress.carryOver : undefined,
+      expansions: lobbyMode !== 'campaign' ? lobbyExpansions : undefined,
+      playerLeaders:
+        lobbyMode !== 'campaign' && lobbyExpansions.expeditionLeaders && lobbyLeader !== 'none'
+          ? [lobbyLeader]
+          : undefined,
     });
     setHistory([]);
     setSelectedCardUid(null);
@@ -373,12 +391,16 @@ export function App() {
             selectedChapter={lobbyChapter}
             campaignProgress={campaignProgress}
             savedSummary={savedSummary}
+            expansions={lobbyExpansions}
+            selectedLeader={lobbyLeader}
             onChangeBoard={setLobbyBoard}
             onChangeMode={setLobbyMode}
             onChangeDifficulty={setLobbyDiff}
             onChangePlayerCount={setLobbyPlayerCount}
             onChangeSmartAiDifficulty={setLobbyAiDiff}
             onChangeChapter={setLobbyChapter}
+            onChangeExpansions={setLobbyExpansions}
+            onChangeLeader={setLobbyLeader}
             onResetCampaign={() => {
               const fresh = resetCampaignProgress();
               setCampaignProgress(fresh);
@@ -422,6 +444,11 @@ export function App() {
               if (isAiTurn) return;
               playSound('tap');
               setBoardDialog({ kind: 'research' });
+            }}
+            onTapLizardGuardian={() => {
+              if (isAiTurn) return;
+              playSound('tap');
+              setBoardDialog({ kind: 'lizard_guardian' });
             }}
             onTapTempleTile={(vp) => {
               if (isAiTurn) return;
@@ -515,6 +542,16 @@ export function App() {
               commitState(res.state);
             }
           }}
+          onConfirmOvercomeLizardGuardian={(cardUids, coins) => {
+            const res = executeOvercomeLizardGuardian(gameState, cardUids, coins);
+            if (!res.ok) showToast(res.error ?? '도마뱀 수호자 극복 실패');
+            else {
+              playSound('guardian');
+              const stage = document.querySelector<HTMLElement>('.ak-board-stage');
+              spawnBurstEffect(stage, '도마뱀 수호자 극복! +5VP', '#fb923c', true);
+              commitState(res.state);
+            }
+          }}
           onConfirmBuyMarket={(marketIndex) => {
             const res = executeBuyCard(gameState, marketIndex);
             if (!res.ok) showToast(res.error ?? '구매 실패');
@@ -575,6 +612,46 @@ export function App() {
             if (!res.ok) showToast(res.error ?? '축복 사용 불가');
             else {
               playSound('guardian');
+              commitState(res.state);
+            }
+          }}
+          onCallSpecialist={(stackIdx) => {
+            const res = executeCallSpecialist(gameState, stackIdx);
+            if (!res.ok) showToast(res.error ?? '전문가 호출 불가');
+            else {
+              playSound('resource');
+              commitState(res.state);
+            }
+          }}
+          onRecallEagle={() => {
+            const res = executeRecallEagle(gameState);
+            if (!res.ok) showToast(res.error ?? '매 호출 불가');
+            else {
+              playSound('resource');
+              commitState(res.state);
+            }
+          }}
+          onPerformRitual={(cost) => {
+            const res = executePerformMysticRitual(gameState, cost);
+            if (!res.ok) showToast(res.error ?? '의식 발동 불가');
+            else {
+              playSound('guardian');
+              commitState(res.state);
+            }
+          }}
+          onUseExplorerSnack={(fromSlotId, toSlotId) => {
+            const res = executeUseExplorerSnack(gameState, fromSlotId, toSlotId);
+            if (!res.ok) showToast(res.error ?? '간식 재이동 불가 (이동 카드 필요할 수 있음)');
+            else {
+              playSound('discover');
+              commitState(res.state);
+            }
+          }}
+          onBuyArchiveArtifact={(aIdx) => {
+            const res = executeBuyArchiveArtifact(gameState, aIdx);
+            if (!res.ok) showToast(res.error ?? '서고 유물 구매 불가');
+            else {
+              playSound('card');
               commitState(res.state);
             }
           }}

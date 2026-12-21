@@ -9,9 +9,10 @@ import {
   ALL_SITE_DEFS,
   GUARDIAN_MAP,
   RESEARCH_TRACKS,
-  TEMPLE_REACH_VP,
+  TEMPLE_REACH_VP_BY_BOARD,
   TEMPLE_TILE_VARIANTS,
   getSiteSlotMeta,
+  getTempleTopTier,
 } from '../data/arnakTiles';
 import { getEffectiveResearchCost } from '../data/kutilCampaign';
 import type {
@@ -31,8 +32,13 @@ import {
   cloneArnakState,
   createInitialGame,
   createRng,
+  executeBuyArchiveArtifact,
   executeBuyCard,
   executeBuyTempleTile,
+  executeCallSpecialist,
+  executeOvercomeLizardGuardian,
+  executePerformMysticRitual,
+  executeRecallEagle,
   executeDig,
   executeDiscover,
   executeEndTurn,
@@ -142,9 +148,11 @@ export function evaluatePlayerState(
   if (!p) return -9999;
 
   const track = RESEARCH_TRACKS[state.boardId];
+  const topTier = getTempleTopTier(state.boardId);
+  const reachVps = TEMPLE_REACH_VP_BY_BOARD[state.boardId];
   const glassVp =
-    p.glassTier === 8 && p.templeReachOrder !== null
-      ? TEMPLE_REACH_VP[p.templeReachOrder]
+    p.glassTier === topTier && p.templeReachOrder !== null
+      ? reachVps[p.templeReachOrder]
       : track[p.glassTier].glassVp;
   const bookVp = track[p.bookTier].bookVp;
   const templeVp = p.templeTiles.reduce((s, t) => s + t.vp, 0);
@@ -201,9 +209,9 @@ export function evaluatePlayerState(
   // 연구 진행 잠재력 및 정상 도달·레이스 보너스
   score += p.glassTier * w.glassTier * (0.45 + 0.55 * (1 - progress * 0.4));
   score += p.bookTier * w.bookTier * (0.45 + 0.55 * (1 - progress * 0.4));
-  if (p.glassTier === 8) score += w.templeReach;
-  if (p.glassTier >= 6) {
-    score += (p.glassTier - 5) * w.templeRaceBonus * 0.45;
+  if (p.glassTier === topTier) score += w.templeReach;
+  if (p.glassTier >= topTier - 2) {
+    score += (p.glassTier - (topTier - 3)) * w.templeRaceBonus * 0.45;
   }
 
   // 상대 견제 및 사원 정상 선점 레이스 (고난이도 AI 활성화)
@@ -215,9 +223,9 @@ export function evaluatePlayerState(
       }
     }
     if (p.glassTier > maxOppGlass) {
-      score += w.opponentDenialBonus * denialScale * (0.5 + 0.5 * (p.glassTier >= 6 ? 1.3 : 0.7));
+      score += w.opponentDenialBonus * denialScale * (0.5 + 0.5 * (p.glassTier >= topTier - 2 ? 1.3 : 0.7));
     }
-    if (p.glassTier === 8 && p.templeReachOrder === 0) {
+    if (p.glassTier === topTier && p.templeReachOrder === 0) {
       score += w.templeRaceBonus * denialScale * 0.85;
     }
     // 고득점 사원 타일 잔여량이 적을 때 선점 가산
@@ -593,6 +601,73 @@ function resolveAllPendingChoicesForAi(
         payloads.push({ cardUids: pickKeepCardsOnPass(player) });
         break;
 
+      case 'monkey_artifact_free':
+        payloads.push({ optionId: 'activate' });
+        break;
+
+      case 'el_exile_market_card': {
+        for (let i = 0; i < state.market.length; i += 1) {
+          const mc = state.market[i];
+          if (!mc) continue;
+          const mDef = ALL_CARD_DEFS[mc.defId];
+          if (pc.kindFilter && mDef?.kind !== pc.kindFilter) continue;
+          payloads.push({ marketIndex: i });
+        }
+        payloads.push({ skip: true });
+        break;
+      }
+
+      case 'el_use_market_item_effect': {
+        for (let i = 0; i < state.market.length; i += 1) {
+          const mc = state.market[i];
+          if (mc && ALL_CARD_DEFS[mc.defId]?.kind === 'item') {
+            payloads.push({ marketIndex: i });
+          }
+        }
+        payloads.push({ skip: true });
+        break;
+      }
+
+      case 'el_use_idol_effect_card':
+        payloads.push({ optionId: 'tablets' }, { optionId: 'coin_compass' }, { optionId: 'draw' });
+        break;
+
+      case 'el_pick_first_aid':
+        if (pc.cards[0]) payloads.push({ optionId: 'keep', cardUid: pc.cards[0].uid });
+        payloads.push({ skip: true });
+        break;
+
+      case 'el_army_belt_pick':
+        for (const opt of ['draw', 'refresh', 'exile_coin'] as const) {
+          if (!pc.chosen.includes(opt)) payloads.push({ optionId: opt });
+        }
+        break;
+
+      case 'el_hand_lens_pick':
+        for (const opt of ['draw', 'tablet', 'coin'] as const) {
+          if (!pc.chosen.includes(opt)) payloads.push({ optionId: opt });
+        }
+        break;
+
+      case 'el_swap_archive_artifact': {
+        const mIdx = state.market.findIndex((c) => c && ALL_CARD_DEFS[c.defId]?.kind === 'artifact');
+        if (mIdx !== -1 && (player.leaderState?.archiveArtifacts?.length ?? 0) > 0) {
+          payloads.push({ marketIndex: mIdx, stackIndex: 0 });
+        }
+        payloads.push({ skip: true });
+        break;
+      }
+
+      case 'el_leader_choice':
+        if (pc.mode === 'mystic_ritual') {
+          const pile = player.leaderState?.ritualFearPile ?? 0;
+          if (pile >= 4) payloads.push({ optionId: '4' });
+          if (pile >= 3) payloads.push({ optionId: '3' });
+          if (pile >= 2) payloads.push({ optionId: '2' });
+        }
+        payloads.push({ skip: true });
+        break;
+
       default:
         payloads.push({ skip: true });
         break;
@@ -716,8 +791,9 @@ function generateMainActions(
   if (!player || state.currentTurnIndex !== playerIndex || state.pendingChoice || state.mainActionUsedThisTurn || player.passed) return [];
   const actions: CandidateAction[] = [];
 
+  const topTier = getTempleTopTier(state.boardId);
   // 1) 사원 승점 타일 구매 (정상 도달 시)
-  if (player.glassTier >= 8) {
+  if (player.glassTier >= topTier) {
     const variants = TEMPLE_TILE_VARIANTS[state.boardId];
     for (const v of variants) {
       if ((state.templeStacks[v.id] ?? 0) <= 0) continue;
@@ -733,12 +809,81 @@ function generateMainActions(
     }
   }
 
+  // 1-B) 도마뱀 사원 4단계 수호자 극복
+  if (state.boardId === 'lizard' && state.lizardTrackGuardianId) {
+    const gDef = GUARDIAN_MAP[state.lizardTrackGuardianId];
+    if (gDef) {
+      const canRes = Object.entries(gDef.overcomeCost.resources ?? {}).every(
+        ([k, val]) => player.resources[k as ResourceKey] >= (val ?? 0),
+      );
+      if (canRes) {
+        if (!gDef.overcomeCost.travel?.length) {
+          actions.push({
+            summaryKo: `도마뱀 수호자 [${gDef.nameKo}] 극복 (+5 VP)`,
+            highlightSiteId: null,
+            run: (st) => executeOvercomeLizardGuardian(st, [], 0),
+          });
+        } else {
+          const payOpt = findTravelPaymentOptions(player, gDef.overcomeCost.travel)[0];
+          if (payOpt) {
+            actions.push({
+              summaryKo: `도마뱀 수호자 [${gDef.nameKo}] 극복 (+5 VP)`,
+              highlightSiteId: null,
+              run: (st) => executeOvercomeLizardGuardian(st, payOpt.cardUids, payOpt.coins),
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // 1-C) 탐험대장 전용 주요/무료 능력 AI 후보
+  if (player.leaderId === 'captain' && player.workersAvailable >= 1 && !player.leaderState?.specialistWorkerUsed) {
+    for (let sIdx = 0; sIdx < state.assistantStacks.length; sIdx += 1) {
+      if (state.assistantStacks[sIdx]?.length > 0) {
+        actions.push({
+          summaryKo: '선장 전문가 호출',
+          highlightSiteId: null,
+          run: (st) => executeCallSpecialist(st, sIdx),
+        });
+      }
+    }
+  }
+  if (player.leaderId === 'falconer' && (player.leaderState?.eagleLevel ?? 0) >= 2) {
+    actions.push({
+      summaryKo: `매 호출 (Lv.${player.leaderState?.eagleLevel})`,
+      highlightSiteId: null,
+      run: (st) => executeRecallEagle(st),
+    });
+  }
+  if (player.leaderId === 'mystic' && (player.leaderState?.ritualFearPile ?? 0) >= 2) {
+    const pile = player.leaderState!.ritualFearPile!;
+    const cost = (pile >= 4 ? 4 : pile >= 3 ? 3 : 2) as 2 | 3 | 4;
+    actions.push({
+      summaryKo: `신비주의자 의식 (${cost}장)`,
+      highlightSiteId: null,
+      run: (st) => executePerformMysticRitual(st, cost),
+    });
+  }
+  if (player.leaderId === 'professor' && player.leaderState?.archiveArtifacts?.length) {
+    player.leaderState.archiveArtifacts.forEach((art, aIdx) => {
+      const def = ALL_CARD_DEFS[art.defId];
+      if (def && player.resources.compass >= def.cost) {
+        actions.push({
+          summaryKo: `교수 서고 유물 [${def.nameKo}] 구매`,
+          highlightSiteId: null,
+          run: (st) => executeBuyArchiveArtifact(st, aIdx),
+        });
+      }
+    });
+  }
+
   // 2) 연구 트랙 전진 (돋보기 / 노트북)
   const trackDefs = RESEARCH_TRACKS[state.boardId];
   const availCrateIdols = Math.max(0, player.idolsOnBoard - player.idolSlotsUsed.filter(Boolean).length);
   for (const track of ['glass', 'book'] as const) {
     const curTier = track === 'glass' ? player.glassTier : player.bookTier;
-    const maxTier = track === 'glass' ? 8 : Math.min(7, player.glassTier);
+    const maxTier = track === 'glass' ? topTier : Math.min(topTier - 1, player.glassTier);
     if (curTier >= maxTier) continue;
     const nextDef = trackDefs[curTier + 1];
     const curRaw = track === 'glass' ? (player.glassSpace ?? 0) : (player.bookSpace ?? 0);

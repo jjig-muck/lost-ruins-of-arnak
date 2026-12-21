@@ -1,6 +1,43 @@
 // 〈아르낙의 잊혀진 유적〉 핵심 게임 타입 정의
 
-export type TempleBoardId = 'bird' | 'snake';
+export type TempleBoardId = 'bird' | 'snake' | 'monkey' | 'lizard';
+export type LeaderId =
+  | 'none'
+  | 'captain'
+  | 'falconer'
+  | 'baroness'
+  | 'mystic'
+  | 'explorer'
+  | 'professor';
+
+export interface ExpansionConfig {
+  expeditionLeaders: boolean; // 탐험대장 확장 (리더 6명·카드 53장·조수 3·수호자 5·유적지 8·우상 4)
+  redMoonStaff: boolean; // 빨간 달 지팡이 (라운드 종료 시 양쪽 2장씩 추방)
+  missingExpedition?: boolean; // 2단계 예정 (실종된 탐험대)
+  twistedPaths?: boolean; // 3단계 예정 (모험의 궤 / 뒤틀린 길)
+}
+
+export interface LeaderState {
+  // 선장
+  specialistWorkerUsed?: boolean;
+  // 매사냥꾼 (매 트랙 0..4, 매 라운드 시작 +1, 호출 시 보상 후 0으로 리셋)
+  eagleLevel?: number;
+  eagleCalledThisRound?: boolean;
+  // 남작부인
+  specialDeliveryAvailable?: boolean;
+  incomeCollectedRounds?: number[];
+  // 신비주의자
+  ritualFearPile?: number;
+  whispersAppliedRound?: number;
+  // 탐험가
+  snacksTotal?: number;
+  snacksRemaining?: number;
+  visitedWithSnackSlotIds?: string[];
+  // 교수
+  archiveArtifacts?: CardInstance[];
+  suitcaseBonusCollectedRounds?: number[];
+}
+
 export type GameMode = 'solo' | 'smart_ai' | 'hotseat' | 'campaign';
 export type SmartAiDifficulty = 'novice' | 'easy' | 'normal' | 'expert' | 'master';
 export type SmartAiPersona = 'researcher' | 'explorer' | 'collector';
@@ -134,7 +171,59 @@ export type CardEffectCode =
   | 'art_upgrade_2_coins' // 자원 업그레이드 + 코인 2
   | 'art_fear_2_arrowheads' // 공포 1 + 화살촉 2
   | 'art_refresh_assistant' // 소진된 조수 1명 재준비 (의식용 딸랑이)
-  | 'art_draw_3_keep_1_top_1'; // 3장 보고 1장 손에, 1장 덱 맨위, 나머지 버림
+  | 'art_draw_3_keep_1_top_1' // 3장 보고 1장 손에, 1장 덱 맨위, 나머지 버림
+  // === 탐험대장 확장 (Expedition Leaders) 도구 18장 ===
+  | 'el_little_monkey' // ⚡ 코인2 + 시장 도구 1장 추방(선택)
+  | 'el_goat' // 드로우1 + 신발1 할인 발굴
+  | 'el_sieve' // 코인1 + 최대 2회 (1드로우 후 1버림)
+  | 'el_shovel' // 나침반-2 할인으로 유물 구매 후 즉시 추방(효과 해결 후)
+  | 'el_parachute' // 나침반1 OR 자체 추방 후 차2 할인 발굴
+  | 'el_iron_rations' // 조수 재준비 OR (코인1 + 수호자 극복1 — 내 점유지)
+  | 'el_landing_net' // ⚡ 코인2 + 이번 라운드 도구 구매 시 덱 맨위 선택 가능
+  | 'el_hand_lens' // 돋보기 2/4/7단계 도달에 따라 1/2/3개 선택 (드로우1/코인1/석판1)
+  | 'el_crowbar' // 시장 카드 1장 추방 & 리필 + 할인(도구 코인1 / 유물 나침반1)
+  | 'el_first_aid_kit' // 덱 위 최대 4장 확인: 최대 2장 추방 또는 1장 손에
+  | 'el_fountain_pen' // ⚡ 코인1 + 석판1
+  | 'el_coffee' // 나침반1 + 조수 재준비1
+  | 'el_tool_box' // 시장 도구 카드 1장의 효과 복사
+  | 'el_cat' // 코인1 + 내/점유 기본 발굴지 발동
+  | 'el_airship' // ⚡ 나침반2
+  | 'el_hammock' // I단계 내 탐험가를 기본 발굴지로 옮겨 발동
+  | 'el_army_belt' // (1추방코인1/1드로우/조수재준비) 중 서로 다른 2개
+  | 'el_camera' // 내 탐험가가 있는 줄의 I단계 발굴지 1곳 발동
+  // === 탐험대장 확장 유물 11장 ===
+  | 'el_cape_of_dawn' // 플레이 영역에 다른 카드 없으면 2드로우, 아니면 코인3
+  | 'el_friendship_medallion' // 서로 다른 조수 고용+업그레이드(또는 업그레이드+고용)
+  | 'el_guardians_lute' // 1드로우 + 조수 재준비(내 수호자 있으면 추가?)
+  | 'el_cursed_idol' // 공포1 + 개인 보드 우상 슬롯 보너스 1개 실행
+  | 'el_guardians_fang' // 내 점유지 수호자 1 극복 + 코인1 + 보석1
+  | 'el_rod_of_division' // 2드로우 + 뽑은 카드 1장 버려 1추방+코인1 가능
+  | 'el_divine_riders' // 이번 라운드 수호자 축복을 업그레이드+화살촉으로 취급 (즉시 사용 가능)
+  | 'el_pedestal' // 우상 슬롯의 우상 1개 제거 → 코인3
+  | 'el_one_eyed_statue' // 보석1 → 석판2 + 화살촉2
+  | 'el_pathfinders_hat' // 기본 발굴지 내 탐험가를 다른 기본 발굴지로 이동 + 발동
+  | 'el_ruby_candleholder' // (1추방 + 코인1) OR 손에서 자체 추방 시 보석1
+  // === 탐험대장 6명 시작 카드 24장 ===
+  | 'el_start_falconry' // ⚡ 나침반1 OR ⚡ 매 전진1
+  | 'el_start_tracking' // ⚡ 나침반1 (이번 턴 신규 발굴 시 수호자 선택)
+  | 'el_start_animal_bond' // 극복 수호자 수: 0+ 코인1 / 1+ 추방 / 3+ 코인1+매 전진
+  | 'el_start_scouting' // ⚡ 나침반1 (신규 발굴 시 2장 중 1장 선택)
+  | 'el_start_hike' // ⚡ 나침반1 OR 간식으로 기본 캠프 무료 발동
+  | 'el_start_cartography' // ⚡ 코인1 OR 간식으로 석판1+연구/보너스 선택
+  | 'el_start_arnakology' // ⚡ 나침반1 + 서고 유물과 시장 유물 교체 가능
+  | 'el_start_preservation' // ⚡ 나침반1 OR ⚡ 자원 업그레이드1
+  | 'el_start_linguistics' // 서고 유물 수: 0+ 코인1 / 1+ 나침반1 / 2+ 나침반1+석판1
+  | 'el_start_divine_guidance' // ⚡ 나침반1 OR ⚡ 1추방 OR 자체 추방 의식
+  | 'el_start_blindsight' // ⚡ 나침반1 OR 자체 추방 의식
+  | 'el_start_wordly_goods' // ⚡ 코인1 OR ⚡ 1드로우 OR 자체 추방 의식
+  | 'el_start_meditation' // ⚡ 코인1 OR ⚡ 1추방 OR 자체 추방 의식
+  | 'el_start_research_notes' // ⚡ 나침반1 OR 코인2 → 보석1
+  | 'el_start_resourcefulness' // 보유 도구 수: 0+ 코인1 / 1+ 나침반1 / 3+ 조수 재준비
+  | 'el_start_special_delivery' // ⚡ 특급 배달 (도구 구매 시 손으로)
+  | 'el_start_connections' // ⚡ 코인1 + 시장 가장 왼쪽 도구 추방 가능
+  | 'el_start_piloting' // ⚡ 나침반1 OR 코인1 → 비행기2
+  | 'el_start_transmission' // 배치된 일꾼 수: 1+ 코인1 / 2+ 나침반1 / 3 석판1
+  | 'el_start_hidden_fear'; // 추방 시 공포1 + 나침반1 (-2VP)
 
 export interface ArnakCardDef {
   id: string; // 예: item-1, artifact-1, starter-funding, fear
@@ -409,12 +498,65 @@ export type PendingChoice =
       kind: 'keep_cards_on_pass';
       forcedPass?: boolean;
       sourceLabel: string;
+    }
+  | {
+      kind: 'monkey_artifact_free';
+      sourceLabel: string;
+    }
+  | {
+      kind: 'el_leader_choice';
+      leaderId: LeaderId;
+      mode:
+        | 'falconer_eagle'
+        | 'mystic_ritual'
+        | 'explorer_snack'
+        | 'captain_specialist'
+        | 'professor_archive';
+      sourceLabel: string;
+    }
+  | {
+      kind: 'el_exile_market_card';
+      kindFilter?: 'item' | 'artifact';
+      optional?: boolean;
+      sourceLabel: string;
+    }
+  | {
+      kind: 'el_use_market_item_effect';
+      sourceLabel: string;
+    }
+  | {
+      kind: 'el_use_idol_effect_card';
+      sourceLabel: string;
+    }
+  | {
+      kind: 'el_pick_first_aid';
+      cards: CardInstance[];
+      sourceLabel: string;
+    }
+  | {
+      kind: 'el_army_belt_pick';
+      remaining: number;
+      chosen: Array<'exile_coin' | 'draw' | 'refresh'>;
+      excludeCardUid?: string;
+      sourceLabel: string;
+    }
+  | {
+      kind: 'el_hand_lens_pick';
+      remaining: number;
+      chosen: Array<'draw' | 'coin' | 'tablet'>;
+      sourceLabel: string;
+    }
+  | {
+      kind: 'el_swap_archive_artifact';
+      sourceLabel: string;
     };
 
 export interface PlayerState {
   index: number;
   name: string;
   color: PlayerColor;
+  leaderId?: LeaderId;
+  leaderState?: LeaderState;
   isAi?: boolean;
   aiPersona?: SmartAiPersona;
   aiDifficulty?: SmartAiDifficulty;
@@ -438,6 +580,8 @@ export interface PlayerState {
   overcomeGuardians: Array<{ defId: string; boonUsed: boolean }>;
   allTravelPlaneThisRound: boolean;
   noFearThisRound: boolean;
+  putBoughtItemOnTopThisRound?: boolean;
+  divineRidersThisRound?: boolean;
   floatingTravel: TravelIcon[];
   passed: boolean;
 }
@@ -514,6 +658,12 @@ export interface ArnakGameState {
   } | null;
   campaign: CampaignState | null;
   smartAiDifficulty?: SmartAiDifficulty;
+  expansions?: ExpansionConfig;
+  monkeyTrackArtifact?: CardInstance | null;
+  monkeyTrackArtifactClaimedBy?: number[];
+  lizardTrackGuardianId?: string | null;
+  lizardTrackGuardianRevealed?: boolean;
+  lizardTrackIdolId?: string | null;
   phase: 'playing' | 'round_end' | 'game_over';
   logs: ActionLog[];
   seed: number;

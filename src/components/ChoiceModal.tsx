@@ -9,6 +9,7 @@ import {
   RESEARCH_TRACKS,
 } from '../data/arnakTiles';
 import { getEffectiveResearchCost } from '../data/kutilCampaign';
+import { MYSTIC_RITUALS } from '../engine/expansionElEngine';
 
 function getResearchSpaceLabel(count: number, idx: number): string {
   if (count === 2) return idx === 0 ? '[좌] ' : '[우] ';
@@ -1177,6 +1178,249 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
                 ? `선택한 ${keepCardUids.filter((u) => player.hand.some((c) => c.uid === u)).length}장 유지하고 라운드 패스`
                 : '전부 버리고 5장 새로 드로우 (라운드 패스)'}
             </button>
+          </div>
+        )}
+
+        {pc.kind === 'monkey_artifact_free' && state.monkeyTrackArtifact && (() => {
+          const mDef = ALL_CARD_DEFS[state.monkeyTrackArtifact.defId];
+          return (
+            <div className="ak-choice-body">
+              <p>원숭이 사원 유물 칸 도달! 아래 유물 효과를 <strong>석판 비용 0으로 무료 발동</strong>합니다.</p>
+              {mDef && (
+                <div className="ak-buy-preview">
+                  <img src={assetUrl(mDef.imagePath)} alt={mDef.nameKo} />
+                  <div>
+                    <h3>{mDef.nameKo}</h3>
+                    <p>{mDef.effectTextKo}</p>
+                  </div>
+                </div>
+              )}
+              <button
+                type="button"
+                className="ak-btn ak-btn-gold ak-full-btn"
+                onClick={() => onResolve({ optionId: 'activate' })}
+              >
+                무료 발동하기
+              </button>
+            </div>
+          );
+        })()}
+
+        {pc.kind === 'el_exile_market_card' && (
+          <div className="ak-choice-body">
+            <p>시장에서 추방할 {pc.kindFilter === 'item' ? '도구' : pc.kindFilter === 'artifact' ? '유물' : ''} 카드를 선택하세요.</p>
+            <div className="ak-choice-grid">
+              {state.market.map((mc, idx) => {
+                if (!mc) return null;
+                const mDef = ALL_CARD_DEFS[mc.defId];
+                if (pc.kindFilter && mDef?.kind !== pc.kindFilter) return null;
+                return (
+                  <button
+                    key={mc.uid}
+                    type="button"
+                    className="ak-choice-card-btn"
+                    onClick={() => onResolve({ marketIndex: idx })}
+                  >
+                    <img src={assetUrl(mDef.imagePath)} alt={mDef.nameKo} />
+                    <strong>{mDef.nameKo}</strong>
+                    <small>추방 후 리필</small>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {pc.kind === 'el_use_market_item_effect' && (
+          <div className="ak-choice-body">
+            <p>[공구함] 효과를 복사해 발동할 시장의 도구를 선택하세요.</p>
+            <div className="ak-choice-grid">
+              {state.market.map((mc, idx) => {
+                if (!mc) return null;
+                const mDef = ALL_CARD_DEFS[mc.defId];
+                if (mDef?.kind !== 'item') return null;
+                return (
+                  <button
+                    key={mc.uid}
+                    type="button"
+                    className="ak-choice-card-btn"
+                    onClick={() => onResolve({ marketIndex: idx })}
+                  >
+                    <img src={assetUrl(mDef.imagePath)} alt={mDef.nameKo} />
+                    <strong>{mDef.nameKo}</strong>
+                    <small>{mDef.effectTextKo}</small>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {pc.kind === 'el_use_idol_effect_card' && (
+          <div className="ak-choice-body">
+            <p>발동할 개인 보드 우상 슬롯 보너스를 선택하세요.</p>
+            <div className="ak-choice-opt-col">
+              {[
+                { id: 'tablets', label: '석판 +2' },
+                { id: 'arrowhead', label: '화살촉 +1' },
+                { id: 'coin_compass', label: '코인 +1 · 나침반 +1' },
+                { id: 'draw', label: '카드 1장 드로우' },
+                ...(player.resources.coin >= 1 ? [{ id: 'coin_jewel', label: '코인 1 → 보석 +1' }] : []),
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className="ak-btn ak-btn-primary ak-full-btn"
+                  onClick={() => onResolve({ optionId: opt.id })}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {pc.kind === 'el_pick_first_aid' && (
+          <div className="ak-choice-body">
+            <p>덱 위에서 확인한 카드입니다. 1장을 손으로 가져오거나, 최대 2장을 선택해 추방하세요.</p>
+            <div className="ak-choice-grid">
+              {pc.cards.map((c) => {
+                const cDef = ALL_CARD_DEFS[c.defId];
+                const selected = keepCardUids.includes(c.uid);
+                return (
+                  <button
+                    key={c.uid}
+                    type="button"
+                    className={`ak-choice-card-btn ${selected ? 'is-active' : ''}`}
+                    style={selected ? { outline: '2px solid #f87171' } : undefined}
+                    onClick={() =>
+                      setKeepCardUids((prev) =>
+                        prev.includes(c.uid) ? prev.filter((u) => u !== c.uid) : prev.length < 2 ? [...prev, c.uid] : prev,
+                      )
+                    }
+                  >
+                    <img src={assetUrl(cDef.imagePath)} alt={cDef.nameKo} />
+                    <strong>{cDef.nameKo}</strong>
+                    <small>{selected ? '추방 대상' : '클릭 선택'}</small>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="ak-choice-opt-row">
+              <button
+                type="button"
+                className="ak-btn ak-btn-gold"
+                disabled={keepCardUids.length !== 1}
+                onClick={() => {
+                  const pick = keepCardUids[0];
+                  setKeepCardUids([]);
+                  onResolve({ optionId: 'keep', cardUid: pick });
+                }}
+              >
+                선택 1장 손으로 가져오기
+              </button>
+              <button
+                type="button"
+                className="ak-btn ak-btn-primary"
+                disabled={keepCardUids.length === 0}
+                onClick={() => {
+                  const picks = [...keepCardUids];
+                  setKeepCardUids([]);
+                  onResolve({ optionId: 'exile', cardUids: picks });
+                }}
+              >
+                선택 {keepCardUids.length}장 추방
+              </button>
+            </div>
+          </div>
+        )}
+
+        {pc.kind === 'el_army_belt_pick' && (
+          <div className="ak-choice-body">
+            <p>서로 다른 옵션을 선택하세요 (남은 선택: {pc.remaining}회).</p>
+            <div className="ak-choice-opt-col">
+              {[
+                { id: 'exile_coin', label: '카드 1장 추방 + 코인 +1' },
+                { id: 'draw', label: '카드 1장 드로우' },
+                { id: 'refresh', label: '조수 1명 재준비' },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className="ak-btn ak-btn-primary ak-full-btn"
+                  disabled={pc.chosen.includes(opt.id as 'exile_coin' | 'draw' | 'refresh')}
+                  onClick={() => onResolve({ optionId: opt.id })}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {pc.kind === 'el_hand_lens_pick' && (
+          <div className="ak-choice-body">
+            <p>돋보기 단계 보너스 — 서로 다른 옵션을 선택하세요 (남은 선택: {pc.remaining}회).</p>
+            <div className="ak-choice-opt-col">
+              {[
+                { id: 'draw', label: '카드 1장 드로우' },
+                { id: 'coin', label: '코인 +1' },
+                { id: 'tablet', label: '석판 +1' },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className="ak-btn ak-btn-primary ak-full-btn"
+                  disabled={pc.chosen.includes(opt.id as 'draw' | 'coin' | 'tablet')}
+                  onClick={() => onResolve({ optionId: opt.id })}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {pc.kind === 'el_swap_archive_artifact' && (
+          <div className="ak-choice-body">
+            <p>개인 서고 첫 번째 유물과 교체할 시장의 유물을 선택하세요.</p>
+            <div className="ak-choice-grid">
+              {state.market.map((mc, idx) => {
+                if (!mc || ALL_CARD_DEFS[mc.defId]?.kind !== 'artifact') return null;
+                const mDef = ALL_CARD_DEFS[mc.defId];
+                return (
+                  <button
+                    key={mc.uid}
+                    type="button"
+                    className="ak-choice-card-btn"
+                    onClick={() => onResolve({ marketIndex: idx, stackIndex: 0 })}
+                  >
+                    <img src={assetUrl(mDef.imagePath)} alt={mDef.nameKo} />
+                    <strong>{mDef.nameKo}</strong>
+                    <small>서고 유물과 교체</small>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {pc.kind === 'el_leader_choice' && pc.mode === 'mystic_ritual' && (
+          <div className="ak-choice-body">
+            <p>의식 공포 더미({player.leaderState?.ritualFearPile ?? 0}장)를 소모해 의식을 발동하세요.</p>
+            <div className="ak-choice-opt-col">
+              {MYSTIC_RITUALS.map((rt) => (
+                <button
+                  key={rt.id}
+                  type="button"
+                  className="ak-btn ak-btn-gold ak-full-btn"
+                  disabled={(player.leaderState?.ritualFearPile ?? 0) < rt.cost}
+                  onClick={() => onResolve({ optionId: String(rt.cost) })}
+                >
+                  🔥 {rt.labelKo}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 

@@ -70,7 +70,38 @@ export const TEMPLE_TILE_COORDS = {
   vp2: { x: 2575 / BOARD_WIDTH, y: 1550 / BOARD_HEIGHT },
 };
 
-/** 연구 트랙 각 단계(0=시작 ~ 8=사원 정상) 마커 배치 좌표 */
+/** 확장 사원(원숭이·도마뱀 등) 우측 연구 트랙 오버레이 사각형 (bird-temple.jpg 2786x4996 기준) */
+export const TEMPLE_OVERLAY_RECT = {
+  left: 1838 / BOARD_WIDTH,
+  top: 1206 / BOARD_HEIGHT,
+  width: 948 / BOARD_WIDTH,
+  height: 2692 / BOARD_HEIGHT,
+};
+
+/** 원숭이 사원 유물 칸 좌표 */
+export const MONKEY_ARTIFACT_COORD: NormalizedPoint = {
+  x: (1838 + 0.24 * 948) / BOARD_WIDTH,
+  y: (1206 + 0.615 * 2692) / BOARD_HEIGHT,
+};
+
+/** 도마뱀 사원 수호자 칸 및 우상 칸 좌표 */
+export const LIZARD_GUARDIAN_COORD: NormalizedPoint = {
+  x: (1838 + 0.56 * 948) / BOARD_WIDTH,
+  y: (1206 + 0.625 * 2692) / BOARD_HEIGHT,
+};
+export const LIZARD_IDOL_COORD: NormalizedPoint = {
+  x: (1838 + 0.305 * 948) / BOARD_WIDTH,
+  y: (1206 + 0.435 * 2692) / BOARD_HEIGHT,
+};
+
+function ovPt(u: number, v: number): NormalizedPoint {
+  return {
+    x: (1838 + u * 948) / BOARD_WIDTH,
+    y: (1206 + v * 2692) / BOARD_HEIGHT,
+  };
+}
+
+/** 연구 트랙 각 단계(0=시작 ~ 정상) 마커 배치 좌표 */
 export const RESEARCH_TRACK_COORDS: Record<TempleBoardId, NormalizedPoint[]> = {
   bird: [
     { x: 2235 / BOARD_WIDTH, y: 3960 / BOARD_HEIGHT }, // 0 시작
@@ -93,6 +124,29 @@ export const RESEARCH_TRACK_COORDS: Record<TempleBoardId, NormalizedPoint[]> = {
     { x: 2190 / BOARD_WIDTH, y: 2349 / BOARD_HEIGHT }, // 6
     { x: 2248 / BOARD_WIDTH, y: 2066 / BOARD_HEIGHT }, // 7
     { x: 2235 / BOARD_WIDTH, y: 1815 / BOARD_HEIGHT }, // 8 사원 정상
+  ],
+  monkey: [
+    { x: 2235 / BOARD_WIDTH, y: 3960 / BOARD_HEIGHT }, // 0 시작
+    ovPt(0.39, 0.94), // 1
+    ovPt(0.49, 0.865), // 2
+    ovPt(0.46, 0.775), // 3
+    ovPt(0.72, 0.675), // 4 (유물 하단/노트북)
+    ovPt(0.72, 0.565), // 5 (유물 상단)
+    ovPt(0.41, 0.465), // 6
+    ovPt(0.41, 0.38), // 7
+    ovPt(0.46, 0.3), // 8
+    ovPt(0.42, 0.225), // 9 사원 정상
+  ],
+  lizard: [
+    { x: 2235 / BOARD_WIDTH, y: 3960 / BOARD_HEIGHT }, // 0 시작
+    ovPt(0.44, 0.94), // 1
+    ovPt(0.43, 0.85), // 2
+    ovPt(0.43, 0.76), // 3
+    ovPt(0.18, 0.63), // 4 (수호자 단계)
+    ovPt(0.42, 0.475), // 5
+    ovPt(0.45, 0.39), // 6
+    ovPt(0.42, 0.3), // 7
+    ovPt(0.42, 0.225), // 8 사원 정상
   ],
 };
 
@@ -165,6 +219,29 @@ export const RESEARCH_SPACE_COORDS: Record<TempleBoardId, NormalizedPoint[][]> =
     ],
     [{ x: 2245 / BOARD_WIDTH, y: 2070 / BOARD_HEIGHT }], // 7-0
     [{ x: 2235 / BOARD_WIDTH, y: 1815 / BOARD_HEIGHT }], // 8 정상
+  ],
+  monkey: [
+    [{ x: 2235 / BOARD_WIDTH, y: 3965 / BOARD_HEIGHT }], // 0 시작
+    [ovPt(0.16, 0.94), ovPt(0.39, 0.94), ovPt(0.65, 0.94)], // 1
+    [ovPt(0.17, 0.865), ovPt(0.49, 0.865), ovPt(0.72, 0.865)], // 2
+    [ovPt(0.46, 0.775)], // 3
+    [ovPt(0.72, 0.675)], // 4 (우측 하단 유물 구간)
+    [ovPt(0.72, 0.565)], // 5 (우측 상단 유물 구간)
+    [ovPt(0.41, 0.465)], // 6
+    [ovPt(0.18, 0.38), ovPt(0.63, 0.38)], // 7
+    [ovPt(0.22, 0.3), ovPt(0.7, 0.3)], // 8
+    [ovPt(0.42, 0.225)], // 9 정상
+  ],
+  lizard: [
+    [{ x: 2235 / BOARD_WIDTH, y: 3965 / BOARD_HEIGHT }], // 0 시작
+    [ovPt(0.16, 0.94), ovPt(0.44, 0.94), ovPt(0.72, 0.94)], // 1
+    [ovPt(0.16, 0.85), ovPt(0.7, 0.85)], // 2
+    [ovPt(0.16, 0.76), ovPt(0.43, 0.76), ovPt(0.71, 0.76)], // 3
+    [ovPt(0.16, 0.63)], // 4 (수호자 단계)
+    [ovPt(0.15, 0.475), ovPt(0.33, 0.475), ovPt(0.51, 0.475), ovPt(0.69, 0.475)], // 5
+    [ovPt(0.22, 0.39), ovPt(0.68, 0.39)], // 6
+    [ovPt(0.15, 0.3), ovPt(0.31, 0.3), ovPt(0.53, 0.3), ovPt(0.71, 0.3)], // 7
+    [ovPt(0.42, 0.225)], // 8 정상
   ],
 };
 
