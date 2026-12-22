@@ -2259,7 +2259,9 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
           `${boardId} tier ${t}: spaces(${spaces.length}) !== coords(${coords[t].length})`,
         );
         assert.ok(
-          spaces.length === 1 || tierDef.costs.length === spaces.length,
+          spaces.length === 1 ||
+            tierDef.costs.length === spaces.length ||
+            tierDef.costTargetSpaces?.length === tierDef.costs.length,
           `${boardId} tier ${t}: costs(${tierDef.costs.length}) !== spaces(${spaces.length})`,
         );
         if (tierDef.costFromSpaces) {
@@ -3469,6 +3471,61 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     const nextR = executeEndTurn(sliz);
     const fearAfter = nextR.players[0].discard.filter((c) => c.defId === 'fear').length;
     assert.equal(fearAfter, fearBefore, '전쟁 가면 활성 시 도마뱀 수호자 공포 페널티가 면제되어야 합니다.');
+  });
+
+  it('101. 8개 사원 실물 보드 대조 연구트랙 필요자원 및 사원타일 비용 일치 검증', () => {
+    // 원숭이 2단계 우측: 나침반 1 오기 제거
+    assert.deepEqual(RESEARCH_TRACKS.monkey[2].costs[2], { tablet: 1, jewel: 1 });
+    // 폭포 1단계 우측: 나침반 1 오기 제거
+    assert.deepEqual(RESEARCH_TRACKS.waterfall[1].costs[1], { tablet: 2, travel: ['ship'] });
+    // 나무 1·2·4·5·7단계 교정
+    assert.deepEqual(RESEARCH_TRACKS.tree[1].costs[0], { arrowhead: 1, travel: ['car'] });
+    assert.deepEqual(RESEARCH_TRACKS.tree[2].costs[1], { tablet: 1, jewel: 1 });
+    assert.deepEqual(RESEARCH_TRACKS.tree[4].costs, [{ arrowhead: 1, jewel: 1 }, { arrowhead: 1, jewel: 1 }]);
+    assert.deepEqual(RESEARCH_TRACKS.tree[5].costs, [
+      { tablet: 2, discard: 1 },
+      { tablet: 2, discard: 1 },
+      { tablet: 2, idol: 1 },
+      { tablet: 2, idol: 1 },
+    ]);
+    assert.deepEqual(RESEARCH_TRACKS.tree[7].costs[0], { arrowhead: 2, travel: ['car'] });
+    // 부엉이 1·2·3·5·6·7·8·9단계 교정
+    assert.deepEqual(RESEARCH_TRACKS.owl[1].costs[0], { compass: 1, arrowhead: 1 });
+    assert.deepEqual(RESEARCH_TRACKS.owl[2].costs, [{ compass: 1, tablet: 2 }, { jewel: 1 }, { tablet: 1, arrowhead: 1 }]);
+    assert.deepEqual(RESEARCH_TRACKS.owl[3].costs, [{ tablet: 1, arrowhead: 1 }, { tablet: 2, discard: 1 }]);
+    assert.deepEqual(RESEARCH_TRACKS.owl[5].costs[0], { compass: 1, travel: ['boot'], idol: 1 });
+    assert.deepEqual(RESEARCH_TRACKS.owl[6].costs[1], { jewel: 1, discard: 1 });
+    assert.deepEqual(RESEARCH_TRACKS.owl[6].costs[2], { coin: 1, arrowhead: 1, travel: ['boot'] });
+    assert.deepEqual(RESEARCH_TRACKS.owl[7].costs, [{ compass: 1, tablet: 2, arrowhead: 1 }, { arrowhead: 1, jewel: 1 }]);
+    assert.deepEqual(RESEARCH_TRACKS.owl[8].costs, [{ compass: 1, jewel: 1 }, { coin: 1, compass: 1, tablet: 2 }]);
+    assert.deepEqual(RESEARCH_TRACKS.owl[9].costs, [{ tablet: 1, arrowhead: 2 }, { tablet: 2, jewel: 1 }]);
+    // 거미 1~7단계 교정
+    assert.equal(RESEARCH_TRACKS.spider[1].spaces?.length, 1);
+    assert.deepEqual(RESEARCH_TRACKS.spider[1].costs, [{ compass: 1, arrowhead: 1 }, { tablet: 2, travel: ['boot'] }]);
+    assert.deepEqual(RESEARCH_TRACKS.spider[2].costs, [{ arrowhead: 1, discard: 1 }, { jewel: 1 }]);
+    assert.deepEqual(RESEARCH_TRACKS.spider[3].costs, [{ tablet: 1, jewel: 1 }, { tablet: 2, arrowhead: 1 }]);
+    assert.deepEqual(RESEARCH_TRACKS.spider[4].costs, [
+      { arrowhead: 1, jewel: 1 },
+      { arrowhead: 1, jewel: 1, travel: ['boot'] },
+      { compass: 1, tablet: 1, idol: 1 },
+    ]);
+    assert.equal(RESEARCH_TRACKS.spider[5].spaces?.length, 3);
+    assert.deepEqual(RESEARCH_TRACKS.spider[5].costs, [
+      { tablet: 1, arrowhead: 1, travel: ['plane'] },
+      { tablet: 2, jewel: 1 },
+      { coin: 1, tablet: 1, jewel: 1 },
+    ]);
+    assert.deepEqual(RESEARCH_TRACKS.spider[6].costs, [
+      { coin: 1, tablet: 1, arrowhead: 1, travel: ['boot'] },
+      { arrowhead: 1, jewel: 1 },
+      { coin: 1, arrowhead: 1, jewel: 1 },
+    ]);
+    assert.deepEqual(RESEARCH_TRACKS.spider[7].costs, [{ coin: 1, arrowhead: 1, jewel: 1 }, { tablet: 1, arrowhead: 2 }]);
+    // 사원 타일 기본 비용(부엉이·거미)
+    const owl11 = TEMPLE_TILE_VARIANTS.owl.find((v) => v.vp === 11)!.cost;
+    assert.deepEqual(owl11, { tablet: 2, jewel: 1, arrowhead: 1 });
+    const spider2c = TEMPLE_TILE_VARIANTS.spider.find((v) => v.id === 'vp2_c')!.cost;
+    assert.deepEqual(spider2c, { compass: 1, arrowhead: 1 });
   });
 });
 
