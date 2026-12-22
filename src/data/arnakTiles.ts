@@ -68,6 +68,92 @@ export const BASIC_CAMPS: SiteDef[] = [
   },
 ];
 
+/** 보드별 변형 기본 캠프 정의 (부엉이·거미 사원 실물 인쇄 보상 1:1 반영) */
+export function getEffectiveBasicCampDef(boardId: TempleBoardId, slotId: string): SiteDef | undefined {
+  const base = BASIC_CAMPS.find((c) => c.id === slotId);
+  if (!base) return undefined;
+  if (boardId === 'owl') {
+    if (slotId === 'basic-1') {
+      return {
+        ...base,
+        nameKo: '부엉이 캠프 (코인1+업글)',
+        reward: { coin: 1, upgrade: 1 },
+      };
+    }
+    if (slotId === 'basic-4') {
+      return {
+        ...base,
+        nameKo: '안개 유적 (공포1+코인1+화살촉1)',
+        reward: { fear: 1, coin: 1, arrowhead: 1 },
+      };
+    }
+  }
+  if (boardId === 'spider') {
+    if (slotId === 'basic-3') {
+      return {
+        ...base,
+        nameKo: '거미 석주 (석판2)',
+        reward: { tablet: 2 },
+      };
+    }
+    if (slotId === 'basic-5') {
+      return {
+        ...base,
+        nameKo: '거미 붉은 동굴 (코인1→보석1)',
+        reward: { coinForReward: { coin: 1, reward: { jewel: 1 } } },
+      };
+    }
+  }
+  return base;
+}
+
+/** 선택형('또는') 조수 12명 전원 라벨 헬퍼 (UI · ChoiceModal · 스마트 AI 공통) */
+export function getAssistantDualChoiceLabels(
+  defId: string,
+  gold: boolean,
+): { resourceLabel: string; travelLabel: string } | null {
+  switch (defId) {
+    case 'assistant-4':
+      return gold ? { resourceLabel: '화살촉 1', travelLabel: '보석 1' } : null;
+    case 'assistant-7':
+      return gold
+        ? { resourceLabel: '코인 2', travelLabel: '비행기 2' }
+        : { resourceLabel: '코인 1', travelLabel: '비행기 1' };
+    case 'assistant-8':
+      return gold
+        ? { resourceLabel: '코인 1 + 나침반 1', travelLabel: '자동차 2' }
+        : { resourceLabel: '나침반 1', travelLabel: '자동차 1' };
+    case 'assistant-9':
+      return gold
+        ? { resourceLabel: '코인 1 + 나침반 1', travelLabel: '배 2' }
+        : { resourceLabel: '나침반 1', travelLabel: '배 1' };
+    case 'assistant-10':
+      return gold
+        ? { resourceLabel: '도구 -2 코인 구매', travelLabel: '유물 -2 나침반 구매' }
+        : { resourceLabel: '도구 -1 코인 구매', travelLabel: '유물 -1 나침반 구매' };
+    case 'el-asst-1':
+      return !gold ? { resourceLabel: '코인 1', travelLabel: '신발 2' } : null;
+    case 'me-asst-1':
+      return !gold ? { resourceLabel: '석판 1', travelLabel: '자동차 1' } : null;
+    case 'me-asst-3':
+      return !gold ? { resourceLabel: '자원 업그레이드 1', travelLabel: '배 1' } : null;
+    case 'tp-asst-2':
+      return gold
+        ? { resourceLabel: '나침반 2', travelLabel: '자동차 2' }
+        : { resourceLabel: '코인 1', travelLabel: '자동차 1' };
+    case 'tp-asst-4':
+      return !gold ? { resourceLabel: '나침반 1', travelLabel: '신발 1' } : null;
+    case 'tp-asst-7':
+      return !gold ? { resourceLabel: '코인 1', travelLabel: '신발 1' } : null;
+    case 'tp-asst-8':
+      return gold
+        ? { resourceLabel: '나침반 2', travelLabel: '배 2' }
+        : { resourceLabel: '코인 1', travelLabel: '배 1' };
+    default:
+      return null;
+  }
+}
+
 export type SiteSlotMeta = {
   tier: 'level1' | 'level2';
   compassCost: number;

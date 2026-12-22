@@ -324,6 +324,7 @@ export interface ResourceBundle {
   exile?: number;
   upgrade?: number;
   discardForReward?: ResourceBundle;
+  coinForReward?: { coin: number; reward: ResourceBundle };
   choiceCompass2OrFreeItem?: boolean;
   refreshAssistant?: number;
   hireAssistant?: boolean;
@@ -496,10 +497,6 @@ export type PendingChoice =
       sourceLabel: string;
     }
   | {
-      kind: 'choose_idol_slot';
-      idolDefId: string;
-    }
-  | {
       kind: 'activate_site_free';
       allowedTiers: Array<'basic' | 'level1' | 'level2'>;
       mustBeEmpty: boolean;
@@ -509,6 +506,7 @@ export type PendingChoice =
       excludedSlotIds?: string[];
       onlyMyOccupied?: boolean;
       placeWorkerFree?: boolean;
+      insteadActivateL1Bottom?: boolean;
       mandatory?: boolean;
       sourceLabel: string;
     }
@@ -539,6 +537,7 @@ export type PendingChoice =
     }
   | {
       kind: 'recall_worker';
+      allowedTiers?: Array<'basic' | 'level1' | 'level2'>;
       sourceLabel: string;
     }
   | {
@@ -559,6 +558,7 @@ export type PendingChoice =
   | {
       kind: 'use_supply_assistant';
       gold: boolean;
+      moveToBottom?: boolean;
       sourceLabel: string;
     }
   | {
@@ -656,12 +656,6 @@ export type PendingChoice =
   | {
       kind: 'el_sieve_step';
       remainingSteps: number;
-      sourceLabel: string;
-    }
-  | {
-      kind: 'me_leader_choice';
-      leaderId: LeaderId;
-      mode: 'mechanic_wheel' | 'journalist_article';
       sourceLabel: string;
     };
 
@@ -776,6 +770,8 @@ export interface ArnakGameState {
   pendingDigDiscount: {
     travelDiscount: TravelIcon[];
     compassDiscount: number;
+    basicOnly?: boolean;
+    adjacentBasicAfter?: boolean;
     sourceLabel: string;
   } | null;
   campaign: CampaignState | null;

@@ -11,6 +11,7 @@ import {
   RESEARCH_TRACKS,
   TEMPLE_REACH_VP_BY_BOARD,
   TEMPLE_TILE_VARIANTS,
+  getAssistantDualChoiceLabels,
   getSiteSlotMeta,
   getTempleTopTier,
 } from '../data/arnakTiles';
@@ -98,13 +99,6 @@ const IDOL_BONUS_OPTIONS: Array<'coin_jewel' | 'arrowhead' | 'tablets' | 'coin_c
   'coin_compass',
   'draw',
 ];
-
-const DUAL_CHOICE_ASSISTANTS = new Set([
-  'assistant-7',
-  'assistant-8',
-  'assistant-9',
-  'assistant-10',
-]);
 
 /** 카드 1장을 버릴 때의 손실 추정치 (이동 비용 결제용 최소 손실 조합 선정) */
 function cardDiscardLoss(card: CardInstance): number {
@@ -527,7 +521,7 @@ function resolveAllPendingChoicesForAi(
           if (!top) return;
           if (top === 'assistant-4' && player.resources.coin < 1) return;
           payloads.push({ stackIndex: sIdx, assistantChoice: 'resource' });
-          if (DUAL_CHOICE_ASSISTANTS.has(top) || (top === 'assistant-4' && pc.gold)) {
+          if (getAssistantDualChoiceLabels(top, pc.gold)) {
             payloads.push({ stackIndex: sIdx, assistantChoice: 'travel' });
           }
         });
@@ -760,7 +754,7 @@ function generateFreeActions(state: ArnakGameState, playerIndex: number): Candid
       highlightSiteId: null,
       run: (st) => executeUseAssistant(st, idx, 'resource'),
     });
-    if (DUAL_CHOICE_ASSISTANTS.has(inst.defId) || (inst.defId === 'assistant-4' && inst.gold)) {
+    if (getAssistantDualChoiceLabels(inst.defId, inst.gold)) {
       actions.push({
         summaryKo: `⚡ ${label} (이동)`,
         highlightSiteId: null,

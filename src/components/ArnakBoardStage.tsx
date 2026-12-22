@@ -817,18 +817,67 @@ export function ArnakBoardStage({
             );
           })}
 
-          {/* 조수 공급처 3더미 (우측 하단 클릭·호버 조회 가능) */}
+          {/* 조수 공급처 3더미 (세로 보드 인쇄 칸에만 표시 · 부엉이/거미 정사각형 보드는 외부 공급 바로 분리) */}
+          {!isSquareBoard &&
+            state.assistantStacks.map((stack, sIdx) => {
+              const topId = stack[0];
+              const coord = assistantCoords[sIdx];
+              if (!topId || !coord) return null;
+              const def = ASSISTANT_MAP[topId];
+              return (
+                <button
+                  key={sIdx}
+                  type="button"
+                  className="ak-board-assistant"
+                  style={{ left: `${coord.x * 100}%`, top: `${coord.y * 100}%` }}
+                  onClick={() => {
+                    clearHold();
+                    onTapAssistantSupply();
+                  }}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType !== 'touch') {
+                      onHoverTarget({ kind: 'assistant', defId: topId, remaining: stack.length });
+                    }
+                  }}
+                  onPointerLeave={() => onHoverTarget(null)}
+                  onTouchStart={() => startHold({ kind: 'assistant', defId: topId, remaining: stack.length })}
+                  onTouchEnd={clearHold}
+                  onTouchCancel={clearHold}
+                  aria-label={`조수 공급처: ${def.nameKo} (${stack.length}명 남음)`}
+                >
+                  <img src={assetUrl(def.silverImagePath)} alt={def.nameKo} draggable={false} />
+                  <span>{stack.length}</span>
+                </button>
+              );
+            })}
+        </div>
+      </div>
+
+      {/* 부엉이·거미 정사각형 풀 보드 전용 외부 조수 공급 바 (연구 트랙 시작점 가림 방지) */}
+      {isSquareBoard && (
+        <div className="ak-external-assistants-bar" aria-label="조수 공급처">
           {state.assistantStacks.map((stack, sIdx) => {
             const topId = stack[0];
-            const coord = assistantCoords[sIdx];
-            if (!topId || !coord) return null;
+            if (!topId) {
+              return (
+                <button
+                  key={sIdx}
+                  type="button"
+                  className="ak-ext-asst-chip"
+                  onClick={onTapAssistantSupply}
+                  aria-label={`조수 더미 ${sIdx + 1} 비어 있음`}
+                >
+                  <span className="ak-ext-asst-name">더미 {sIdx + 1} 비어있음</span>
+                  <span className="ak-ext-asst-cnt">0</span>
+                </button>
+              );
+            }
             const def = ASSISTANT_MAP[topId];
             return (
               <button
                 key={sIdx}
                 type="button"
-                className="ak-board-assistant"
-                style={{ left: `${coord.x * 100}%`, top: `${coord.y * 100}%` }}
+                className="ak-ext-asst-chip"
                 onClick={() => {
                   clearHold();
                   onTapAssistantSupply();
@@ -845,12 +894,13 @@ export function ArnakBoardStage({
                 aria-label={`조수 공급처: ${def.nameKo} (${stack.length}명 남음)`}
               >
                 <img src={assetUrl(def.silverImagePath)} alt={def.nameKo} draggable={false} />
-                <span>{stack.length}</span>
+                <span className="ak-ext-asst-name">{def.nameKo}</span>
+                <span className="ak-ext-asst-cnt">×{stack.length}</span>
               </button>
             );
           })}
         </div>
-      </div>
+      )}
     </div>
   );
 }

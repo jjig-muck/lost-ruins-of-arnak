@@ -19,6 +19,7 @@ import {
   dismissCampaignStoryEvent,
   executeBuyArchiveArtifact,
   executeBuyCard,
+  executeBuyExiledArtifact,
   executeBuyTempleTile,
   executeCallSpecialist,
   executeDig,
@@ -674,6 +675,14 @@ export function App() {
             if (!res.ok) showToast(res.error ?? '특종 기사 작성 불가');
             else {
               playSound('resource');
+              commitState(res.state);
+            }
+          }}
+          onBuyExiledArtifact={(cardUid) => {
+            const res = executeBuyExiledArtifact(gameState, cardUid);
+            if (!res.ok) showToast(res.error ?? '추방 더미 유물 구매 불가');
+            else {
+              playSound('card');
               commitState(res.state);
             }
           }}

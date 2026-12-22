@@ -2,7 +2,12 @@ import { useState } from 'react';
 import { BookOpen, Bot, Home, RotateCcw, Sparkles, Tent, Volume2, VolumeX, X } from 'lucide-react';
 import { PERSONA_LABELS_KO, SMART_AI_DIFFICULTY_META } from '../data/aiWeights';
 import { ALL_CARD_DEFS } from '../data/arnakCards';
-import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP } from '../data/arnakTiles';
+import {
+  ALL_SITE_DEFS,
+  ASSISTANT_MAP,
+  GUARDIAN_MAP,
+  getAssistantDualChoiceLabels,
+} from '../data/arnakTiles';
 import { ALL_LEADER_MAP } from '../data/expansionMeData';
 import { FALCONER_EAGLE_REWARDS, MYSTIC_RITUALS } from '../engine/expansionElEngine';
 import { JOURNALIST_ARTICLE_REWARDS, MECHANIC_WHEEL_REWARDS } from '../engine/expansionMeEngine';
@@ -37,6 +42,7 @@ interface CampDrawerProps {
   onBuyArchiveArtifact?: (archiveIdx: number) => void;
   onRotateMechanicWheel?: () => void;
   onWriteJournalistArticle?: () => void;
+  onBuyExiledArtifact?: (cardUid: string) => void;
   onToggleSound: () => void;
   onToggleFx: () => void;
   onRestart: () => void;
@@ -72,12 +78,12 @@ export function CampDrawer({
   onBuyArchiveArtifact,
   onRotateMechanicWheel,
   onWriteJournalistArticle,
+  onBuyExiledArtifact,
   onToggleSound,
   onToggleFx,
   onRestart,
   onBackToLobby,
 }: CampDrawerProps) {
-  const [dualChoiceIds] = useState(new Set(['assistant-7', 'assistant-8', 'assistant-9', 'assistant-10']));
   const [snackFrom, setSnackFrom] = useState<string>('');
   const [snackTo, setSnackTo] = useState<string>('');
 
@@ -454,27 +460,16 @@ export function CampDrawer({
                       const def = ASSISTANT_MAP[inst.defId];
                       const img = inst.gold ? def.goldImagePath : def.silverImagePath;
                       const txt = inst.gold ? def.goldTextKo : def.silverTextKo;
-                      const isDual = dualChoiceIds.has(def.id) || (def.id === 'assistant-4' && inst.gold);
+                      const dualLabels = getAssistantDualChoiceLabels(def.id, inst.gold);
+                      const isDual = Boolean(dualLabels);
                       const needCoinForAsst4 = def.id === 'assistant-4' && player.resources.coin < 1;
                       const disabled =
                         isAiTurn ||
                         inst.exhausted ||
                         (!def.isFreeAction && state.mainActionUsedThisTurn) ||
                         needCoinForAsst4;
-                      const primaryLabel =
-                        def.id === 'assistant-10'
-                          ? '도구 할인'
-                          : def.id === 'assistant-4' && inst.gold
-                            ? '화살촉'
-                            : isDual
-                              ? '자원'
-                              : '발동';
-                      const secondaryLabel =
-                        def.id === 'assistant-10'
-                          ? '유물 할인'
-                          : def.id === 'assistant-4' && inst.gold
-                            ? '보석'
-                            : '이동';
+                      const primaryLabel = dualLabels ? dualLabels.resourceLabel : '발동';
+                      const secondaryLabel = dualLabels ? dualLabels.travelLabel : '이동';
 
                       return (
                         <div key={`${inst.defId}-${idx}`} className={`ak-asst-card ${inst.exhausted ? 'is-used' : ''}`}>
@@ -545,6 +540,48 @@ export function CampDrawer({
                   </div>
                 )}
               </section>
+
+              {/* 안경(me-2117) 활성 시 추방 더미 유물 구매 */}
+              {player.buyExiledArtifactsThisRound && (() => {
+                const exiledArts = state.exilePile.filter(
+                  (c) => ALL_CARD_DEFS[c.defId]?.kind === 'artifact',
+                );
+                return (
+                  <section className="ak-camp-sec">
+                    <div className="ak-sec-head">
+                      <strong>🕶️ 안경 효과: 추방 더미 유물 구매 ({exiledArts.length}장)</strong>
+                      <span>나침반 지불 · 즉시 무료 발동</span>
+                    </div>
+                    {exiledArts.length === 0 ? (
+                      <p className="ak-empty-note">추방 더미에 구매할 수 있는 유물이 없습니다.</p>
+                    ) : (
+                      <div className="ak-archive-grid">
+                        {exiledArts.map((art) => {
+                          const def = ALL_CARD_DEFS[art.defId];
+                          if (!def) return null;
+                          return (
+                            <button
+                              key={art.uid}
+                              type="button"
+                              className="ak-archive-card"
+                              disabled={
+                                isAiTurn ||
+                                state.mainActionUsedThisTurn ||
+                                player.resources.compass < def.cost
+                              }
+                              onClick={() => onBuyExiledArtifact?.(art.uid)}
+                            >
+                              <img src={assetUrl(def.imagePath)} alt={def.nameKo} />
+                              <strong>{def.nameKo}</strong>
+                              <small>🧭 {def.cost} 구매</small>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
 
               <div className="ak-deck-stats">
                 <span>덱 남은 카드: {player.deck.length}장</span>

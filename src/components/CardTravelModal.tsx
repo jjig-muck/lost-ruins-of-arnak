@@ -7,6 +7,7 @@ import {
   RESEARCH_BONUS_MAP,
   RESEARCH_TRACKS,
   TEMPLE_TILE_VARIANTS,
+  getEffectiveBasicCampDef,
   getSiteSlotMeta,
   getTempleTopTier,
 } from '../data/arnakTiles';
@@ -487,7 +488,11 @@ export function CardTravelModal({
   // site 액션 (발굴 / 미개척 탐험 / 수호자 극복)
   const { site } = dialog;
   const isUnexplored = site.siteDefId === null;
-  const def = site.siteDefId ? ALL_SITE_DEFS[site.siteDefId] : null;
+  const def = site.siteDefId
+    ? site.tier === 'basic'
+      ? (getEffectiveBasicCampDef(state.boardId, site.slotId) ?? ALL_SITE_DEFS[site.siteDefId])
+      : ALL_SITE_DEFS[site.siteDefId]
+    : null;
   const slotMeta = getSiteSlotMeta(state.boardId, site.slotId);
   const guard = site.guardianId ? GUARDIAN_MAP[site.guardianId] : null;
   const isMyOccupied = site.occupants.includes(player.index);

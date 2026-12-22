@@ -7,6 +7,7 @@ import {
   GUARDIAN_MAP,
   RESEARCH_BONUS_MAP,
   RESEARCH_TRACKS,
+  getAssistantDualChoiceLabels,
 } from '../data/arnakTiles';
 import { getEffectiveResearchCost } from '../data/kutilCampaign';
 import { MYSTIC_RITUALS } from '../engine/expansionElEngine';
@@ -558,12 +559,18 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
         })()}
 
         {pc.kind === 'recall_worker' && (() => {
-          const myWorkerSites = Object.values(state.boardSites).filter((s) =>
-            s.occupants.includes(player.index),
+          const myWorkerSites = Object.values(state.boardSites).filter(
+            (s) =>
+              s.occupants.includes(player.index) &&
+              (!pc.allowedTiers || pc.allowedTiers.includes(s.tier)),
           );
           return (
             <div className="ak-choice-body">
-              <p>회수할 내 탐험가가 있는 유적지를 선택하세요. (이번 라운드 모든 이동 아이콘이 비행기로 취급)</p>
+              <p>
+                {pc.allowedTiers?.includes('basic') && pc.allowedTiers.length === 1
+                  ? '기본 캠프에서 회수할 내 탐험가를 선택하세요.'
+                  : '회수할 내 탐험가가 있는 유적지를 선택하세요.'}
+              </p>
               <div className="ak-choice-list">
                 {myWorkerSites.map((s) => {
                   const sDef = s.siteDefId ? ALL_SITE_DEFS[s.siteDefId] : null;
@@ -921,12 +928,8 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
                 const top = stack[0];
                 if (!top) return null;
                 const def = ASSISTANT_MAP[top];
-                const isDual =
-                  def.id === 'assistant-7' ||
-                  def.id === 'assistant-8' ||
-                  def.id === 'assistant-9' ||
-                  def.id === 'assistant-10' ||
-                  (def.id === 'assistant-4' && pc.gold);
+                const dualLabels = getAssistantDualChoiceLabels(def.id, pc.gold);
+                const isDual = Boolean(dualLabels);
                 const needCoinForAsst4 = def.id === 'assistant-4' && player.resources.coin < 1;
                 return (
                   <div key={sIdx} className="ak-choice-card-wrap">
@@ -942,22 +945,18 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
                       >
                         {needCoinForAsst4
                           ? '코인 1 필요'
-                          : isDual
-                            ? def.id === 'assistant-10'
-                              ? '도구 할인'
-                              : def.id === 'assistant-4'
-                                ? '화살촉'
-                                : '자원'
+                          : dualLabels
+                            ? dualLabels.resourceLabel
                             : '효과 발동'}
                       </button>
-                      {isDual && (
+                      {isDual && dualLabels && (
                         <button
                           type="button"
                           className="ak-btn ak-btn-ghost ak-xs-btn"
                           disabled={needCoinForAsst4}
                           onClick={() => onResolve({ stackIndex: sIdx, assistantChoice: 'travel' })}
                         >
-                          {def.id === 'assistant-10' ? '유물 할인' : def.id === 'assistant-4' ? '보석' : '이동'}
+                          {dualLabels.travelLabel}
                         </button>
                       )}
                     </div>

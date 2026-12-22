@@ -1,5 +1,5 @@
 import { ALL_CARD_DEFS } from '../data/arnakCards';
-import { ASSISTANT_MAP, GUARDIAN_MAP } from '../data/arnakTiles';
+import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP, getSiteSlotMeta } from '../data/arnakTiles';
 import type {
   ArnakCardDef,
   ArnakGameState,
@@ -294,17 +294,38 @@ export function validateMePlayCard(
         (def.effectCode !== 'promo_rat' || s.tier === 'basic'),
     );
     if (!hasPlaced) {
-      return `[${def.nameKo}] 회수할 배치된 탐험가가 없습니다.`;
+      return `[${def.nameKo}] 회수할 ${def.effectCode === 'promo_rat' ? '기본 캠프 ' : ''}탐험가가 없습니다.`;
     }
   }
-  if (def.effectCode === 'me_gong_of_awakening' && !fromHand) {
-    return null;
+  if (def.effectCode === 'me_thoughtful_gift' && fromHand && player.hand.length < 2) {
+    return `[${def.nameKo}] 버릴 다른 손패 카드가 없습니다.`;
   }
-  if (def.effectCode === 'me_peculiar_egg' && !fromHand) {
-    return null;
+  if (def.effectCode === 'me_confused_compass') {
+    const hasEmptyBasic = Object.values(state.boardSites).some(
+      (s) => s.tier === 'basic' && s.occupants.length < (s.maxOccupants ?? 1),
+    );
+    if (player.workersAvailable < 1 || !hasEmptyBasic || state.siteL1Deck.length === 0) {
+      return `[${def.nameKo}] 배치할 탐험가·빈 기본 캠프·I단계 더미가 필요합니다.`;
+    }
   }
-  if (def.effectCode === 'promo_alicorn' && player.resources.coin < 1) {
-    return `[${def.nameKo}] 코인 1개가 필요합니다.`;
+  if (def.effectCode === 'me_walking_stick') {
+    const hasEmptyBasic = Object.values(state.boardSites).some(
+      (s) => s.tier === 'basic' && s.occupants.length < (s.maxOccupants ?? 1),
+    );
+    if (player.workersAvailable < 1 || !hasEmptyBasic) {
+      return `[${def.nameKo}] 배치할 탐험가와 빈 기본 캠프가 필요합니다.`;
+    }
+  }
+  if (def.effectCode === 'promo_alicorn') {
+    if (player.resources.coin < 1) {
+      return `[${def.nameKo}] 코인 1개가 필요합니다.`;
+    }
+    const hasGuard = Object.values(state.boardSites).some(
+      (s) => s.guardianId !== null && s.occupants.includes(playerIndex),
+    );
+    if (!hasGuard) {
+      return `[${def.nameKo}] 내 탐험가가 있는 곳에 수호자가 없습니다.`;
+    }
   }
   return null;
 }
@@ -329,6 +350,13 @@ export function applyMeCardEffect(
   grantFn: (s: ArnakGameState, pIdx: number, bundle: ResourceBundle, label: string) => void,
   drawFn: (p: PlayerState, n: number, s?: ArnakGameState) => void,
   fromMarketBuy: boolean,
+  applyAssistantFn?: (
+    s: ArnakGameState,
+    pIdx: number,
+    assistantDefId: string,
+    gold: boolean,
+    choice?: 'resource' | 'travel',
+  ) => void,
 ): boolean {
   const player = state.players[playerIndex];
 
@@ -395,7 +423,12 @@ export function applyMeCardEffect(
       return true;
     }
     case 'me_well_bucket':
-      drawFn(player, 1, state);
+      if (player.deck.length > 0) {
+        player.hand.push(player.deck.pop()!);
+        appendElLog(state, playerIndex, `[${def.nameKo}] 덱 맨 아래 카드 1장을 드로우했습니다.`, 'good');
+      } else {
+        appendElLog(state, playerIndex, `[${def.nameKo}] 덱이 비어 있어 드로우할 수 없습니다.`, 'warn');
+      }
       return true;
     case 'me_confused_compass':
       if (player.workersAvailable > 0 && state.siteL1Deck.length > 0) {
@@ -405,17 +438,21 @@ export function applyMeCardEffect(
           mustBeEmpty: true,
           times: 1,
           placeWorkerFree: true,
+          insteadActivateL1Bottom: true,
           sourceLabel: def.nameKo,
         };
       }
       return true;
     case 'me_improvised_weapon':
-      if (player.hand.length + player.playArea.length >= 2) {
-        grantFn(state, playerIndex, { exile: 2 }, def.nameKo);
-      } else {
-        exileCardFromPlay(state, playerIndex, cardUid);
-        player.resources.arrowhead += 1;
-      }
+      state.pendingChoice = {
+        kind: 'choose_binary_option',
+        titleKo: `${def.nameKo} 효과 선택`,
+        options: [
+          { id: 'me_improv_exile2', labelKo: '카드 최대 2장 추방' },
+          { id: 'me_improv_arrow', labelKo: '자체 추방 → 화살촉 +1' },
+        ],
+        sourceLabel: def.nameKo,
+      };
       return true;
     case 'me_thoughtful_gift':
       exileCardFromPlay(state, playerIndex, cardUid);
@@ -445,9 +482,11 @@ export function applyMeCardEffect(
       return true;
     case 'me_dinghy': {
       player.resources.compass += 1;
-      const hasShipSite = Object.values(state.boardSites).some(
-        (s) => s.occupants.includes(playerIndex) && s.tier !== 'basic',
-      );
+      const hasShipSite = Object.values(state.boardSites).some((s) => {
+        if (!s.occupants.includes(playerIndex) || s.tier === 'basic') return false;
+        const cost = (s.siteDefId ? ALL_SITE_DEFS[s.siteDefId]?.travelCost : undefined) ?? getSiteSlotMeta(state.boardId, s.slotId)?.travelCost ?? [];
+        return cost.includes('ship');
+      });
       if (hasShipSite) player.resources.compass += 1;
       return true;
     }
@@ -461,15 +500,26 @@ export function applyMeCardEffect(
         (s) => s.guardianId !== null && s.occupants.includes(playerIndex),
       );
       if (hasGuard) {
-        exileCardFromPlay(state, playerIndex, cardUid);
         state.pendingChoice = {
-          kind: 'overcome_guardian_free',
-          requireUnoccupiedByOthers: false,
-          requireMyOccupied: true,
+          kind: 'choose_binary_option',
+          titleKo: `${def.nameKo} 효과 선택`,
+          options: [
+            { id: 'me_calming_discard_exile', labelKo: '손패 1장 버리기 + 카드 1장 추방' },
+            { id: 'me_calming_overcome', labelKo: '자체 추방 → 내 점유지 수호자 1 극복' },
+          ],
           sourceLabel: def.nameKo,
         };
       } else {
         grantFn(state, playerIndex, { exile: 1 }, def.nameKo);
+        if (player.hand.length > 0) {
+          state.pendingChoice = {
+            kind: 'discard_from_hand',
+            count: 1,
+            optional: true,
+            sourceLabel: def.nameKo,
+            thenPendingChoice: state.pendingChoice ?? undefined,
+          };
+        }
       }
       return true;
     }
@@ -493,6 +543,7 @@ export function applyMeCardEffect(
         state.pendingChoice = {
           kind: 'use_supply_assistant',
           gold: false,
+          moveToBottom: true,
           sourceLabel: def.nameKo,
         };
       }
@@ -506,9 +557,11 @@ export function applyMeCardEffect(
     }
     case 'me_motorcycle': {
       player.resources.compass += 1;
-      const hasCarSite = Object.values(state.boardSites).some(
-        (s) => s.occupants.includes(playerIndex) && s.tier !== 'basic',
-      );
+      const hasCarSite = Object.values(state.boardSites).some((s) => {
+        if (!s.occupants.includes(playerIndex) || s.tier === 'basic') return false;
+        const cost = (s.siteDefId ? ALL_SITE_DEFS[s.siteDefId]?.travelCost : undefined) ?? getSiteSlotMeta(state.boardId, s.slotId)?.travelCost ?? [];
+        return cost.includes('car');
+      });
       if (hasCarSite) player.resources.compass += 1;
       return true;
     }
@@ -517,9 +570,26 @@ export function applyMeCardEffect(
         (s) => s.guardianId !== null && s.occupants.includes(playerIndex),
       );
       if (hasGuard) {
-        player.resources.compass += 3;
+        state.pendingChoice = {
+          kind: 'choose_binary_option',
+          titleKo: `${def.nameKo} 효과 선택`,
+          options: [
+            { id: 'me_saddle_discard_exile', labelKo: '손패 1장 버리기 + 카드 1장 추방' },
+            { id: 'me_saddle_guardian_compass', labelKo: '내 수호자 이동/회피 → 나침반 +3' },
+          ],
+          sourceLabel: def.nameKo,
+        };
       } else {
         grantFn(state, playerIndex, { exile: 1 }, def.nameKo);
+        if (player.hand.length > 0) {
+          state.pendingChoice = {
+            kind: 'discard_from_hand',
+            count: 1,
+            optional: true,
+            sourceLabel: def.nameKo,
+            thenPendingChoice: state.pendingChoice ?? undefined,
+          };
+        }
       }
       return true;
     }
@@ -554,6 +624,8 @@ export function applyMeCardEffect(
       state.pendingDigDiscount = {
         travelDiscount: ['boot'],
         compassDiscount: 0,
+        basicOnly: true,
+        adjacentBasicAfter: true,
         sourceLabel: def.nameKo,
       };
       return true;
@@ -561,8 +633,16 @@ export function applyMeCardEffect(
     // === ME 유물 13장 ===
     case 'me_owl_idol': {
       const filledSlots = player.idolSlotsUsed.filter(Boolean).length;
-      if (filledSlots >= 2) {
-        grantFn(state, playerIndex, { upgrade: filledSlots }, def.nameKo);
+      if (filledSlots >= 1) {
+        state.pendingChoice = {
+          kind: 'choose_binary_option',
+          titleKo: `${def.nameKo} 효과 선택`,
+          options: [
+            { id: 'me_owl_tablets', labelKo: '석판 3개 획득' },
+            { id: 'me_owl_upgrades', labelKo: `우상 슬롯(${filledSlots}개)만큼 자원 업그레이드` },
+          ],
+          sourceLabel: def.nameKo,
+        };
       } else {
         player.resources.tablet += 3;
       }
@@ -597,6 +677,9 @@ export function applyMeCardEffect(
       );
       const gDef = guarded?.guardianId ? GUARDIAN_MAP[guarded.guardianId] : null;
       if (gDef) {
+        if (gDef.overcomeCost.resources) {
+          grantFn(state, playerIndex, gDef.overcomeCost.resources, def.nameKo);
+        }
         const travelCnt = gDef.overcomeCost.travel?.length ?? 0;
         const discardCnt = gDef.overcomeCost.discard ?? 0;
         if (travelCnt > 0) player.resources.compass += travelCnt;
@@ -642,22 +725,36 @@ export function applyMeCardEffect(
       appendElLog(state, playerIndex, `[${def.nameKo}] 노트북 위에 드로우1+석판1 보상을 보관했습니다.`, 'good');
       return true;
     case 'me_scepter_of_karkal':
-      if (!fromMarketBuy && (state.market.some((c) => c && ALL_CARD_DEFS[c.defId]?.kind === 'artifact') || state.artifactDeck.length > 0)) {
-        player.resources.arrowhead += 1;
+      if (
+        !fromMarketBuy &&
+        (state.market.some((c) => c && ALL_CARD_DEFS[c.defId]?.kind === 'artifact') ||
+          state.artifactDeck.length > 0)
+      ) {
+        state.pendingChoice = {
+          kind: 'choose_binary_option',
+          titleKo: `${def.nameKo} 효과 선택`,
+          options: [
+            { id: 'me_karkal_arrow', labelKo: '화살촉 +1 획득' },
+            { id: 'me_karkal_exile_art', labelKo: '자체 추방 → 무료 유물 1장 획득' },
+          ],
+          sourceLabel: def.nameKo,
+        };
       } else {
         player.resources.arrowhead += 1;
       }
       return true;
     case 'me_guardian_hatchling': {
-      const guardedL1 = Object.values(state.boardSites).some(
+      const guardedL1 = Object.values(state.boardSites).filter(
         (s) => s.tier === 'level1' && s.guardianId !== null && s.siteDefId !== null,
       );
-      if (guardedL1) {
+      if (guardedL1.length > 0) {
         state.pendingChoice = {
-          kind: 'activate_site_free',
-          allowedTiers: ['level1'],
-          mustBeEmpty: false,
-          times: 1,
+          kind: 'choose_binary_option',
+          titleKo: `${def.nameKo} 효과 선택`,
+          options: [
+            { id: 'me_hatchling_compass', labelKo: '나침반 +2 획득' },
+            { id: 'me_hatchling_site', labelKo: '수호자가 있는 I단계 발굴지 1곳 발동' },
+          ],
           sourceLabel: def.nameKo,
         };
       } else {
@@ -667,14 +764,15 @@ export function applyMeCardEffect(
     }
     case 'me_gong_of_awakening': {
       if (!fromMarketBuy && player.overcomeGuardians.some((g) => g.boonUsed)) {
-        let refreshed = 0;
-        for (const g of player.overcomeGuardians) {
-          if (g.boonUsed && refreshed < 3) {
-            g.boonUsed = false;
-            refreshed += 1;
-          }
-        }
-        appendElLog(state, playerIndex, `[${def.nameKo}] 수호자 축복 ${refreshed}개를 재준비했습니다.`, 'good');
+        state.pendingChoice = {
+          kind: 'choose_binary_option',
+          titleKo: `${def.nameKo} 효과 선택`,
+          options: [
+            { id: 'me_gong_coins', labelKo: '코인 +2 획득' },
+            { id: 'me_gong_refresh', labelKo: '수호자 축복 최대 3개 재준비' },
+          ],
+          sourceLabel: def.nameKo,
+        };
       } else {
         player.resources.coin += 2;
       }
@@ -704,7 +802,9 @@ export function applyMeCardEffect(
       for (const st of state.assistantStacks) {
         if (st.length > 0 && used < 3) {
           const topId = st[0];
-          if (!applyMeOrTpAssistantEffect(state, playerIndex, topId, false, 'resource', grantFn)) {
+          if (applyAssistantFn) {
+            applyAssistantFn(state, playerIndex, topId, false, 'resource');
+          } else if (!applyMeOrTpAssistantEffect(state, playerIndex, topId, false, 'resource', grantFn)) {
             player.resources.coin += 1;
           }
           used += 1;
@@ -716,6 +816,7 @@ export function applyMeCardEffect(
     case 'promo_rat':
       state.pendingChoice = {
         kind: 'recall_worker',
+        allowedTiers: ['basic'],
         sourceLabel: def.nameKo,
       };
       return true;
@@ -738,9 +839,11 @@ export function applyMeCardEffect(
           (s) => s.guardianId !== null && s.occupants.includes(playerIndex),
         );
         if (target && target.guardianId) {
-          const gName = GUARDIAN_MAP[target.guardianId]?.nameKo ?? '수호자';
+          const gId = target.guardianId;
+          const gName = GUARDIAN_MAP[gId]?.nameKo ?? '수호자';
           target.guardianId = null;
-          appendElLog(state, playerIndex, `[${def.nameKo}] 코인 1 지불 → ${gName} 극복 (축복 없음)`, 'vp');
+          player.overcomeGuardians.push({ defId: gId, boonUsed: true });
+          appendElLog(state, playerIndex, `[${def.nameKo}] 코인 1 지불 → ${gName} 극복 (+5 VP · 축복 없음)`, 'vp');
         }
       }
       return true;

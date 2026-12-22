@@ -117,75 +117,75 @@ export function getBoardDimensions(boardId: TempleBoardId): { width: number; hei
   return { width: BOARD_WIDTH, height: BOARD_HEIGHT };
 }
 
-/** 부엉이·거미 풀 보드 전용 좌표 맵 */
+/** 부엉이·거미 풀 보드 전용 좌표 맵 (실물 인쇄 프레임 정밀 측정) */
 const OWL_MARKET_COORDS: NormalizedPoint[] = [
-  { x: 0.088, y: 0.145 },
-  { x: 0.188, y: 0.145 },
-  { x: 0.288, y: 0.145 },
-  { x: 0.388, y: 0.145 },
-  { x: 0.488, y: 0.145 },
-  { x: 0.588, y: 0.145 },
+  { x: 0.095, y: 0.135 },
+  { x: 0.212, y: 0.135 },
+  { x: 0.330, y: 0.135 },
+  { x: 0.448, y: 0.135 },
+  { x: 0.566, y: 0.135 },
+  { x: 0.682, y: 0.135 },
 ];
 const OWL_MOON_COORDS: NormalizedPoint[] = [
-  { x: 0.152, y: 0.055 },
-  { x: 0.268, y: 0.055 },
-  { x: 0.385, y: 0.055 },
-  { x: 0.502, y: 0.055 },
-  { x: 0.620, y: 0.055 },
+  { x: 0.150, y: 0.056 },
+  { x: 0.268, y: 0.056 },
+  { x: 0.386, y: 0.056 },
+  { x: 0.504, y: 0.056 },
+  { x: 0.622, y: 0.056 },
 ];
 const OWL_SITE_COORDS: Record<string, NormalizedPoint> = {
-  'l2-1': { x: 0.085, y: 0.315 },
-  'l2-2': { x: 0.205, y: 0.315 },
-  'l2-3': { x: 0.318, y: 0.315 },
-  'l2-4': { x: 0.435, y: 0.315 },
-  'l1-1': { x: 0.085, y: 0.520 },
-  'l1-2': { x: 0.205, y: 0.518 },
-  'l1-3': { x: 0.318, y: 0.518 },
-  'l1-4': { x: 0.435, y: 0.518 },
-  'l1-5': { x: 0.068, y: 0.742 },
-  'l1-6': { x: 0.195, y: 0.742 },
-  'l1-7': { x: 0.318, y: 0.742 },
-  'l1-8': { x: 0.435, y: 0.742 },
-  'basic-1': { x: 0.058, y: 0.892 },
-  'basic-2': { x: 0.155, y: 0.892 },
+  'l2-1': { x: 0.085, y: 0.335 },
+  'l2-2': { x: 0.205, y: 0.325 },
+  'l2-3': { x: 0.318, y: 0.330 },
+  'l2-4': { x: 0.435, y: 0.340 },
+  'l1-1': { x: 0.085, y: 0.540 },
+  'l1-2': { x: 0.205, y: 0.538 },
+  'l1-3': { x: 0.318, y: 0.538 },
+  'l1-4': { x: 0.435, y: 0.542 },
+  'l1-5': { x: 0.068, y: 0.760 },
+  'l1-6': { x: 0.195, y: 0.760 },
+  'l1-7': { x: 0.318, y: 0.758 },
+  'l1-8': { x: 0.435, y: 0.758 },
+  'basic-1': { x: 0.058, y: 0.910 },
+  'basic-2': { x: 0.155, y: 0.900 },
   'basic-3': { x: 0.254, y: 0.892 },
-  'basic-4': { x: 0.352, y: 0.892 },
-  'basic-5': { x: 0.448, y: 0.892 },
+  'basic-4': { x: 0.352, y: 0.898 },
+  'basic-5': { x: 0.448, y: 0.908 },
 };
 
 const SPIDER_MARKET_COORDS: NormalizedPoint[] = [
-  { x: 0.068, y: 0.140 },
-  { x: 0.175, y: 0.140 },
-  { x: 0.285, y: 0.140 },
-  { x: 0.395, y: 0.140 },
-  { x: 0.505, y: 0.140 },
-  { x: 0.618, y: 0.140 },
+  { x: 0.072, y: 0.132 },
+  { x: 0.193, y: 0.132 },
+  { x: 0.314, y: 0.132 },
+  { x: 0.435, y: 0.132 },
+  { x: 0.556, y: 0.132 },
+  { x: 0.678, y: 0.132 },
 ];
 const SPIDER_MOON_COORDS: NormalizedPoint[] = [
-  { x: 0.130, y: 0.048 },
+  { x: 0.128, y: 0.048 },
   { x: 0.250, y: 0.048 },
-  { x: 0.370, y: 0.048 },
-  { x: 0.490, y: 0.048 },
-  { x: 0.610, y: 0.048 },
+  { x: 0.372, y: 0.048 },
+  { x: 0.494, y: 0.048 },
+  { x: 0.616, y: 0.048 },
 ];
 const SPIDER_SITE_COORDS: Record<string, NormalizedPoint> = {
-  'l2-1': { x: 0.065, y: 0.320 },
-  'l2-2': { x: 0.180, y: 0.320 },
-  'l2-3': { x: 0.312, y: 0.305 },
-  'l2-4': { x: 0.432, y: 0.325 },
-  'l1-1': { x: 0.068, y: 0.495 },
-  'l1-2': { x: 0.188, y: 0.495 },
-  'l1-3': { x: 0.312, y: 0.515 },
-  'l1-4': { x: 0.432, y: 0.515 },
-  'l1-5': { x: 0.068, y: 0.665 },
-  'l1-6': { x: 0.188, y: 0.655 },
-  'l1-7': { x: 0.312, y: 0.665 },
-  'l1-8': { x: 0.432, y: 0.665 },
-  'basic-1': { x: 0.062, y: 0.805 },
+  'l2-1': { x: 0.065, y: 0.325 },
+  'l2-2': { x: 0.182, y: 0.320 },
+  'l2-3': { x: 0.305, y: 0.305 },
+  'l2-4': { x: 0.428, y: 0.330 },
+  'l1-1': { x: 0.068, y: 0.515 },
+  'l1-2': { x: 0.188, y: 0.505 },
+  'l1-3': { x: 0.310, y: 0.525 },
+  'l1-4': { x: 0.432, y: 0.525 },
+  'l1-5': { x: 0.068, y: 0.680 },
+  'l1-6': { x: 0.188, y: 0.665 },
+  'l1-7': { x: 0.310, y: 0.675 },
+  'l1-8': { x: 0.432, y: 0.675 },
+  'basic-1': { x: 0.058, y: 0.815 },
   'basic-2': { x: 0.158, y: 0.805 },
-  'basic-3': { x: 0.258, y: 0.805 },
+  'basic-3': { x: 0.258, y: 0.798 },
   'basic-4': { x: 0.358, y: 0.805 },
-  'basic-5': { x: 0.455, y: 0.805 },
+  'basic-5': { x: 0.455, y: 0.812 },
 };
 
 export function getMarketSlotCoords(boardId: TempleBoardId): NormalizedPoint[] {
@@ -250,10 +250,10 @@ export function getTempleReachSlotCoords(boardId: TempleBoardId): NormalizedPoin
   }
   if (boardId === 'spider') {
     return [
-      { x: 0.815, y: 0.258 },
-      { x: 0.855, y: 0.258 },
-      { x: 0.895, y: 0.258 },
-      { x: 0.935, y: 0.258 },
+      { x: 0.812, y: 0.258 },
+      { x: 0.850, y: 0.258 },
+      { x: 0.888, y: 0.258 },
+      { x: 0.926, y: 0.258 },
     ];
   }
   return TEMPLE_REACH_SLOT_COORDS;
@@ -261,7 +261,7 @@ export function getTempleReachSlotCoords(boardId: TempleBoardId): NormalizedPoin
 
 export function getTempleBonusTokenCoord(boardId: TempleBoardId): NormalizedPoint {
   if (boardId === 'owl') return { x: 0.93, y: 0.268 };
-  if (boardId === 'spider') return { x: 0.975, y: 0.258 };
+  if (boardId === 'spider') return { x: 0.976, y: 0.258 };
   return TEMPLE_BONUS_TOKEN_COORD;
 }
 

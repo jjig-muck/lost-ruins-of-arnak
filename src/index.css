@@ -510,8 +510,8 @@ button:disabled {
 }
 
 .ak-board-canvas.is-square .ak-market-slot {
-  width: 8.4%;
-  height: 12.8%;
+  width: 9.8%;
+  height: 13.8%;
 }
 
 .ak-board-canvas.is-square .ak-site-slot {
@@ -538,8 +538,65 @@ button:disabled {
 }
 
 .ak-board-canvas.is-square .ak-research-node.is-temple-slot {
-  width: 3.8%;
-  height: 4.5%;
+  width: 3.4%;
+  height: 4.4%;
+}
+
+.ak-board-canvas.is-square .ak-research-node.is-temple-token {
+  width: 4.0%;
+  height: 4.4%;
+}
+
+.ak-external-assistants-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 4px 8px 5px;
+  background: rgba(11, 20, 22, 0.94);
+  border-top: 1px solid rgba(217, 179, 98, 0.28);
+  flex-shrink: 0;
+}
+
+.ak-ext-asst-chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 3px 6px;
+  border-radius: 7px;
+  border: 1px solid rgba(217, 179, 98, 0.35);
+  background: rgba(24, 34, 30, 0.95);
+  color: #f3e9ce;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.ak-ext-asst-chip img {
+  width: 20px;
+  height: 28px;
+  object-fit: cover;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.ak-ext-asst-chip .ak-ext-asst-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-weight: 700;
+}
+
+.ak-ext-asst-chip .ak-ext-asst-cnt {
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.18);
+  color: #fde68a;
+  font-weight: 800;
+  font-size: 9px;
+  flex-shrink: 0;
 }
 
 .ak-board-canvas.is-square .ak-lizard-idol-pin {

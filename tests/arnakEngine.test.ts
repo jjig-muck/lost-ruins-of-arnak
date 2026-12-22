@@ -9,6 +9,7 @@ import {
   dismissCampaignStoryEvent,
   executeBuyArchiveArtifact,
   executeBuyCard,
+  executeBuyExiledArtifact,
   executeBuyTempleTile,
   executeCallSpecialist,
   executeDig,
@@ -47,6 +48,8 @@ import {
   SITE_L1_DEFS,
   SITE_L2_DEFS,
   TEMPLE_TILE_VARIANTS,
+  getAssistantDualChoiceLabels,
+  getEffectiveBasicCampDef,
   getSiteSlotMeta,
 } from '../src/data/arnakTiles';
 import { ALL_LEADER_DEFS } from '../src/data/expansionMeData';
@@ -2408,6 +2411,278 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
         assert.ok(Number.isFinite(sc.total), `${boards[i]} 점수 NaN`);
       }
     }
+  });
+
+  it('79. 전체 177장 카드(기본·EL·ME·Promo·시작) 풍부 상태 E2E 해결 검증 (예외·먹통 0건)', () => {
+    const cards = Object.values(ALL_CARD_DEFS).filter((c) => c.kind !== 'fear');
+    for (const def of cards) {
+      const s = createInitialGame({
+        boardId: 'bird',
+        mode: 'hotseat',
+        playerCount: 2,
+        seed: 7901,
+        expansions: { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false },
+        playerLeaders: ['professor', 'mechanic'],
+      });
+      const p = s.players[0];
+      p.resources = { coin: 10, compass: 10, tablet: 10, arrowhead: 10, jewel: 10 };
+      p.idolsOnBoard = 2;
+      p.idolSlotsUsed = [true, false, false, false];
+      p.glassTier = 4;
+      p.bookTier = 2;
+      p.workersAvailable = 1;
+      p.assistants = [{ defId: 'assistant-1', gold: false, exhausted: true }];
+      p.overcomeGuardians = [{ defId: 'guardian-1', boonUsed: true }];
+      s.boardSites['basic-1'].occupants = [0];
+      s.boardSites['l1-1'].siteDefId = 'site-l10-1';
+      s.boardSites['l1-1'].occupants = [0];
+      s.boardSites['l1-1'].guardianId = 'guardian-1';
+      s.boardSites['l1-2'].siteDefId = 'site-l10-2';
+      s.exilePile.push({ uid: 'ex-it', defId: 'item-5' });
+      p.hand = [
+        { uid: 'tc', defId: def.id },
+        { uid: 'h1', defId: 'starter-funding-car' },
+        { uid: 'h2', defId: 'fear' },
+      ];
+      p.deck = [
+        { uid: 'd1', defId: 'starter-funding-car' },
+        { uid: 'd2', defId: 'starter-explore-ship' },
+        { uid: 'd3', defId: 'item-1' },
+      ];
+      const r1 = executePlayCard(s, 'tc');
+      assert.equal(r1.ok, true, `${def.id} (${def.nameKo}) 실행 실패: ${r1.error}`);
+      let cur = r1.state;
+      for (let step = 0; step < 12 && cur.pendingChoice; step += 1) {
+        const pc = cur.pendingChoice;
+        const ap = getActivePlayer(cur);
+        let payload: Parameters<typeof resolvePendingChoice>[1] = { skip: true };
+        if (pc.kind === 'exile_from_hand_or_play') {
+          const c = [...ap.hand, ...ap.playArea].find((x) => x.uid !== pc.excludeCardUid);
+          payload = c ? { cardUid: c.uid, fromArea: ap.hand.some((h) => h.uid === c.uid) ? 'hand' : 'playArea' } : { skip: true };
+        } else if (pc.kind === 'discard_from_hand') {
+          payload = ap.hand[0] ? { cardUid: ap.hand[0].uid } : { skip: true };
+        } else if (pc.kind === 'upgrade_resource') {
+          payload = ap.resources.tablet > 0 ? { upgradeDir: 'tablet_to_arrow' } : { skip: true };
+        } else if (pc.kind === 'hire_assistant') {
+          const si = cur.assistantStacks.findIndex((st) => st.length > 0);
+          payload = si !== -1 ? { stackIndex: si } : { skip: true };
+        } else if (pc.kind === 'upgrade_assistant') {
+          const ai = ap.assistants.findIndex((a) => !a.gold && a.defId !== pc.excludeAssistantDefId);
+          payload = ai !== -1 ? { assistantIdx: ai } : { skip: true };
+        } else if (pc.kind === 'activate_site_free') {
+          const stSite = Object.values(cur.boardSites).find(
+            (x) =>
+              x.siteDefId &&
+              pc.allowedTiers.includes(x.tier) &&
+              (!pc.mustBeEmpty || x.occupants.length === 0) &&
+              (!pc.onlyMyOccupied || x.occupants.includes(ap.index)) &&
+              (!pc.excludedSlotIds || !pc.excludedSlotIds.includes(x.slotId)) &&
+              (!pc.allowedSlotIds || pc.allowedSlotIds.includes(x.slotId)),
+          );
+          payload = stSite ? { slotId: stSite.slotId } : { skip: true };
+        } else if (pc.kind === 'buy_with_discount') {
+          const mi = cur.market.findIndex((c) => c && ALL_CARD_DEFS[c.defId]?.kind === pc.cardKind);
+          payload = mi !== -1 ? { marketIndex: mi } : { skip: true };
+        } else if (pc.kind === 'overcome_guardian_free') {
+          const gSite = Object.values(cur.boardSites).find(
+            (x) =>
+              x.guardianId &&
+              (!pc.requireMyOccupied || x.occupants.includes(ap.index)) &&
+              (!pc.requireUnoccupiedByOthers || !x.occupants.some((o) => o !== ap.index)),
+          );
+          payload = gSite ? { slotId: gSite.slotId } : { skip: true };
+        } else if (pc.kind === 'relocate_worker') {
+          const from = Object.values(cur.boardSites).find(
+            (x) => x.occupants.includes(ap.index) && (!pc.fromAllowedTiers || pc.fromAllowedTiers.includes(x.tier)),
+          );
+          const to = Object.values(cur.boardSites).find(
+            (x) =>
+              x.siteDefId &&
+              pc.allowedTiers.includes(x.tier) &&
+              (!pc.mustBeEmpty || x.occupants.length === 0) &&
+              (!pc.noGuardian || !x.guardianId) &&
+              x.slotId !== from?.slotId,
+          );
+          payload = from && to ? { fromSlotId: from.slotId, slotId: to.slotId } : { skip: true };
+        } else if (pc.kind === 'recall_worker') {
+          const rs = Object.values(cur.boardSites).find(
+            (x) => x.occupants.includes(ap.index) && (!pc.allowedTiers || pc.allowedTiers.includes(x.tier)),
+          );
+          payload = rs ? { slotId: rs.slotId } : { skip: true };
+        } else if (pc.kind === 'pick_card_from_list') {
+          payload = pc.cards[0] ? { cardUid: pc.cards[0].uid } : { skip: true };
+        } else if (pc.kind === 'research_with_discount') {
+          payload = { researchTrack: 'glass', costIndex: 0, discountIndex: 0 };
+        } else if (pc.kind === 'use_supply_assistant') {
+          const si = cur.assistantStacks.findIndex((st) => st.length > 0);
+          payload = si !== -1 ? { stackIndex: si, assistantChoice: 'resource' } : { skip: true };
+        } else if (pc.kind === 'exchange_assistant') {
+          const si = cur.assistantStacks.findIndex((st) => st.length > 0);
+          payload = ap.assistants.length > 0 && si !== -1 ? { assistantIdx: 0, stackIndex: si } : { skip: true };
+        } else if (pc.kind === 'pick_exiled_item') {
+          const ec = cur.exilePile.find((x) => ALL_CARD_DEFS[x.defId]?.kind === 'item');
+          payload = ec ? { cardUid: ec.uid } : { skip: true };
+        } else if (pc.kind === 'choose_binary_option') {
+          payload = { optionId: pc.options[0].id };
+        } else if (pc.kind === 'army_knife_pick') {
+          const avail = (['coin', 'compass', 'tablet', 'exile'] as const).filter((x) => !pc.chosen.includes(x));
+          payload = { optionId: avail[0] };
+        } else if (pc.kind === 'refresh_assistant') {
+          const ai = ap.assistants.findIndex((a) => a.exhausted);
+          payload = ai !== -1 ? { assistantIdx: ai } : { skip: true };
+        } else if (pc.kind === 'pay_boot_for_arrowhead') {
+          payload = { useCoins: true };
+        } else if (pc.kind === 'move_guardian_and_activate') {
+          const from = Object.values(cur.boardSites).find((x) => x.guardianId && x.occupants.includes(ap.index));
+          const to = Object.values(cur.boardSites).find(
+            (x) => x.siteDefId && (x.tier === 'basic' || x.tier === 'level1') && x.occupants.length === 0 && !x.guardianId,
+          );
+          payload = from && to ? { fromSlotId: from.slotId, slotId: to.slotId } : { skip: true };
+        } else if (pc.kind === 'el_exile_market_card') {
+          const mi = cur.market.findIndex((c) => c && (!pc.kindFilter || ALL_CARD_DEFS[c.defId]?.kind === pc.kindFilter));
+          payload = mi !== -1 ? { marketIndex: mi } : { skip: true };
+        } else if (pc.kind === 'el_use_market_item_effect') {
+          const mi = cur.market.findIndex((c) => c && ALL_CARD_DEFS[c.defId]?.kind === 'item');
+          payload = mi !== -1 ? { marketIndex: mi } : { skip: true };
+        } else if (pc.kind === 'el_use_idol_effect_card') {
+          payload = { optionId: 'arrowhead' };
+        } else if (pc.kind === 'el_pick_first_aid') {
+          payload = pc.cards[0] ? { optionId: 'keep', cardUid: pc.cards[0].uid } : { skip: true };
+        } else if (pc.kind === 'el_army_belt_pick') {
+          const avail = (['draw', 'refresh', 'exile_coin'] as const).filter((x) => !pc.chosen.includes(x));
+          payload = { optionId: avail[0] };
+        } else if (pc.kind === 'el_hand_lens_pick') {
+          const avail = (['coin', 'tablet', 'draw'] as const).filter((x) => !pc.chosen.includes(x));
+          payload = { optionId: avail[0] };
+        } else if (pc.kind === 'el_sieve_step') {
+          payload = { optionId: 'do_sieve' };
+        }
+        const rr = resolvePendingChoice(cur, payload);
+        assert.equal(rr.ok, true, `${def.id} (${def.nameKo}) 모달 ${pc.kind} 실패: ${rr.error}`);
+        cur = rr.state;
+      }
+      assert.equal(cur.pendingChoice, null, `${def.id} (${def.nameKo}) 선택 모달 미해결`);
+    }
+  });
+
+  it('80. ME/Promo 핵심 카드 회귀 검증 (우물·고장난나침반·안경·안전모·기원·유니콘뿔·생쥐·숨겨진공포)', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    const mk = () => createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 8001, expansions: exp });
+
+    // me-2102 우물 두레박: 덱 맨 아래 드로우
+    const sWell = mk();
+    sWell.players[0].hand = [{ uid: 'w1', defId: 'me-2102' }];
+    sWell.players[0].deck = [{ uid: 'top', defId: 'fear' }, { uid: 'bot', defId: 'item-1' }];
+    assert.equal(executePlayCard(sWell, 'w1').state.players[0].hand.some((c) => c.uid === 'bot'), true);
+
+    // me-2103 고장 난 나침반: I단계 더미 맨 아래 유적지 보상 발동
+    const sComp = mk();
+    sComp.players[0].hand = [{ uid: 'cc1', defId: 'me-2103' }];
+    sComp.players[0].workersAvailable = 1;
+    const ccRes = executePlayCard(sComp, 'cc1');
+    assert.equal(ccRes.ok, true, ccRes.error);
+    assert.equal(ccRes.state.pendingChoice?.kind, 'activate_site_free');
+    const ccEnd = resolvePendingChoice(ccRes.state, { slotId: 'basic-1' });
+    assert.equal(ccEnd.ok, true, ccEnd.error);
+    assert.equal(ccEnd.state.players[0].workersAvailable, 0);
+
+    // me-2119 광부의 안전모: 발굴지 공포 효과 무시
+    const sHelm = mk();
+    sHelm.players[0].hand = [{ uid: 'hm1', defId: 'me-2119' }, { uid: 'car1', defId: 'starter-funding-car' }];
+    const h1 = executePlayCard(sHelm, 'hm1');
+    assert.equal(h1.state.players[0].ignoreFearSiteEffectsThisRound, true);
+    h1.state.boardSites['l1-1'].siteDefId = 'el-site-l1-1'; // 공포1+코인1+석판1+화살촉1
+    const fearBefore = h1.state.players[0].playArea.filter((c) => c.defId === 'fear').length;
+    const hDig = executeDig(h1.state, 'l1-1', ['car1'], 0);
+    assert.equal(hDig.ok, true, hDig.error);
+    assert.equal(hDig.state.players[0].playArea.filter((c) => c.defId === 'fear').length, fearBefore);
+
+    // me-2117 안경: 추방 더미 유물 구매
+    const sSpec = mk();
+    sSpec.players[0].buyExiledArtifactsThisRound = true;
+    sSpec.players[0].resources.compass = 5;
+    sSpec.exilePile.push({ uid: 'ex-art', defId: 'artifact-3' });
+    const spBuy = executeBuyExiledArtifact(sSpec, 'ex-art');
+    assert.equal(spBuy.ok, true, spBuy.error);
+    assert.equal(spBuy.state.players[0].playArea.some((c) => c.uid === 'ex-art'), true);
+
+    // me-2202 기원의 이야기: 수호자 축복 -> 석판 +1 선택
+    const sTale = mk();
+    sTale.players[0].guardianBoonAsTabletThisRound = true;
+    sTale.players[0].overcomeGuardians = [{ defId: 'guardian-1', boonUsed: false }];
+    const t1 = executeUseGuardianBoon(sTale, 0);
+    assert.equal(t1.state.pendingChoice?.kind, 'choose_binary_option');
+    const t2 = resolvePendingChoice(t1.state, { optionId: 'guardian_boon_tablet:0' });
+    assert.equal(t2.state.players[0].resources.tablet, 1);
+    assert.equal(t2.state.players[0].overcomeGuardians[0].boonUsed, true);
+
+    // promo-9202 유니콘의 뿔: +5VP 리스트 등록 & 축복 비활성
+    const sAli = mk();
+    sAli.players[0].resources = { coin: 1, compass: 0, tablet: 1, arrowhead: 0, jewel: 0 };
+    sAli.players[0].hand = [{ uid: 'al1', defId: 'promo-9202' }];
+    sAli.boardSites['l1-1'].siteDefId = 'site-l10-1';
+    sAli.boardSites['l1-1'].occupants = [0];
+    sAli.boardSites['l1-1'].guardianId = 'guardian-1';
+    const alRes = executePlayCard(sAli, 'al1');
+    assert.equal(alRes.ok, true, alRes.error);
+    assert.equal(alRes.state.players[0].overcomeGuardians.length, 1);
+    assert.equal(alRes.state.players[0].overcomeGuardians[0].boonUsed, true);
+
+    // promo-9102 생쥐: 기본 캠프 전용 회수
+    const sRat = mk();
+    sRat.players[0].hand = [{ uid: 'rt1', defId: 'promo-9102' }];
+    sRat.boardSites['l1-1'].siteDefId = 'site-l10-1';
+    sRat.boardSites['l1-1'].occupants = [0];
+    assert.equal(executePlayCard(sRat, 'rt1').ok, false);
+
+    // el-1024 숨겨진 공포: 추방 시 공포 1장 + 나침반 1개
+    const sHid = mk();
+    sHid.players[0].hand = [{ uid: 'hf', defId: 'el-1024' }];
+    sHid.pendingChoice = { kind: 'exile_from_hand_or_play', count: 1, sourceLabel: '테스트' };
+    const hfRes = resolvePendingChoice(sHid, { cardUid: 'hf', fromArea: 'hand' });
+    assert.equal(hfRes.ok, true, hfRes.error);
+    assert.equal(hfRes.state.players[0].resources.compass, 1);
+    assert.equal(hfRes.state.players[0].discard.some((c) => c.defId === 'fear'), true);
+  });
+
+  it('81. 선택형 조수 12명 라벨 헬퍼 및 부엉이·거미 변형 기본 캠프 보상 검증', () => {
+    const dualIds: Array<[string, boolean]> = [
+      ['assistant-4', true],
+      ['assistant-7', false],
+      ['assistant-8', true],
+      ['assistant-9', false],
+      ['assistant-10', true],
+      ['el-asst-1', false],
+      ['me-asst-1', false],
+      ['me-asst-3', false],
+      ['tp-asst-2', true],
+      ['tp-asst-4', false],
+      ['tp-asst-7', false],
+      ['tp-asst-8', true],
+    ];
+    for (const [id, gold] of dualIds) {
+      assert.ok(getAssistantDualChoiceLabels(id, gold), `${id} (${gold ? 'gold' : 'silver'}) 선택지 누락`);
+    }
+    assert.deepEqual(getEffectiveBasicCampDef('owl', 'basic-1')?.reward, { coin: 1, upgrade: 1 });
+    assert.deepEqual(getEffectiveBasicCampDef('owl', 'basic-4')?.reward, { fear: 1, coin: 1, arrowhead: 1 });
+    assert.deepEqual(getEffectiveBasicCampDef('spider', 'basic-5')?.reward, { coinForReward: { coin: 1, reward: { jewel: 1 } } });
+    assert.deepEqual(getEffectiveBasicCampDef('bird', 'basic-1')?.reward, { coin: 2 });
+
+    // 거미 사원 basic-5 실제 발굴 시 코인 1 소모 → 보석 1 획득 검증
+    const sSp = createInitialGame({
+      boardId: 'spider',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 8101,
+      expansions: { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false },
+    });
+    sSp.players[0].resources = { coin: 2, compass: 0, tablet: 0, arrowhead: 0, jewel: 0 };
+    sSp.players[0].hand = [{ uid: 'sp-boot', defId: 'starter-funding-car' }];
+    const digRes = executeDig(sSp, 'basic-5', ['sp-boot'], 0);
+    assert.equal(digRes.ok, true, digRes.error);
+    assert.equal(digRes.state.players[0].resources.coin, 1);
+    assert.equal(digRes.state.players[0].resources.jewel, 1);
+    assert.equal(digRes.state.pendingChoice, null);
   });
 });
 
