@@ -2,6 +2,7 @@ import { ALL_CARD_DEFS } from '../data/arnakCards';
 import {
   ALL_SITE_DEFS,
   IDOL_MAP,
+  OWL_NEST_BONUSES,
   RESEARCH_TRACKS,
   RIVAL_ACTION_TILES,
   RIVAL_BASE_TILES,
@@ -317,6 +318,33 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
         if (nonEmptyStack) {
           nonEmptyStack.shift();
           state.rival.assistantsCount += 1;
+        }
+      }
+      // 확장 사원별 라이벌 선점 견제 (도마뱀 수호자 공개 / 나무·거미 우상 선점 / 부엉이 둥지 선점)
+      if (state.boardId === 'lizard' && state.rival.glassTier === 4 && !state.lizardTrackGuardianRevealed) {
+        state.lizardTrackGuardianRevealed = true;
+        state.lizardTrackGuardianId = state.guardianDeck.shift() ?? null;
+        appendRivalLog(state, '라이벌이 도마뱀 사원 4단계 수호자를 깨웠습니다!');
+      } else if (state.boardId === 'tree' && state.treeTrackIdols) {
+        if (state.rival.glassTier === 3 && state.treeTrackIdols[0]) {
+          state.treeTrackIdols[0] = null;
+          state.rival.idolsCount += 1;
+          appendRivalLog(state, '라이벌이 나무 사원 3단계 우상을 선점했습니다.');
+        } else if (state.rival.glassTier === 5 && state.treeTrackIdols[1]) {
+          state.treeTrackIdols[1] = null;
+          state.rival.idolsCount += 1;
+          appendRivalLog(state, '라이벌이 나무 사원 5단계 우상을 선점했습니다.');
+        }
+      } else if (state.boardId === 'spider' && state.rival.glassTier === 4 && state.spiderTrackIdolId) {
+        state.spiderTrackIdolId = null;
+        state.rival.idolsCount += 1;
+        appendRivalLog(state, '라이벌이 거미 사원 4단계 우상을 선점했습니다.');
+      } else if (state.boardId === 'owl' && state.owlNestClaims) {
+        const nestKey = `${state.rival.glassTier}-${state.rival.glassSpace ?? 0}`;
+        if (OWL_NEST_BONUSES[nestKey] && state.owlNestClaims[nestKey] === undefined) {
+          state.owlNestClaims[nestKey] = -1;
+          state.rival.bonusVp = (state.rival.bonusVp ?? 0) + OWL_NEST_BONUSES[nestKey].vp;
+          appendRivalLog(state, `라이벌이 부엉이 사원 ${OWL_NEST_BONUSES[nestKey].labelKo}을 선점했습니다.`);
         }
       }
       appendRivalLog(

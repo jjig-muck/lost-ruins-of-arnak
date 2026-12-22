@@ -34,6 +34,7 @@ import type {
 import {
   type PlayerFinalScore,
   calculateFinalScores,
+  canAffordResearchCost,
   clearPendingDigDiscount,
   cloneArnakState,
   createInitialGame,
@@ -610,7 +611,24 @@ function resolveAllPendingChoicesForAi(
 
       case 'monkey_artifact_free':
         payloads.push({ optionId: 'activate' });
+        if (player.resources.coin >= 3 && state.monkeyTrackArtifact) {
+          payloads.push({ optionId: 'buy_3_coins' });
+        }
         break;
+
+      case 'spider_altar_choice':
+        if (player.resources.tablet >= 1) payloads.push({ optionId: 'pay_tablet' });
+        payloads.push({ optionId: 'take_dark_tablet' }, { skip: true });
+        break;
+
+      case 'tree_pedestal_pick': {
+        const pList = pc.tier === 3 ? state.treePedestalsUsed?.tier3 : state.treePedestalsUsed?.tier5;
+        (pList ?? [false, false, false, false]).forEach((used, idx) => {
+          if (!used) payloads.push({ optionId: String(idx) });
+        });
+        payloads.push({ skip: true });
+        break;
+      }
 
       case 'el_exile_market_card': {
         for (let i = 0; i < state.market.length; i += 1) {
@@ -920,9 +938,8 @@ function generateMainActions(
     });
   }
 
-  // 2) 연구 트랙 전진 (돋보기 / 노트북)
+  // 2) 연구 트랙 전진 (돋보기 / 노트북 — 비자원 비용 포함)
   const trackDefs = RESEARCH_TRACKS[state.boardId];
-  const availCrateIdols = Math.max(0, player.idolsOnBoard - player.idolSlotsUsed.filter(Boolean).length);
   for (const track of ['glass', 'book'] as const) {
     const curTier = track === 'glass' ? player.glassTier : player.bookTier;
     const nextTier = getNextResearchTier(state.boardId, track, curTier);
@@ -935,14 +952,7 @@ function generateMainActions(
       const meta = getResearchCostOptionMeta(state.boardId, track, curTier, curRaw, idx);
       if (!meta.valid || !meta.allowedForTrack || !meta.connected) return;
       const eff = getEffectiveResearchCost(state, nextDef.tier, rawCost);
-      if (eff.idol) {
-        if (availCrateIdols < eff.idol) return;
-      } else {
-        const can = Object.entries(eff).every(
-          ([k, val]) => k === 'idol' || player.resources[k as ResourceKey] >= (val ?? 0),
-        );
-        if (!can) return;
-      }
+      if (!canAffordResearchCost(player, eff)) return;
       actions.push({
         summaryKo: `${track === 'glass' ? '돋보기' : '노트북'} ${nextDef.tier}단계 연구`,
         highlightSiteId: null,

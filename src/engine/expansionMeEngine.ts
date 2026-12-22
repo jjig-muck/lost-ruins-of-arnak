@@ -34,12 +34,34 @@ export const JOURNALIST_ARTICLE_REWARDS: Array<{
   { labelKo: '코인 +1 · 나침반 +1', bundle: { coin: 1, compass: 1 } },
 ];
 
+/** 기자 신문판 4칸 선택 배치 보상 (원하는 칸에 특종 기사 작성 가능) */
+export const JOURNALIST_NEWSPAPER_SLOTS: Array<{
+  index: number;
+  titleKo: string;
+  labelKo: string;
+  bundle: ResourceBundle;
+}> = [
+  { index: 0, titleKo: '1면 헤드라인', labelKo: '코인 +2 · 1드로우', bundle: { coin: 2, draw: 1 } },
+  { index: 1, titleKo: '2면 탐사 보도', labelKo: '나침반 +2 · 석판 +1', bundle: { compass: 2, tablet: 1 } },
+  { index: 2, titleKo: '3면 유물 칼럼', labelKo: '화살촉 +1 · 석판 +1', bundle: { arrowhead: 1, tablet: 1 } },
+  { index: 3, titleKo: '4면 특집호', labelKo: '보석 +1 · 나침반 +1', bundle: { jewel: 1, compass: 1 } },
+];
+
+/** 정비공 황금 톱니 장착 각도별 추가 보너스 */
+export const MECHANIC_COG_BONUSES: Record<0 | 1 | 2 | 3, { labelKo: string; bundle: ResourceBundle }> = {
+  0: { labelKo: '+코인 1', bundle: { coin: 1 } },
+  1: { labelKo: '+나침반 1', bundle: { compass: 1 } },
+  2: { labelKo: '+석판 1', bundle: { tablet: 1 } },
+  3: { labelKo: '+코인 1', bundle: { coin: 1 } },
+};
+
 export function initMeLeaderState(leaderId: string): LeaderState | undefined {
   if (leaderId === 'journalist') {
     return {
       articlesWritten: 0,
       articlesRemaining: 4,
       newspaperTierUnlocked: 0,
+      newspaperSlotsFilled: [false, false, false, false],
     };
   }
   if (leaderId === 'mechanic') {
@@ -48,6 +70,8 @@ export function initMeLeaderState(leaderId: string): LeaderState | undefined {
       wheelRotatedThisRound: false,
       wheelBonusUsedThisRound: false,
       cogTokens: 1,
+      unplacedCogs: 1,
+      wheelCogSlots: [false, false, false, false],
       cogBonusCollectedRounds: [1],
     };
   }
@@ -61,6 +85,8 @@ export function applyMeLeaderRoundStart(state: ArnakGameState, p: PlayerState): 
     ls.wheelRotatedThisRound = false;
     ls.wheelBonusUsedThisRound = false;
     ls.cogBonusCollectedRounds ??= [1];
+    ls.wheelCogSlots ??= [false, false, false, false];
+    ls.unplacedCogs ??= 0;
     // 실물 보드 하단 I / III / V 라운드에 황금 톱니 지급
     if (
       (state.round === 3 || state.round === 5) &&
@@ -68,10 +94,11 @@ export function applyMeLeaderRoundStart(state: ArnakGameState, p: PlayerState): 
     ) {
       ls.cogBonusCollectedRounds.push(state.round);
       ls.cogTokens = (ls.cogTokens ?? 1) + 1;
+      ls.unplacedCogs = (ls.unplacedCogs ?? 0) + 1;
       appendElLog(
         state,
         p.index,
-        `[정비공] ${state.round}라운드 황금 톱니 획득! (현재 ${ls.cogTokens}개)`,
+        `[정비공] ${state.round}라운드 황금 톱니 획득! (현재 ${ls.cogTokens}개 · 원판 미장착 ${ls.unplacedCogs}개)`,
         'good',
       );
     }
@@ -79,12 +106,13 @@ export function applyMeLeaderRoundStart(state: ArnakGameState, p: PlayerState): 
   }
   if (p.leaderId === 'journalist') {
     p.leaderState ??= initMeLeaderState('journalist');
+    p.leaderState!.newspaperSlotsFilled ??= [false, false, false, false];
     return true;
   }
   return false;
 }
 
-/** 정비공 톱니바퀴 원판 회전 + 보상 수령 */
+/** 정비공 톱니바퀴 원판 회전 + 보상 수령 (해당 각도 칸에 황금 톱니 장착 시 추가 보너스!) */
 export function executeRotateMechanicWheel(
   state: ArnakGameState,
   playerIndex: number,
@@ -94,49 +122,81 @@ export function executeRotateMechanicWheel(
   const player = state.players[playerIndex];
   player.leaderState ??= initMeLeaderState('mechanic');
   const ls = player.leaderState!;
+  ls.wheelCogSlots ??= [false, false, false, false];
   const angle = (ls.wheelAngle ?? 0) as 0 | 1 | 2 | 3;
   const reward = MECHANIC_WHEEL_REWARDS[angle];
   if (reward.coin) player.resources.coin += reward.coin;
   if (reward.compass) player.resources.compass += reward.compass;
   if (reward.travel) player.floatingTravel.push(reward.travel);
+  let extraLog = '';
+  if (ls.wheelCogSlots[angle]) {
+    const cb = MECHANIC_COG_BONUSES[angle];
+    if (cb.bundle.coin) player.resources.coin += cb.bundle.coin;
+    if (cb.bundle.compass) player.resources.compass += cb.bundle.compass;
+    if (cb.bundle.tablet) player.resources.tablet += cb.bundle.tablet;
+    extraLog += ` · 장착 톱니(${cb.labelKo})`;
+  }
   if (isGold) {
-    // 황금 회전 시 나침반 또는 코인 추가 보너스
     player.resources.coin += 1;
+    extraLog += ' · 황금(+코인1)';
   }
   ls.wheelAngle = (((angle + 1) % 4) as 0 | 1 | 2 | 3);
   ls.wheelRotatedThisRound = true;
   appendElLog(
     state,
     playerIndex,
-    `[${sourceLabel}] ${isGold ? '황금 회전' : '실버 회전'}: ${reward.labelKo}${isGold ? ' + 코인 1' : ''} (다음 각도: ${MECHANIC_WHEEL_REWARDS[ls.wheelAngle].labelKo})`,
+    `[${sourceLabel}] ${isGold ? '황금 회전' : '실버 회전'}: ${reward.labelKo}${extraLog} (다음 각도: ${MECHANIC_WHEEL_REWARDS[ls.wheelAngle].labelKo})`,
     'good',
   );
 }
 
-/** 기자 특종 기사 작성 (보상 + 기사 수 증가) */
+/** 기자 특종 기사 작성 (신문판 4칸 중 선택 배치 · 미지정 시 첫 빈 칸 자동 선택) */
 export function executeWriteJournalistArticle(
   state: ArnakGameState,
   playerIndex: number,
   grantFn: (s: ArnakGameState, pIdx: number, bundle: ResourceBundle, label: string) => void,
   sourceLabel = '기자 특종 기사',
+  slotIdx?: number,
 ): void {
   const player = state.players[playerIndex];
   player.leaderState ??= initMeLeaderState('journalist');
   const ls = player.leaderState!;
+  ls.newspaperSlotsFilled ??= [false, false, false, false];
   const idx = ls.articlesWritten ?? 0;
   ls.articlesWritten = idx + 1;
   if ((ls.articlesRemaining ?? 0) > 0) {
     ls.articlesRemaining = (ls.articlesRemaining ?? 1) - 1;
   }
-  const tierDef =
-    JOURNALIST_ARTICLE_REWARDS[Math.min(idx, JOURNALIST_ARTICLE_REWARDS.length - 1)];
-  grantFn(state, playerIndex, tierDef.bundle, sourceLabel);
-  appendElLog(
-    state,
-    playerIndex,
-    `[${sourceLabel}] 특종 기사 #${ls.articlesWritten} 작성! (${tierDef.labelKo})`,
-    'vp',
-  );
+
+  let targetSlot = -1;
+  if (slotIdx !== undefined && slotIdx >= 0 && slotIdx < 4 && !ls.newspaperSlotsFilled[slotIdx]) {
+    targetSlot = slotIdx;
+  } else {
+    targetSlot = ls.newspaperSlotsFilled.findIndex((f) => !f);
+  }
+
+  if (targetSlot !== -1) {
+    ls.newspaperSlotsFilled[targetSlot] = true;
+    ls.newspaperTierUnlocked = ls.newspaperSlotsFilled.filter(Boolean).length;
+    const slotDef = JOURNALIST_NEWSPAPER_SLOTS[targetSlot];
+    grantFn(state, playerIndex, slotDef.bundle, `${sourceLabel} (${slotDef.titleKo})`);
+    appendElLog(
+      state,
+      playerIndex,
+      `[${sourceLabel}] ${slotDef.titleKo} 게재! (${slotDef.labelKo} · 총 ${ls.articlesWritten}건)`,
+      'vp',
+    );
+  } else {
+    const tierDef =
+      JOURNALIST_ARTICLE_REWARDS[Math.min(idx, JOURNALIST_ARTICLE_REWARDS.length - 1)];
+    grantFn(state, playerIndex, tierDef.bundle, sourceLabel);
+    appendElLog(
+      state,
+      playerIndex,
+      `[${sourceLabel}] 특종 기사 #${ls.articlesWritten} 작성! (${tierDef.labelKo})`,
+      'vp',
+    );
+  }
 }
 
 /** 실종된 탐험대(ME) + 뒤틀린 길(TP) 조수 12종 효과 처리 */
@@ -376,21 +436,33 @@ export function applyMeCardEffect(
     case 'me_start_teamwork':
       executeRotateMechanicWheel(state, playerIndex, false, def.nameKo);
       if (player.assistants.length >= 3 && !fromMarketBuy) {
-        exileCardFromPlay(state, playerIndex, cardUid);
-        player.leaderState ??= initMeLeaderState('mechanic');
-        player.leaderState!.cogTokens = (player.leaderState!.cogTokens ?? 1) + 1;
-        appendElLog(state, playerIndex, `[${def.nameKo}] 조수 3명 조건 달성! 자체 추방 → 황금 톱니 +1`, 'good');
+        state.pendingChoice = {
+          kind: 'choose_binary_option',
+          titleKo: `${def.nameKo} 선택`,
+          options: [
+            { id: 'me_teamwork_keep', labelKo: '실버 회전만 유지 (카드 보존)' },
+            { id: 'me_teamwork_exile', labelKo: '자체 추방 → 황금 톱니 +1' },
+          ],
+          sourceLabel: def.nameKo,
+        };
       }
       return true;
     case 'me_start_investigation':
       player.resources.compass += 1;
-      if (player.floatingTravel.includes('plane')) {
-        const idx = player.floatingTravel.indexOf('plane');
-        player.floatingTravel.splice(idx, 1);
-        executeWriteJournalistArticle(state, playerIndex, grantFn, def.nameKo);
-      } else if (player.resources.coin >= 2 && (player.leaderState?.articlesRemaining ?? 0) > 0) {
-        player.resources.coin -= 2;
-        executeWriteJournalistArticle(state, playerIndex, grantFn, def.nameKo);
+      if (
+        !fromMarketBuy &&
+        (player.floatingTravel.includes('plane') || player.resources.coin >= 2) &&
+        (player.leaderState?.articlesRemaining ?? 0) > 0
+      ) {
+        state.pendingChoice = {
+          kind: 'choose_binary_option',
+          titleKo: `${def.nameKo} 선택`,
+          options: [
+            { id: 'me_invest_compass_only', labelKo: '나침반 +1만 유지' },
+            { id: 'me_invest_write', labelKo: '비행기 1 / 코인 2 지불 → 특종 기사 작성' },
+          ],
+          sourceLabel: def.nameKo,
+        };
       }
       return true;
     case 'me_start_reporting': {
@@ -415,10 +487,17 @@ export function applyMeCardEffect(
     // === ME 도구 21장 ===
     case 'me_cursed_coin': {
       player.resources.coin += 2;
-      const fearIdx = player.playArea.findIndex((c) => ALL_CARD_DEFS[c.defId]?.kind === 'fear');
-      if (fearIdx !== -1) {
-        player.hand.push(...player.playArea.splice(fearIdx, 1));
-        appendElLog(state, playerIndex, `[${def.nameKo}] 플레이 영역의 공포 1장을 손으로 회수했습니다.`, 'info');
+      const hasFear = player.playArea.some((c) => ALL_CARD_DEFS[c.defId]?.kind === 'fear');
+      if (hasFear && !fromMarketBuy) {
+        state.pendingChoice = {
+          kind: 'choose_binary_option',
+          titleKo: `${def.nameKo} 선택`,
+          options: [
+            { id: 'me_cursed_coin_skip', labelKo: '코인 +2만 유지' },
+            { id: 'me_cursed_coin_take_fear', labelKo: '플레이 영역 공포 1장 손으로 회수' },
+          ],
+          sourceLabel: def.nameKo,
+        };
       }
       return true;
     }

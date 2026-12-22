@@ -9,12 +9,15 @@ import { ALL_CARD_DEFS } from '../data/arnakCards';
 import { ASSISTANT_MAP } from '../data/arnakTiles';
 import { ALL_LEADER_DEFS, ALL_LEADER_MAP, ME_LEADER_DEFS } from '../data/expansionMeData';
 import { KUTIL_CHAPTER_LIST, KUTIL_CHAPTERS } from '../data/kutilCampaign';
+import { ME_CHAPTER_LIST, ME_CHAPTERS, getMeUnlockedChapter } from '../data/missingExpeditionCampaign';
 import type {
   CampaignProgress,
+  CampaignSeries,
   ExpansionConfig,
   GameMode,
   KutilChapterId,
   LeaderId,
+  MeChapterId,
   SmartAiDifficulty,
   SmartAiPersona,
   TempleBoardId,
@@ -29,6 +32,8 @@ interface LobbyScreenProps {
   playerCount: 2 | 3 | 4;
   smartAiDifficulty: SmartAiDifficulty;
   selectedChapter: KutilChapterId;
+  selectedCampaignSeries: CampaignSeries;
+  selectedMeChapter: MeChapterId;
   campaignProgress: CampaignProgress;
   savedSummary: SavedArnakSummary | null;
   expansions: ExpansionConfig;
@@ -39,6 +44,8 @@ interface LobbyScreenProps {
   onChangePlayerCount: (n: 2 | 3 | 4) => void;
   onChangeSmartAiDifficulty: (d: SmartAiDifficulty) => void;
   onChangeChapter: (ch: KutilChapterId) => void;
+  onChangeCampaignSeries: (series: CampaignSeries) => void;
+  onChangeMeChapter: (ch: MeChapterId) => void;
   onChangeExpansions: (exp: ExpansionConfig) => void;
   onChangeLeader: (lid: LeaderId) => void;
   onResetCampaign: () => void;
@@ -70,6 +77,8 @@ export function LobbyScreen({
   playerCount,
   smartAiDifficulty,
   selectedChapter,
+  selectedCampaignSeries,
+  selectedMeChapter,
   campaignProgress,
   savedSummary,
   expansions,
@@ -80,6 +89,8 @@ export function LobbyScreen({
   onChangePlayerCount,
   onChangeSmartAiDifficulty,
   onChangeChapter,
+  onChangeCampaignSeries,
+  onChangeMeChapter,
   onChangeExpansions,
   onChangeLeader,
   onResetCampaign,
@@ -174,7 +185,7 @@ export function LobbyScreen({
               onClick={() => onChangeMode('campaign')}
             >
               <strong>📖 쿠틸 교수 수색</strong>
-              <small>공식 4챕터 캠페인</small>
+              <small>쿠틸 4장 · 실종된 탐험대 6장</small>
             </button>
             <button
               type="button"
@@ -487,7 +498,11 @@ export function LobbyScreen({
             <div className="ak-block-title is-between">
               <span className="ak-bt-left">
                 <BookOpen size={14} />
-                <span>쿠틸 교수 수색 — 챕터 선택</span>
+                <span>
+                  {selectedCampaignSeries === 'missing_expedition'
+                    ? '실종된 탐험대 (6장) — 챕터 선택'
+                    : '쿠틸 교수 수색 (4장) — 챕터 선택'}
+                </span>
               </span>
               <button
                 type="button"
@@ -498,64 +513,127 @@ export function LobbyScreen({
               </button>
             </div>
 
-            <div className="ak-chapter-grid">
-              {KUTIL_CHAPTER_LIST.map((chId) => {
-                const def = KUTIL_CHAPTERS[chId];
-                const rec = campaignProgress.records[chId];
-                const locked = chId > campaignProgress.unlockedChapter;
-                return (
-                  <button
-                    key={chId}
-                    type="button"
-                    disabled={locked}
-                    className={`ak-ch-card ${selectedChapter === chId ? 'is-active' : ''} ${locked ? 'is-locked' : ''} ${rec.cleared ? 'is-cleared' : ''}`}
-                    onClick={() => {
-                      onChangeChapter(chId);
-                      onChangeDifficulty(def.defaultDifficulty);
-                    }}
-                  >
-                    <div className="ak-ch-top">
-                      <strong>제{chId}장</strong>
-                      {locked ? (
-                        <Lock size={12} />
-                      ) : rec.cleared ? (
-                        <span className="ak-ch-stars">
-                          <Star size={11} />
-                          {rec.achievementsDone.length}/3
-                        </span>
-                      ) : (
-                        <small>도전 가능</small>
-                      )}
-                    </div>
-                    <span>{def.titleKo.replace(/^제\d장:\s*/, '')}</span>
-                    <small>{def.subtitleKo}</small>
-                  </button>
-                );
-              })}
+            <div className="ak-seg-grid is-two" style={{ marginBottom: 8 }}>
+              <button
+                type="button"
+                className={`ak-seg ${selectedCampaignSeries === 'kutil' ? 'is-active' : ''}`}
+                onClick={() => onChangeCampaignSeries('kutil')}
+              >
+                <strong>📖 쿠틸 교수 수색</strong>
+                <small>무료 웹 4챕터</small>
+              </button>
+              <button
+                type="button"
+                className={`ak-seg ${selectedCampaignSeries === 'missing_expedition' ? 'is-active' : ''}`}
+                onClick={() => onChangeCampaignSeries('missing_expedition')}
+              >
+                <strong>🧭 실종된 탐험대</strong>
+                <small>본편 6챕터 · 나무/폭포 사원</small>
+              </button>
             </div>
 
-            <div className="ak-ch-preview">
-              <strong>{activeChapterDef.introTitleKo}</strong>
-              <p>{activeChapterDef.introBodyKo}</p>
-              {(campaignProgress.carryOver.rescuedAssistantDefId ||
-                campaignProgress.carryOver.carriedItemDefIds.length > 0) && (
-                <div className="ak-ch-carry">
-                  {campaignProgress.carryOver.rescuedAssistantDefId && (
-                    <span>
-                      구출 조수: {ASSISTANT_MAP[campaignProgress.carryOver.rescuedAssistantDefId]?.nameKo}
-                    </span>
-                  )}
-                  {campaignProgress.carryOver.carriedItemDefIds.length > 0 && (
-                    <span>
-                      계승 도구:{' '}
-                      {campaignProgress.carryOver.carriedItemDefIds
-                        .map((id) => ALL_CARD_DEFS[id]?.nameKo ?? id)
-                        .join(', ')}
-                    </span>
+            {selectedCampaignSeries === 'missing_expedition' ? (
+              <>
+                <div className="ak-chapter-grid">
+                  {ME_CHAPTER_LIST.map((chId) => {
+                    const def = ME_CHAPTERS[chId];
+                    const rec = campaignProgress.meRecords?.[chId] ?? { cleared: false, bestScore: 0, achievementsDone: [] };
+                    const unlocked = getMeUnlockedChapter(campaignProgress);
+                    const locked = chId > unlocked;
+                    return (
+                      <button
+                        key={chId}
+                        type="button"
+                        disabled={locked}
+                        className={`ak-ch-card ${selectedMeChapter === chId ? 'is-active' : ''} ${locked ? 'is-locked' : ''} ${rec.cleared ? 'is-cleared' : ''}`}
+                        onClick={() => onChangeMeChapter(chId)}
+                      >
+                        <div className="ak-ch-top">
+                          <strong>제{chId}장</strong>
+                          {locked ? (
+                            <Lock size={12} />
+                          ) : rec.cleared ? (
+                            <span className="ak-ch-stars">
+                              <Star size={11} />
+                              {rec.achievementsDone.length}/3
+                            </span>
+                          ) : (
+                            <small>도전 가능</small>
+                          )}
+                        </div>
+                        <span>{def.titleKo.replace(/^제\d장:\s*/, '')}</span>
+                        <small>{def.subtitleKo}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="ak-ch-preview">
+                  <strong>{ME_CHAPTERS[selectedMeChapter].introTitleKo}</strong>
+                  <p>{ME_CHAPTERS[selectedMeChapter].introBodyKo}</p>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="ak-chapter-grid">
+                  {KUTIL_CHAPTER_LIST.map((chId) => {
+                    const def = KUTIL_CHAPTERS[chId];
+                    const rec = campaignProgress.records[chId];
+                    const locked = chId > campaignProgress.unlockedChapter;
+                    return (
+                      <button
+                        key={chId}
+                        type="button"
+                        disabled={locked}
+                        className={`ak-ch-card ${selectedChapter === chId ? 'is-active' : ''} ${locked ? 'is-locked' : ''} ${rec.cleared ? 'is-cleared' : ''}`}
+                        onClick={() => {
+                          onChangeChapter(chId);
+                          onChangeDifficulty(def.defaultDifficulty);
+                        }}
+                      >
+                        <div className="ak-ch-top">
+                          <strong>제{chId}장</strong>
+                          {locked ? (
+                            <Lock size={12} />
+                          ) : rec.cleared ? (
+                            <span className="ak-ch-stars">
+                              <Star size={11} />
+                              {rec.achievementsDone.length}/3
+                            </span>
+                          ) : (
+                            <small>도전 가능</small>
+                          )}
+                        </div>
+                        <span>{def.titleKo.replace(/^제\d장:\s*/, '')}</span>
+                        <small>{def.subtitleKo}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="ak-ch-preview">
+                  <strong>{activeChapterDef.introTitleKo}</strong>
+                  <p>{activeChapterDef.introBodyKo}</p>
+                  {(campaignProgress.carryOver.rescuedAssistantDefId ||
+                    campaignProgress.carryOver.carriedItemDefIds.length > 0) && (
+                    <div className="ak-ch-carry">
+                      {campaignProgress.carryOver.rescuedAssistantDefId && (
+                        <span>
+                          구출 조수: {ASSISTANT_MAP[campaignProgress.carryOver.rescuedAssistantDefId]?.nameKo}
+                        </span>
+                      )}
+                      {campaignProgress.carryOver.carriedItemDefIds.length > 0 && (
+                        <span>
+                          계승 도구:{' '}
+                          {campaignProgress.carryOver.carriedItemDefIds
+                            .map((id) => ALL_CARD_DEFS[id]?.nameKo ?? id)
+                            .join(', ')}
+                        </span>
+                      )}
+                    </div>
                   )}
                 </div>
-              )}
-            </div>
+              </>
+            )}
           </div>
         )}
 
@@ -585,7 +663,7 @@ export function LobbyScreen({
           <Flame size={17} />
           <span>
             {mode === 'campaign'
-              ? `${activeChapterDef.titleKo} 시작하기`
+              ? `${selectedCampaignSeries === 'missing_expedition' ? ME_CHAPTERS[selectedMeChapter].titleKo : activeChapterDef.titleKo} 시작하기`
               : mode === 'smart_ai'
                 ? `스마트 AI ${playerCount}인전 시작하기`
                 : '모바일 탐험 시작하기'}

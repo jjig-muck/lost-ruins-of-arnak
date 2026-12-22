@@ -7,6 +7,7 @@ import {
   GUARDIAN_MAP,
   RESEARCH_BONUS_MAP,
   RESEARCH_TRACKS,
+  TREE_PEDESTAL_REWARDS,
   getAssistantDualChoiceLabels,
   getNextResearchTier,
   getResearchCostOptionMeta,
@@ -1205,7 +1206,7 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
           const mDef = ALL_CARD_DEFS[state.monkeyTrackArtifact.defId];
           return (
             <div className="ak-choice-body">
-              <p>원숭이 사원 유물 칸 도달! 아래 유물 효과를 <strong>석판 비용 0으로 무료 발동</strong>합니다.</p>
+              <p>원숭이 사원 유물 칸 도달! 아래 유물을 <strong>무료 발동</strong>하거나 <strong>코인 3개로 구매+발동</strong>할 수 있습니다.</p>
               {mDef && (
                 <div className="ak-buy-preview">
                   <img src={assetUrl(mDef.imagePath)} alt={mDef.nameKo} />
@@ -1215,13 +1216,92 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
                   </div>
                 </div>
               )}
-              <button
-                type="button"
-                className="ak-btn ak-btn-gold ak-full-btn"
-                onClick={() => onResolve({ optionId: 'activate' })}
-              >
-                무료 발동하기
-              </button>
+              <div className="ak-choice-opt-col">
+                <button
+                  type="button"
+                  className="ak-btn ak-btn-gold ak-full-btn"
+                  onClick={() => onResolve({ optionId: 'activate' })}
+                >
+                  무료 발동하기 (유물은 보드에 유지)
+                </button>
+                <button
+                  type="button"
+                  className="ak-btn ak-btn-primary ak-full-btn"
+                  disabled={player.resources.coin < 3}
+                  onClick={() => onResolve({ optionId: 'buy_3_coins' })}
+                >
+                  🪙 코인 3개로 내 덱에 구매 + 무료 발동
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
+        {pc.kind === 'spider_altar_choice' && (() => {
+          const altar = state.spiderAltars?.find((a) => a.id === pc.altarId);
+          const aDef = altar?.artifact ? ALL_CARD_DEFS[altar.artifact.defId] : null;
+          if (!altar || !aDef) return null;
+          return (
+            <div className="ak-choice-body">
+              <p>
+                거미 사원 <strong>{altar.triggerTier}단계 제단 유물</strong> (+{altar.vp} VP)! 석판 1개를 지불하거나 <strong>어둠의 석판(-1 VP)</strong>을 받아 발동할 수 있습니다.
+              </p>
+              <div className="ak-buy-preview">
+                <img src={assetUrl(aDef.imagePath)} alt={aDef.nameKo} />
+                <div>
+                  <h3>{aDef.nameKo}</h3>
+                  <p>{aDef.effectTextKo}</p>
+                </div>
+              </div>
+              <div className="ak-choice-opt-col">
+                <button
+                  type="button"
+                  className="ak-btn ak-btn-gold ak-full-btn"
+                  disabled={player.resources.tablet < 1}
+                  onClick={() => onResolve({ optionId: 'pay_tablet' })}
+                >
+                  석판 1개 지불 → 유물 발동 (+{altar.vp} VP)
+                </button>
+                <button
+                  type="button"
+                  className="ak-btn ak-btn-primary ak-full-btn"
+                  onClick={() => onResolve({ optionId: 'take_dark_tablet' })}
+                >
+                  어둠의 석판(-1 VP) 감수 → 유물 발동 (+{altar.vp} VP)
+                </button>
+                <button
+                  type="button"
+                  className="ak-btn ak-btn-ghost ak-full-btn"
+                  onClick={() => onResolve({ skip: true })}
+                >
+                  건너뛰기
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
+        {pc.kind === 'tree_pedestal_pick' && (() => {
+          const pedUsed = pc.tier === 3 ? state.treePedestalsUsed?.tier3 : state.treePedestalsUsed?.tier5;
+          return (
+            <div className="ak-choice-body">
+              <p>나무 사원 <strong>{pc.tier}단계 우상 제단</strong> 4곳 중 하나를 선택해 추가 보상을 받으세요!</p>
+              <div className="ak-choice-opt-col">
+                {TREE_PEDESTAL_REWARDS[pc.tier].map((ped) => {
+                  const used = Boolean(pedUsed?.[ped.index]);
+                  return (
+                    <button
+                      key={ped.index}
+                      type="button"
+                      className="ak-btn ak-btn-gold ak-full-btn"
+                      disabled={used}
+                      onClick={() => onResolve({ optionId: String(ped.index) })}
+                    >
+                      {ped.labelKo}{used ? ' (사용됨)' : ''}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           );
         })()}

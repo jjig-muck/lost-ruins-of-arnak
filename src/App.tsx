@@ -12,6 +12,7 @@ import { MobileHud } from './components/MobileHud';
 import { ALL_CARD_DEFS } from './data/arnakCards';
 import { ALL_SITE_DEFS } from './data/arnakTiles';
 import { KUTIL_CHAPTERS, evaluateCampaignAchievements } from './data/kutilCampaign';
+import { createInitialMeRecords, evaluateMeCampaignAchievements } from './data/missingExpeditionCampaign';
 import {
   calculateFinalScores,
   clearPendingDigDiscount,
@@ -25,6 +26,7 @@ import {
   executeDig,
   executeDiscover,
   executeEndTurn,
+  executeInstallMechanicCog,
   executeJournalistArticleAction,
   executeMechanicWheelAction,
   executeOvercomeGuardian,
@@ -35,6 +37,7 @@ import {
   executePlayCard,
   executeRecallEagle,
   executeResearch,
+  executeTakeDarkTablet,
   executeUseAssistant,
   executeUseExplorerSnack,
   executeUseGuardianBoon,
@@ -47,10 +50,12 @@ import type {
   ArnakGameState,
   BoardSlotSiteState,
   CampaignProgress,
+  CampaignSeries,
   ExpansionConfig,
   GameMode,
   KutilChapterId,
   LeaderId,
+  MeChapterId,
   SmartAiDifficulty,
   TempleBoardId,
 } from './types/arnak';
@@ -78,6 +83,8 @@ export function App() {
   const [lobbyPlayerCount, setLobbyPlayerCount] = useState<2 | 3 | 4>(4);
   const [lobbyAiDiff, setLobbyAiDiff] = useState<SmartAiDifficulty>('expert');
   const [lobbyChapter, setLobbyChapter] = useState<KutilChapterId>(1);
+  const [lobbyCampaignSeries, setLobbyCampaignSeries] = useState<CampaignSeries>('kutil');
+  const [lobbyMeChapter, setLobbyMeChapter] = useState<MeChapterId>(1);
   const [lobbyExpansions, setLobbyExpansions] = useState<ExpansionConfig>({
     expeditionLeaders: true,
     redMoonStaff: false,
@@ -128,35 +135,64 @@ export function App() {
     });
     // 캠페인 챕터 종료 시 진행도·업적·해금·구출 조수 영구 저장
     if (next.phase === 'game_over' && next.mode === 'campaign' && next.campaign) {
-      const chId = next.campaign.chapterId;
       const scores = calculateFinalScores(next);
       const myScore = scores.find((s) => !s.isRival)?.total ?? 0;
-      const doneAchIds = evaluateCampaignAchievements(next)
-        .filter((a) => a.done)
-        .map((a) => a.id);
-      setCampaignProgress((prev) => {
-        const prevRec = prev.records[chId];
-        const mergedAch = Array.from(new Set([...prevRec.achievementsDone, ...doneAchIds]));
-        const nextUnlocked = Math.min(4, Math.max(prev.unlockedChapter, chId + 1)) as KutilChapterId;
-        const updated: CampaignProgress = {
-          unlockedChapter: nextUnlocked,
-          records: {
-            ...prev.records,
-            [chId]: {
-              cleared: true,
-              bestScore: Math.max(prevRec.bestScore, myScore),
-              achievementsDone: mergedAch,
+      const rvScore = scores.find((s) => s.isRival)?.total ?? 0;
+      if (next.campaign.series === 'missing_expedition') {
+        const meChId = next.campaign.meChapterId ?? 1;
+        const doneAchIds = evaluateMeCampaignAchievements(next, myScore, rvScore)
+          .filter((a) => a.done)
+          .map((a) => a.id);
+        setCampaignProgress((prev) => {
+          const prevMeRecs = prev.meRecords ?? createInitialMeRecords();
+          const prevRec = prevMeRecs[meChId];
+          const mergedAch = Array.from(new Set([...prevRec.achievementsDone, ...doneAchIds]));
+          const nextUnlocked = Math.min(6, Math.max(prev.meUnlockedChapter ?? 1, meChId + 1)) as MeChapterId;
+          const updated: CampaignProgress = {
+            ...prev,
+            meUnlockedChapter: nextUnlocked,
+            meRecords: {
+              ...prevMeRecs,
+              [meChId]: {
+                cleared: true,
+                bestScore: Math.max(prevRec.bestScore, myScore),
+                achievementsDone: mergedAch,
+              },
             },
-          },
-          carryOver: {
-            carriedItemDefIds: prev.carryOver.carriedItemDefIds,
-            rescuedAssistantDefId:
-              next.campaign?.rescuedAssistantDefId ?? prev.carryOver.rescuedAssistantDefId,
-          },
-        };
-        saveCampaignProgress(updated);
-        return updated;
-      });
+          };
+          saveCampaignProgress(updated);
+          return updated;
+        });
+      } else {
+        const chId = next.campaign.chapterId;
+        const doneAchIds = evaluateCampaignAchievements(next)
+          .filter((a) => a.done)
+          .map((a) => a.id);
+        setCampaignProgress((prev) => {
+          const prevRec = prev.records[chId];
+          const mergedAch = Array.from(new Set([...prevRec.achievementsDone, ...doneAchIds]));
+          const nextUnlocked = Math.min(4, Math.max(prev.unlockedChapter, chId + 1)) as KutilChapterId;
+          const updated: CampaignProgress = {
+            ...prev,
+            unlockedChapter: nextUnlocked,
+            records: {
+              ...prev.records,
+              [chId]: {
+                cleared: true,
+                bestScore: Math.max(prevRec.bestScore, myScore),
+                achievementsDone: mergedAch,
+              },
+            },
+            carryOver: {
+              carriedItemDefIds: prev.carryOver.carriedItemDefIds,
+              rescuedAssistantDefId:
+                next.campaign?.rescuedAssistantDefId ?? prev.carryOver.rescuedAssistantDefId,
+            },
+          };
+          saveCampaignProgress(updated);
+          return updated;
+        });
+      }
     }
   }, []);
 
@@ -200,7 +236,9 @@ export function App() {
       difficulty: lobbyDiff,
       playerCount: lobbyMode === 'smart_ai' || lobbyMode === 'hotseat' ? lobbyPlayerCount : 1,
       smartAiDifficulty: lobbyMode === 'smart_ai' ? lobbyAiDiff : undefined,
-      campaignChapter: lobbyMode === 'campaign' ? lobbyChapter : undefined,
+      campaignSeries: lobbyMode === 'campaign' ? lobbyCampaignSeries : undefined,
+      campaignChapter: lobbyMode === 'campaign' && lobbyCampaignSeries === 'kutil' ? lobbyChapter : undefined,
+      meChapter: lobbyMode === 'campaign' && lobbyCampaignSeries === 'missing_expedition' ? lobbyMeChapter : undefined,
       carryOver: lobbyMode === 'campaign' ? campaignProgress.carryOver : undefined,
       expansions: lobbyMode !== 'campaign' ? lobbyExpansions : undefined,
       playerLeaders:
@@ -405,7 +443,11 @@ export function App() {
             onChangeDifficulty={setLobbyDiff}
             onChangePlayerCount={setLobbyPlayerCount}
             onChangeSmartAiDifficulty={setLobbyAiDiff}
+            selectedCampaignSeries={lobbyCampaignSeries}
+            selectedMeChapter={lobbyMeChapter}
             onChangeChapter={setLobbyChapter}
+            onChangeCampaignSeries={setLobbyCampaignSeries}
+            onChangeMeChapter={setLobbyMeChapter}
             onChangeExpansions={setLobbyExpansions}
             onChangeLeader={setLobbyLeader}
             onResetCampaign={() => {
@@ -670,9 +712,25 @@ export function App() {
               commitState(res.state);
             }
           }}
-          onWriteJournalistArticle={() => {
-            const res = executeJournalistArticleAction(gameState);
+          onInstallMechanicCog={(slotIdx) => {
+            const res = executeInstallMechanicCog(gameState, slotIdx);
+            if (!res.ok) showToast(res.error ?? '황금 톱니 장착 불가');
+            else {
+              playSound('resource');
+              commitState(res.state);
+            }
+          }}
+          onWriteJournalistArticle={(slotIdx) => {
+            const res = executeJournalistArticleAction(gameState, slotIdx);
             if (!res.ok) showToast(res.error ?? '특종 기사 작성 불가');
+            else {
+              playSound('resource');
+              commitState(res.state);
+            }
+          }}
+          onTakeDarkTablet={() => {
+            const res = executeTakeDarkTablet(gameState);
+            if (!res.ok) showToast(res.error ?? '어둠의 석판 획득 불가');
             else {
               playSound('resource');
               commitState(res.state);

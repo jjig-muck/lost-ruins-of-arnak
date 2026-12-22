@@ -60,6 +60,9 @@ export function FinalScoreModal({
             <h2>{chapterDef ? chapterDef.outroTitleKo : '탐험 완료 · 최종 점수표'}</h2>
             <p>
               우승: <strong>{winner.name}</strong> ({winner.total} VP)
+              {winner.tiebreakerNoteKo && (
+                <small style={{ display: 'block', color: '#facc15' }}>※ {winner.tiebreakerNoteKo}</small>
+              )}
             </p>
           </div>
         </div>
@@ -82,7 +85,10 @@ export function FinalScoreModal({
                 <span>우상 {row.idolVp}</span>
                 <span>수호자 {row.guardianVp}</span>
                 <span>카드 {row.cardsVp}</span>
+                {Boolean(row.owlNestVp && row.owlNestVp > 0) && <span className="is-pos">둥지 +{row.owlNestVp}</span>}
+                {Boolean(row.spiderAltarVp && row.spiderAltarVp > 0) && <span className="is-pos">제단 +{row.spiderAltarVp}</span>}
                 {row.campaignVp > 0 && <span className="is-pos">캠페인 +{row.campaignVp}</span>}
+                {row.campaignVp < 0 && <span className="is-neg">어둠석판 {row.campaignVp}</span>}
                 {row.fearPenalty < 0 && <span className="is-neg">공포 {row.fearPenalty}</span>}
               </div>
             </div>

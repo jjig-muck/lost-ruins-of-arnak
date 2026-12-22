@@ -12,6 +12,7 @@ import {
   getTempleTopTier,
 } from '../data/arnakTiles';
 import { KUTIL_CHAPTERS, getFloodedBasicSlots } from '../data/kutilCampaign';
+import { ME_CHAPTERS } from '../data/missingExpeditionCampaign';
 import {
   CAMERA_PRESETS,
   type CameraPresetId,
@@ -203,20 +204,24 @@ export function ArnakBoardStage({
         </div>
       </div>
 
-      {/* 캠페인 현황 바 (쿠틸 교수 수색 진행 중일 때만 표시) */}
+      {/* 캠페인 현황 바 (쿠틸 교수 수색 / 실종된 탐험대 6챕터) */}
       {state.mode === 'campaign' && state.campaign && (
         <button type="button" className="ak-campaign-bar" onClick={onTapCampaignBar}>
           <span className="ak-cb-title">
-            📖 {KUTIL_CHAPTERS[state.campaign.chapterId].titleKo}
+            {state.campaign.series === 'missing_expedition'
+              ? `🧭 ${ME_CHAPTERS[state.campaign.meChapterId ?? 1].titleKo}`
+              : `📖 ${KUTIL_CHAPTERS[state.campaign.chapterId].titleKo}`}
           </span>
           <span className="ak-cb-meta">
-            {state.campaign.chapterId === 3
-              ? `터널 ${state.campaign.tunnelGuardians.filter((t) => t.cleared).length}/3`
-              : state.campaign.chapterId === 4
-                ? `🌊 밀물 Lv.${state.campaign.floodLevel}`
-                : state.campaign.chapterId === 2
-                  ? `보급 ${state.campaign.supplyItemsCollected}개`
-                  : '브리핑·업적'}
+            {state.campaign.series === 'missing_expedition'
+              ? '브리핑·업적'
+              : state.campaign.chapterId === 3
+                ? `터널 ${state.campaign.tunnelGuardians.filter((t) => t.cleared).length}/3`
+                : state.campaign.chapterId === 4
+                  ? `🌊 밀물 Lv.${state.campaign.floodLevel}`
+                  : state.campaign.chapterId === 2
+                    ? `보급 ${state.campaign.supplyItemsCollected}개`
+                    : '브리핑·업적'}
           </span>
         </button>
       )}
@@ -423,7 +428,7 @@ export function ArnakBoardStage({
             );
           })()}
 
-          {/* 거미 사원: 연구 트랙 우상 1개 */}
+          {/* 거미 사원: 연구 트랙 우상 1개 + 유물 제단 현황 배지 */}
           {state.boardId === 'spider' && state.spiderTrackIdolId && (() => {
             const idol = IDOL_MAP[state.spiderTrackIdolId];
             return (
@@ -436,6 +441,16 @@ export function ArnakBoardStage({
               </div>
             );
           })()}
+          {state.boardId === 'spider' && state.spiderAltars && state.spiderAltars.length > 0 && (
+            <button
+              type="button"
+              className="ak-campaign-bar"
+              style={{ position: 'absolute', right: '2%', top: '20%', width: 'auto', padding: '3px 7px', fontSize: 10, zIndex: 20 }}
+              onClick={onTapResearch}
+            >
+              🕷️ 제단 {state.spiderAltars.filter((a) => a.claimedBy.length > 0).length}/{state.spiderAltars.length}
+            </button>
+          )}
 
           {/* 달 지팡이 라운드 마커 */}
           <img

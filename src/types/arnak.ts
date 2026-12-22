@@ -59,18 +59,24 @@ export interface LeaderState {
   articlesWritten?: number;
   articlesRemaining?: number;
   newspaperTierUnlocked?: number;
+  newspaperSlotsFilled?: boolean[]; // 신문판 4칸 선택 배치 여부
   // 정비공 (Mechanic — 실종된 탐험대)
   wheelAngle?: 0 | 1 | 2 | 3; // 0=배, 1=나침반, 2=차, 3=코인
   wheelRotatedThisRound?: boolean;
   wheelBonusUsedThisRound?: boolean;
   cogTokens?: number; // 획득한 황금 톱니 토큰 수
+  unplacedCogs?: number; // 원판에 아직 꽂지 않은 미배치 황금 톱니 수
+  wheelCogSlots?: boolean[]; // 4개 각도 칸별 황금 톱니 장착 여부
   cogBonusCollectedRounds?: number[];
 }
 
 export type GameMode = 'solo' | 'smart_ai' | 'hotseat' | 'campaign';
 export type SmartAiDifficulty = 'novice' | 'easy' | 'normal' | 'expert' | 'master';
 export type SmartAiPersona = 'researcher' | 'explorer' | 'collector';
+export type CampaignSeries = 'kutil' | 'missing_expedition';
 export type KutilChapterId = 1 | 2 | 3 | 4;
+export type MeChapterId = 1 | 2 | 3 | 4 | 5 | 6;
+export type CampaignChapterId = KutilChapterId | MeChapterId;
 
 export interface CampaignCarryOver {
   carriedItemDefIds: string[];
@@ -87,6 +93,8 @@ export interface CampaignProgress {
   unlockedChapter: KutilChapterId;
   records: Record<KutilChapterId, CampaignChapterRecord>;
   carryOver: CampaignCarryOver;
+  meUnlockedChapter?: MeChapterId;
+  meRecords?: Record<MeChapterId, CampaignChapterRecord>;
 }
 
 export interface CampaignStoryEvent {
@@ -104,7 +112,9 @@ export interface TunnelGuardianSlot {
 }
 
 export interface CampaignState {
+  series?: CampaignSeries; // 생략 시 'kutil' (기존 세이브 호환)
   chapterId: KutilChapterId;
+  meChapterId?: MeChapterId; // series === 'missing_expedition'일 때 1..6
   triggeredStoryTiers: number[]; // 이미 발동한 연구 트랙 스토리 마커 단계
   pendingStoryEvent: CampaignStoryEvent | null; // 화면에 띄울 스토리 팝업
   rescuedAssistantDefId: string | null; // 2챕터에서 구출한 조수 (계승용)
@@ -433,9 +443,22 @@ export interface ResearchSpaceDef {
   allowedTracks?: Array<'glass' | 'book'>;
 }
 
+export interface ResearchCostOption {
+  coin?: number;
+  compass?: number;
+  tablet?: number;
+  arrowhead?: number;
+  jewel?: number;
+  idol?: number;
+  travel?: TravelIcon[];
+  discard?: number;
+  exile?: number;
+  fear?: number;
+}
+
 export interface ResearchTierDef {
   tier: number;
-  costs: Array<Partial<Record<ResourceKey, number>> & { idol?: number }>;
+  costs: ResearchCostOption[];
   spaces?: ResearchSpaceDef[];
   /** 단일 합류 칸에 복수 비용 띠가 있을 때 비용 인덱스별 진입 가능한 이전 층 spaceIdx 목록 */
   costFromSpaces?: number[][];
@@ -674,6 +697,16 @@ export type PendingChoice =
       kind: 'el_sieve_step';
       remainingSteps: number;
       sourceLabel: string;
+    }
+  | {
+      kind: 'spider_altar_choice';
+      altarId: number;
+      sourceLabel: string;
+    }
+  | {
+      kind: 'tree_pedestal_pick';
+      tier: 3 | 5;
+      sourceLabel: string;
     };
 
 export interface PlayerState {
@@ -715,6 +748,8 @@ export interface PlayerState {
   jewelersLoupeStored?: number;
   stoneFeatherStored?: number;
   darkTablets?: number; // 거미 사원 어둠의 석판 보유 수
+  owlNestVp?: number; // 부엉이 사원 둥지 퍼즐 획득 점수
+  spiderAltarVp?: number; // 거미 사원 제단 보너스 점수
   floatingTravel: TravelIcon[];
   passed: boolean;
 }
@@ -803,6 +838,15 @@ export interface ArnakGameState {
   waterfallSiteDefId?: string | null;
   spiderTrackIdolId?: string | null;
   spiderAltarClaims?: Record<number, number[]>;
+  spiderAltars?: Array<{
+    id: number;
+    vp: number;
+    triggerTier: number;
+    artifact: CardInstance | null;
+    claimedBy: number[];
+  }>;
+  owlNestClaims?: Record<string, number>;
+  treePedestalsUsed?: { tier3: boolean[]; tier5: boolean[] };
   phase: 'playing' | 'round_end' | 'game_over';
   logs: ActionLog[];
   seed: number;

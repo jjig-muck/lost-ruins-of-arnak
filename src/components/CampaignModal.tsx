@@ -7,7 +7,8 @@ import {
   evaluateCampaignAchievements,
   getFloodedBasicSlots,
 } from '../data/kutilCampaign';
-import { getActivePlayer, solveTravelPayment } from '../engine/arnakEngine';
+import { ME_CHAPTERS, evaluateMeCampaignAchievements } from '../data/missingExpeditionCampaign';
+import { calculateFinalScores, getActivePlayer, solveTravelPayment } from '../engine/arnakEngine';
 import type { ArnakGameState, ResourceKey } from '../types/arnak';
 import { RESOURCE_ICON_MAP, TRAVEL_EMOJI, TRAVEL_LABEL_KO, assetUrl } from '../utils/assets';
 
@@ -31,6 +32,8 @@ export function CampaignModal({
 
   if (state.mode !== 'campaign' || !state.campaign) return null;
 
+  const isMeSeries = state.campaign.series === 'missing_expedition';
+  const meCh = isMeSeries ? ME_CHAPTERS[state.campaign.meChapterId ?? 1] : null;
   const ch = KUTIL_CHAPTERS[state.campaign.chapterId];
   const player = getActivePlayer(state);
   const story = state.campaign.pendingStoryEvent;
@@ -42,7 +45,7 @@ export function CampaignModal({
         <div className="ak-modal-card ak-story-card">
           <div className="ak-story-head">
             <BookOpen size={18} />
-            <span>{ch.titleKo}</span>
+            <span>{meCh ? meCh.titleKo : ch.titleKo}</span>
           </div>
           <h3 className="ak-story-title">{story.titleKo}</h3>
           <p className="ak-story-body">{story.bodyKo}</p>
@@ -64,7 +67,12 @@ export function CampaignModal({
   // 2) 상단 캠페인 바 클릭 시 열리는 브리핑 · 업적 · 터널 · 밀물 모달
   if (!infoOpen) return null;
 
-  const achievements = evaluateCampaignAchievements(state);
+  const finalScores = calculateFinalScores(state);
+  const myTotal = finalScores.find((s) => !s.isRival)?.total ?? 0;
+  const rvTotal = finalScores.find((s) => s.isRival)?.total ?? 0;
+  const achievements = isMeSeries
+    ? evaluateMeCampaignAchievements(state, myTotal, rvTotal)
+    : evaluateCampaignAchievements(state);
   const nextTunnelIdx = state.campaign.tunnelGuardians.findIndex((t) => !t.cleared);
   const activeTunnelSlot = nextTunnelIdx !== -1 ? state.campaign.tunnelGuardians[nextTunnelIdx] : null;
   const activeGuard = activeTunnelSlot ? GUARDIAN_MAP[activeTunnelSlot.guardianId] : null;
@@ -101,7 +109,7 @@ export function CampaignModal({
         <div className="ak-sheet-head">
           <div className="ak-modal-title-ic">
             <BookOpen size={16} />
-            <strong>{ch.titleKo} · 현황</strong>
+            <strong>{meCh ? meCh.titleKo : ch.titleKo} · 현황</strong>
           </div>
           <button type="button" className="ak-icon-btn" onClick={onCloseInfo} aria-label="닫기">
             <X size={16} />
@@ -109,8 +117,8 @@ export function CampaignModal({
         </div>
 
         <div className="ak-sheet-body">
-          {/* 3챕터 전용: 공포의 터널 3연속 관문 */}
-          {ch.id === 3 && (
+          {/* 3챕터 전용: 공포의 터널 3연속 관문 (쿠틸 교수 수색) */}
+          {!isMeSeries && ch.id === 3 && (
             <section className="ak-camp-sec ak-tunnel-sec">
               <div className="ak-sec-head">
                 <strong>
@@ -237,8 +245,8 @@ export function CampaignModal({
             </section>
           )}
 
-          {/* 4챕터 전용: 밀물 침수 현황 */}
-          {ch.id === 4 && (
+          {/* 4챕터 전용: 밀물 침수 현황 (쿠틸 교수 수색) */}
+          {!isMeSeries && ch.id === 4 && (
             <section className="ak-camp-sec ak-flood-sec">
               <div className="ak-sec-head">
                 <strong>
@@ -293,9 +301,20 @@ export function CampaignModal({
           <section className="ak-camp-sec">
             <strong>챕터 특수 규칙</strong>
             <ul className="ak-rule-list">
-              {ch.specialRulesKo.map((r, i) => (
-                <li key={i}>{r}</li>
-              ))}
+              {meCh ? (
+                <>
+                  <li>{meCh.introBodyKo}</li>
+                  {meCh.storyMarkers.map((m, i) => (
+                    <li key={i}>
+                      돋보기 {m.tier}단계: <strong>{m.titleKo}</strong> ({m.rewardSummaryKo})
+                    </li>
+                  ))}
+                </>
+              ) : (
+                ch.specialRulesKo.map((r, i) => (
+                  <li key={i}>{r}</li>
+                ))
+              )}
             </ul>
           </section>
         </div>

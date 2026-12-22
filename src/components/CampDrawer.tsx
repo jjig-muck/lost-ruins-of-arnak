@@ -10,7 +10,7 @@ import {
 } from '../data/arnakTiles';
 import { ALL_LEADER_MAP, getLeaderBlueIdolBonuses, getLeaderIdolSlotSpecs } from '../data/expansionMeData';
 import { FALCONER_EAGLE_REWARDS, MYSTIC_RITUALS } from '../engine/expansionElEngine';
-import { JOURNALIST_ARTICLE_REWARDS, MECHANIC_WHEEL_REWARDS } from '../engine/expansionMeEngine';
+import { JOURNALIST_NEWSPAPER_SLOTS, MECHANIC_COG_BONUSES, MECHANIC_WHEEL_REWARDS } from '../engine/expansionMeEngine';
 import { calculateFinalScores, getActivePlayer, getMaxAssistants } from '../engine/arnakEngine';
 import { evaluateRivalObjective } from '../engine/rivalEngine';
 import type { ArnakGameState, IdolBonusKind, PlayerColor } from '../types/arnak';
@@ -41,7 +41,9 @@ interface CampDrawerProps {
   onUseExplorerSnack?: (fromSlotId: string, toSlotId: string) => void;
   onBuyArchiveArtifact?: (archiveIdx: number) => void;
   onRotateMechanicWheel?: () => void;
-  onWriteJournalistArticle?: () => void;
+  onInstallMechanicCog?: (slotIdx: 0 | 1 | 2 | 3) => void;
+  onWriteJournalistArticle?: (slotIdx?: number) => void;
+  onTakeDarkTablet?: () => void;
   onBuyExiledArtifact?: (cardUid: string) => void;
   onToggleSound: () => void;
   onToggleFx: () => void;
@@ -77,7 +79,9 @@ export function CampDrawer({
   onUseExplorerSnack,
   onBuyArchiveArtifact,
   onRotateMechanicWheel,
+  onInstallMechanicCog,
   onWriteJournalistArticle,
+  onTakeDarkTablet,
   onBuyExiledArtifact,
   onToggleSound,
   onToggleFx,
@@ -330,23 +334,41 @@ export function CampDrawer({
 
                   {player.leaderId === 'journalist' && (() => {
                     const written = player.leaderState?.articlesWritten ?? 0;
-                    const rem = player.leaderState?.articlesRemaining ?? 0;
-                    const nextRew =
-                      JOURNALIST_ARTICLE_REWARDS[Math.min(written, JOURNALIST_ARTICLE_REWARDS.length - 1)];
+                    const slots = player.leaderState?.newspaperSlotsFilled ?? [false, false, false, false];
                     const canPay = player.floatingTravel.includes('plane') || player.resources.coin >= 2;
+                    const allFilled = slots.every(Boolean);
                     return (
                       <div className="ak-leader-action-group">
                         <div className="ak-reward-line">
-                          작성한 특종 기사: <strong>{written}건</strong> (남은 기사 {rem} · 종료 시 기사당 +1VP)
+                          특종 기사: <strong>{written}건</strong> (종료 시 기사당 +1VP · 비행기1 또는 코인2로 원하는 칸 게재)
                         </div>
-                        <button
-                          type="button"
-                          className="ak-btn ak-btn-gold ak-full-btn"
-                          disabled={isAiTurn || !canPay}
-                          onClick={() => onWriteJournalistArticle?.()}
-                        >
-                          📰 특종 기사 작성 (✈️1 / 🪙2) → {nextRew.labelKo}
-                        </button>
+                        <div className="ak-idol-bonus-grid">
+                          {JOURNALIST_NEWSPAPER_SLOTS.map((ns) => {
+                            const filled = Boolean(slots[ns.index]);
+                            return (
+                              <button
+                                key={ns.index}
+                                type="button"
+                                className={`ak-btn ${filled ? 'ak-btn-ghost' : 'ak-btn-gold'}`}
+                                style={{ fontSize: 11, padding: '6px 8px' }}
+                                disabled={isAiTurn || filled || !canPay}
+                                onClick={() => onWriteJournalistArticle?.(ns.index)}
+                              >
+                                {filled ? `✓ ${ns.titleKo}` : `📰 ${ns.titleKo} (${ns.labelKo})`}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {allFilled && (
+                          <button
+                            type="button"
+                            className="ak-btn ak-btn-gold ak-full-btn"
+                            disabled={isAiTurn || !canPay}
+                            onClick={() => onWriteJournalistArticle?.()}
+                          >
+                            📰 추가 특종 작성 (✈️1 / 🪙2) → 코인 +1 · 나침반 +1
+                          </button>
+                        )}
                       </div>
                     );
                   })()}
@@ -355,11 +377,13 @@ export function CampDrawer({
                     const angle = (player.leaderState?.wheelAngle ?? 0) as 0 | 1 | 2 | 3;
                     const rew = MECHANIC_WHEEL_REWARDS[angle];
                     const cogs = player.leaderState?.cogTokens ?? 1;
+                    const unplaced = player.leaderState?.unplacedCogs ?? 0;
+                    const cogSlots = player.leaderState?.wheelCogSlots ?? [false, false, false, false];
                     const used = Boolean(player.leaderState?.wheelBonusUsedThisRound);
                     return (
                       <div className="ak-leader-action-group">
                         <div className="ak-reward-line">
-                          황금 톱니: <strong>{cogs}개</strong> · 현재 각도: <strong>{rew.labelKo}</strong>
+                          황금 톱니: <strong>{cogs}개</strong> (미장착 {unplaced}) · 현재 각도: <strong>{rew.labelKo}</strong>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                           <img
@@ -380,8 +404,25 @@ export function CampDrawer({
                             disabled={isAiTurn || used}
                             onClick={() => onRotateMechanicWheel?.()}
                           >
-                            {used ? '이번 라운드 회전 완료' : `⚙️ 무료 회전 (${rew.labelKo})`}
+                            {used ? '이번 라운드 회전 완료' : `⚙️ 무료 회전 (${rew.labelKo}${cogSlots[angle] ? ` ${MECHANIC_COG_BONUSES[angle].labelKo}` : ''})`}
                           </button>
+                        </div>
+                        <div className="ak-idol-bonus-grid">
+                          {([0, 1, 2, 3] as const).map((si) => {
+                            const installed = Boolean(cogSlots[si]);
+                            return (
+                              <button
+                                key={si}
+                                type="button"
+                                className={`ak-btn ${installed ? 'ak-btn-primary' : 'ak-btn-ghost'}`}
+                                style={{ fontSize: 10.5, padding: '5px 7px' }}
+                                disabled={isAiTurn || installed || unplaced <= 0}
+                                onClick={() => onInstallMechanicCog?.(si)}
+                              >
+                                {installed ? `✓ ${MECHANIC_WHEEL_REWARDS[si].labelKo} (${MECHANIC_COG_BONUSES[si].labelKo})` : `⚙️ ${MECHANIC_WHEEL_REWARDS[si].labelKo} 장착`}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     );
@@ -532,6 +573,24 @@ export function CampDrawer({
                   </section>
                 );
               })()}
+
+              {/* 거미 사원 전용: 어둠의 석판 무료 행동 */}
+              {state.boardId === 'spider' && (
+                <section className="ak-camp-sec">
+                  <div className="ak-sec-head">
+                    <strong>🕷️ 거미 사원 어둠의 석판 (보유 {player.darkTablets ?? 0}개)</strong>
+                    <span>종료 시 개당 -1VP</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="ak-btn ak-btn-ghost ak-full-btn"
+                    disabled={isAiTurn || Boolean(state.pendingChoice)}
+                    onClick={() => onTakeDarkTablet?.()}
+                  >
+                    ⚡ 어둠의 석판 1개 받기 (-1 VP) → 석판 +1
+                  </button>
+                </section>
+              )}
 
               {/* 내 조수 목록 */}
               <section className="ak-camp-sec">

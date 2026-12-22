@@ -139,10 +139,10 @@ button:disabled {
 .ak-lobby {
   flex: 1;
   overflow-y: auto;
-  padding: 14px;
+  padding: 14px 14px 28px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
 }
 
 .ak-lobby-card {
@@ -153,6 +153,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  flex-shrink: 0;
 }
 
 .ak-badge {

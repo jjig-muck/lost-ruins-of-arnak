@@ -1,10 +1,13 @@
+import { createInitialMeRecords } from '../data/missingExpeditionCampaign';
 import type {
   ArnakGameState,
   CampaignProgress,
+  CampaignSeries,
   ExpansionConfig,
   GameMode,
   KutilChapterId,
   LeaderId,
+  MeChapterId,
   SmartAiDifficulty,
   TempleBoardId,
 } from '../types/arnak';
@@ -20,6 +23,8 @@ export interface SavedArnakSummary {
   difficulty: number;
   idols: number;
   campaignChapter?: KutilChapterId;
+  campaignSeries?: CampaignSeries;
+  meChapter?: MeChapterId;
   playerCount?: number;
   smartAiDifficulty?: SmartAiDifficulty;
   leaderId?: LeaderId;
@@ -39,6 +44,8 @@ export function createDefaultCampaignProgress(): CampaignProgress {
       carriedItemDefIds: [],
       rescuedAssistantDefId: null,
     },
+    meUnlockedChapter: 1,
+    meRecords: createInitialMeRecords(),
   };
 }
 
@@ -48,6 +55,12 @@ export function loadCampaignProgress(): CampaignProgress {
     if (!raw) return createDefaultCampaignProgress();
     const parsed = JSON.parse(raw) as Partial<CampaignProgress>;
     const base = createDefaultCampaignProgress();
+    const meRecs = createInitialMeRecords();
+    if (parsed.meRecords) {
+      ([1, 2, 3, 4, 5, 6] as MeChapterId[]).forEach((ch) => {
+        if (parsed.meRecords?.[ch]) meRecs[ch] = parsed.meRecords[ch];
+      });
+    }
     return {
       unlockedChapter: parsed.unlockedChapter ?? 1,
       records: {
@@ -62,6 +75,8 @@ export function loadCampaignProgress(): CampaignProgress {
           : [],
         rescuedAssistantDefId: parsed.carryOver?.rescuedAssistantDefId ?? null,
       },
+      meUnlockedChapter: parsed.meUnlockedChapter ?? 1,
+      meRecords: meRecs,
     };
   } catch {
     return createDefaultCampaignProgress();
@@ -96,6 +111,8 @@ export function saveArnakGame(state: ArnakGameState): void {
       difficulty: state.rival.difficulty,
       idols: state.players[0]?.idolsOnBoard ?? 0,
       campaignChapter: state.campaign?.chapterId,
+      campaignSeries: state.campaign?.series,
+      meChapter: state.campaign?.meChapterId,
       playerCount: state.players.length,
       smartAiDifficulty: state.smartAiDifficulty,
       leaderId: state.players[0]?.leaderId,

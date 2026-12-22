@@ -15,6 +15,7 @@ import {
   executeDig,
   executeDiscover,
   executeEndTurn,
+  executeInstallMechanicCog,
   executeJournalistArticleAction,
   executeMechanicWheelAction,
   executeOvercomeGuardian,
@@ -26,6 +27,7 @@ import {
   executePlayCard,
   executeRecallEagle,
   executeResearch,
+  executeTakeDarkTablet,
   executeUseAssistant,
   executeUseExplorerSnack,
   executeUseGuardianBoon,
@@ -2997,6 +2999,218 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
         assert.ok(fs.existsSync(abs), `${leader.id} 파란 슬롯 아이콘 파일 누락: ${b.iconPath}`);
       }
     }
+  });
+
+  it('87. ME 단독 ON 라운드 트리거 · 남작부인 5장 시작 · 동점자 타이브레이커 검증', () => {
+    // 1) 탐험대장 OFF + 실종된 탐험대 ON 단독 조합 → 3라운드 정비공 황금 톱니 지급 확인
+    let meOnly = createInitialGame({
+      boardId: 'tree',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 8701,
+      playerLeaders: ['mechanic', 'journalist'],
+      expansions: { expeditionLeaders: false, missingExpedition: true, twistedPaths: false, redMoonStaff: false },
+    });
+    assert.equal(meOnly.players[0].leaderState?.cogTokens, 1);
+    meOnly.round = 2;
+    meOnly = executePass(meOnly, []).state;
+    meOnly = executePass(meOnly, []).state;
+    assert.equal(meOnly.round, 3);
+    assert.equal(meOnly.players[0].leaderState?.cogTokens, 2, 'ME 단독 ON에서도 3라운드 황금 톱니 지급');
+
+    // 2) 남작부인: 특급 배달 포함 정확히 5장 시작
+    const bar = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 8702,
+      playerLeaders: ['baroness', 'none'],
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+    });
+    assert.equal(bar.players[0].hand.length, 5, '남작부인은 4장 + 특급 배달 1장 = 5장 시작');
+    assert.ok(bar.players[0].hand.some((c) => c.defId === 'el-1019'));
+
+    // 3) 동점자 타이브레이커 (총점 같을 때 돋보기 선두 우선)
+    const tie = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 8703 });
+    tie.players[0].deck = []; tie.players[0].hand = []; tie.players[0].discard = []; tie.players[0].playArea = [];
+    tie.players[1].deck = []; tie.players[1].hand = []; tie.players[1].discard = []; tie.players[1].playArea = [];
+    tie.players[0].glassTier = 2; // 2VP
+    tie.players[0].idolBonusVp = 1; // 총 3VP
+    tie.players[1].glassTier = 1; // 1VP
+    tie.players[1].templeTiles = [{ vp: 2, imagePath: 'tokens/temple-2-1.png' }]; // 총 3VP
+    const sc = calculateFinalScores(tie);
+    assert.equal(sc[0].total, sc[1].total);
+    assert.equal(sc[0].name, tie.players[0].name, '동점 시 돋보기 단계가 높은 플레이어가 우승');
+    assert.ok(sc[0].tiebreakerNoteKo);
+  });
+
+  it('88. 원숭이 사원 유물 3코인 구매 및 선택형("May") 카드 3종 분기 검증', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    const mk = createInitialGame({ boardId: 'monkey', mode: 'hotseat', playerCount: 2, seed: 8801, expansions: exp });
+    mk.players[0].resources = { coin: 5, compass: 5, tablet: 5, arrowhead: 5, jewel: 5 };
+    mk.players[0].glassTier = 3;
+    mk.players[0].glassSpace = 0;
+    mk.players[0].hand = [{ uid: 'mk-pay', defId: 'starter-explore-car' }];
+    const artUid = mk.monkeyTrackArtifact!.uid;
+    const g5 = executeResearch(mk, 'glass', 0);
+    assert.equal(g5.ok, true, g5.error);
+    assert.equal(g5.state.pendingChoice?.kind, 'monkey_artifact_free');
+    const bought = resolvePendingChoice(g5.state, { optionId: 'buy_3_coins' });
+    assert.equal(bought.ok, true, bought.error);
+    assert.equal(bought.state.monkeyTrackArtifact, null);
+    assert.ok(bought.state.players[0].playArea.some((c) => c.uid === artUid));
+
+    // 협동(me-2004): 조수 3명일 때 선택 모달 열림
+    const tm = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 8802, playerLeaders: ['mechanic', 'none'], expansions: exp });
+    tm.players[0].assistants = [
+      { defId: 'assistant-1', gold: false, exhausted: false },
+      { defId: 'assistant-2', gold: false, exhausted: false },
+      { defId: 'assistant-3', gold: false, exhausted: false },
+    ];
+    tm.players[0].hand = [{ uid: 'tm-1', defId: 'me-2004' }];
+    const tmRes = executePlayCard(tm, 'tm-1');
+    assert.equal(tmRes.ok, true, tmRes.error);
+    assert.equal(tmRes.state.pendingChoice?.kind, 'choose_binary_option');
+    const tmEx = resolvePendingChoice(tmRes.state, { optionId: 'me_teamwork_exile' });
+    assert.equal(tmEx.ok, true, tmEx.error);
+    assert.equal(tmEx.state.players[0].leaderState?.cogTokens, 2);
+
+    // 저주받은 동전(me-2101): 공포 있을 때 선택 모달 열림
+    const cc = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 8803, expansions: exp });
+    cc.players[0].playArea = [{ uid: 'fear-p', defId: 'fear' }];
+    cc.players[0].hand = [{ uid: 'cc-1', defId: 'me-2101' }];
+    const ccRes = executePlayCard(cc, 'cc-1');
+    assert.equal(ccRes.ok, true, ccRes.error);
+    assert.equal(ccRes.state.pendingChoice?.kind, 'choose_binary_option');
+    const ccSkip = resolvePendingChoice(ccRes.state, { optionId: 'me_cursed_coin_skip' });
+    assert.equal(ccSkip.ok, true, ccSkip.error);
+    assert.ok(ccSkip.state.players[0].playArea.some((c) => c.uid === 'fear-p'));
+  });
+
+  it('89. 폭포 사원 9단계 복원 및 연구 트랙 비자원 비용(이동·버림·추방·우상) 검증', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    assert.equal(RESEARCH_TRACKS.waterfall.length, 10, '폭포 사원은 0..9(9단계 정상)');
+    assert.equal(getTempleTopTier('waterfall'), 9);
+
+    // 도마뱀 1단계는 신발 이동 비용 포함 — 이동 카드와 코인 모두 없으면 차단
+    const lz = createInitialGame({ boardId: 'lizard', mode: 'hotseat', playerCount: 2, seed: 8901, expansions: exp });
+    lz.players[0].resources = { coin: 0, compass: 5, tablet: 5, arrowhead: 5, jewel: 5 };
+    lz.players[0].hand = [];
+    lz.players[0].floatingTravel = [];
+    assert.equal(executeResearch(lz, 'glass', 0).ok, false, '이동 수단 부족 시 연구 차단');
+
+    // 이동 카드 1장 지급 시 정상 진입
+    lz.players[0].hand = [{ uid: 'boot-1', defId: 'starter-funding-car' }];
+    assert.equal(executeResearch(lz, 'glass', 0).ok, true);
+
+    // 나무 사원 3단계 우측 2칸(버림 1 필요) — 손패 0장일 때 차단
+    const tr = createInitialGame({ boardId: 'tree', mode: 'hotseat', playerCount: 2, seed: 8902, expansions: exp });
+    tr.players[0].resources = { coin: 5, compass: 5, tablet: 5, arrowhead: 5, jewel: 5 };
+    tr.players[0].glassTier = 2;
+    tr.players[0].glassSpace = 1;
+    tr.players[0].hand = [];
+    assert.equal(executeResearch(tr, 'glass', 2).ok, false, '버릴 카드 부족 시 차단');
+    tr.players[0].hand = [{ uid: 'disc-1', defId: 'fear' }];
+    const tr3 = executeResearch(tr, 'glass', 2);
+    assert.equal(tr3.ok, true, tr3.error);
+    assert.equal(tr3.state.players[0].hand.length, 0);
+  });
+
+  it('90. 거미 사원 유물 제단 5곳 및 어둠의 석판(-1VP) 기믹 검증', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    const sp = createInitialGame({ boardId: 'spider', mode: 'hotseat', playerCount: 2, seed: 9001, expansions: exp });
+    assert.equal(sp.spiderAltars?.length, 5);
+
+    // 무료 행동: 어둠의 석판 받기 → 석판 +1, 감점 -1VP
+    const dt = executeTakeDarkTablet(sp);
+    assert.equal(dt.ok, true, dt.error);
+    assert.equal(dt.state.players[0].darkTablets, 1);
+    assert.equal(dt.state.players[0].resources.tablet, 1);
+
+    // 2단계 연구 진입 시 제단 유물 선택 모달 오픈 → 어둠의 석판 감수 발동
+    dt.state.players[0].resources = { coin: 5, compass: 5, tablet: 5, arrowhead: 5, jewel: 5 };
+    dt.state.players[0].glassTier = 1;
+    dt.state.players[0].glassSpace = 0;
+    dt.state.players[0].hand = [{ uid: 'sp-d', defId: 'fear' }];
+    const g2 = executeResearch(dt.state, 'glass', 1);
+    assert.equal(g2.ok, true, g2.error);
+    // 2단계 기본 보상(1추방) 이후 제단 선택지가 큐잉됨 → 추방 스킵 후 제단 모달 확인
+    const afterExile =
+      g2.state.pendingChoice?.kind === 'spider_altar_choice'
+        ? g2.state
+        : resolvePendingChoice(g2.state, { skip: true }).state;
+    assert.equal(afterExile.pendingChoice?.kind, 'spider_altar_choice');
+    const altRes = resolvePendingChoice(afterExile, { optionId: 'take_dark_tablet' });
+    assert.equal(altRes.ok, true, altRes.error);
+    assert.equal(altRes.state.players[0].spiderAltarVp, 2);
+    assert.equal(altRes.state.players[0].darkTablets, 2);
+  });
+
+  it('91. 부엉이 사원 둥지 퍼즐 점수 & 나무 사원 3단계 4제단 택1 보상 검증', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    // 부엉이 사원 1-0 진입 시 둥지 +1VP 선점
+    const owl = createInitialGame({ boardId: 'owl', mode: 'hotseat', playerCount: 2, seed: 9101, expansions: exp });
+    owl.players[0].resources = { coin: 5, compass: 5, tablet: 5, arrowhead: 5, jewel: 5 };
+    const o1 = executeResearch(owl, 'glass', 0);
+    assert.equal(o1.ok, true, o1.error);
+    assert.equal(o1.state.players[0].owlNestVp, 1);
+    const osc = calculateFinalScores(o1.state);
+    assert.ok((osc.find((x) => x.name === o1.state.players[0].name)?.owlNestVp ?? 0) === 1);
+
+    // 나무 사원 3단계 돋보기 진입 시 4개 제단 택1 모달 오픈
+    const tr = createInitialGame({ boardId: 'tree', mode: 'hotseat', playerCount: 2, seed: 9102, expansions: exp });
+    tr.players[0].resources = { coin: 5, compass: 1, tablet: 5, arrowhead: 5, jewel: 5 };
+    tr.players[0].glassTier = 2;
+    tr.players[0].glassSpace = 0;
+    const t3 = executeResearch(tr, 'glass', 0);
+    assert.equal(t3.ok, true, t3.error);
+    assert.equal(t3.state.pendingChoice?.kind, 'tree_pedestal_pick');
+    const picked = resolvePendingChoice(t3.state, { optionId: '3' });
+    assert.equal(picked.ok, true, picked.error);
+    assert.ok(picked.state.players[0].resources.compass >= 3); // 비용1 차감 + 3단계 보상1 + 제단4 나침반2 (우상 보너스 추가 가능)
+    assert.equal(picked.state.treePedestalsUsed?.tier3[3], true);
+  });
+
+  it('92. 기자 신문판 4칸 선택 배치 & 정비공 황금 톱니 원판 커스텀 장착 검증', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    // 기자: 4면 특집호(index 3) 직접 선택 → 보석+1 · 나침반+1
+    const j = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 9201, playerLeaders: ['journalist', 'none'], expansions: exp });
+    j.players[0].resources.coin = 4;
+    const jr = executeJournalistArticleAction(j, 3);
+    assert.equal(jr.ok, true, jr.error);
+    assert.equal(jr.state.players[0].leaderState?.newspaperSlotsFilled?.[3], true);
+    assert.equal(jr.state.players[0].resources.jewel, 1);
+
+    // 정비공: 미배치 황금 톱니를 0번 칸(배)에 장착 후 회전 시 추가 코인+1 지급
+    const m = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 9202, playerLeaders: ['mechanic', 'none'], expansions: exp });
+    const coin0 = m.players[0].resources.coin;
+    const inst = executeInstallMechanicCog(m, 0);
+    assert.equal(inst.ok, true, inst.error);
+    assert.equal(inst.state.players[0].leaderState?.wheelCogSlots?.[0], true);
+    assert.equal(inst.state.players[0].leaderState?.unplacedCogs, 0);
+    const rot = executeMechanicWheelAction(inst.state);
+    assert.equal(rot.ok, true, rot.error);
+    assert.equal(rot.state.players[0].resources.coin, coin0 + 1, '장착 톱니 추가 코인+1 지급');
+  });
+
+  it('93. 실종된 탐험대 6챕터 캠페인 셋업·스토리 마커·확장 라이벌 사원 견제 검증', () => {
+    const me = createInitialGame({
+      mode: 'campaign',
+      campaignSeries: 'missing_expedition',
+      meChapter: 4,
+      seed: 9301,
+    });
+    assert.equal(me.boardId, 'waterfall');
+    assert.equal(me.campaign?.series, 'missing_expedition');
+    assert.equal(me.campaign?.meChapterId, 4);
+    assert.equal(getTempleTopTier(me.boardId), 9);
+
+    // 라이벌이 연구 타일 실행 시 정상 전진 (초기 선 턴 반영해 +1 검증)
+    const owlSolo = createInitialGame({ boardId: 'owl', mode: 'solo', difficulty: 2, seed: 9302 });
+    const glassBefore = owlSolo.rival.glassTier;
+    owlSolo.rival.deck = [{ id: 'solo-2-green', difficulty: 'green', kind: 'research', imagePath: 'solo/solo-2.jpg', titleKo: '연구', descKo: '' }];
+    const rvTurn = runRivalSingleTurn(owlSolo);
+    assert.equal(rvTurn.rival.glassTier, glassBefore + 1);
   });
 });
 

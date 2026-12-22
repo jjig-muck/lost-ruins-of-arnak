@@ -4,6 +4,7 @@ import { ALL_CARD_DEFS } from '../data/arnakCards';
 import {
   ALL_SITE_DEFS,
   GUARDIAN_MAP,
+  OWL_NEST_BONUSES,
   RESEARCH_BONUS_MAP,
   RESEARCH_TRACKS,
   TEMPLE_TILE_VARIANTS,
@@ -15,10 +16,11 @@ import {
   getTempleTopTier,
 } from '../data/arnakTiles';
 import { getEffectiveResearchCost, getFloodedBasicSlots, isResearchTierFlooded } from '../data/kutilCampaign';
-import { getActivePlayer, solveTravelPayment } from '../engine/arnakEngine';
+import { canAffordResearchCost, getActivePlayer, solveTravelPayment } from '../engine/arnakEngine';
 import type {
   ArnakGameState,
   BoardSlotSiteState,
+  ResearchCostOption,
   ResourceKey,
   TempleVariantId,
   TravelIcon,
@@ -295,13 +297,20 @@ export function CardTravelModal({
     const bookPosLabel = getResearchSpacePositionLabel(state.boardId, player.bookTier, player.bookSpace);
     const availCrateIdols = Math.max(0, player.idolsOnBoard - player.idolSlotsUsed.filter(Boolean).length);
 
-    const renderCostChips = (cost: Partial<Record<ResourceKey, number>> & { idol?: number }) => {
+    const renderCostChips = (cost: ResearchCostOption) => {
       const chips: string[] = [];
       if (cost.idol) chips.push(`🗿 상자 우상 ${cost.idol}`);
-      for (const [k, v] of Object.entries(cost)) {
-        if (k === 'idol' || !v) continue;
-        chips.push(`${RESOURCE_ICON_MAP[k as ResourceKey].labelKo} ${v}`);
+      for (const k of ['coin', 'compass', 'tablet', 'arrowhead', 'jewel'] as ResourceKey[]) {
+        const v = cost[k];
+        if (!v) continue;
+        chips.push(`${RESOURCE_ICON_MAP[k].labelKo} ${v}`);
       }
+      if (cost.travel?.length) {
+        chips.push(cost.travel.map((t) => `${TRAVEL_EMOJI[t]}${TRAVEL_LABEL_KO[t]}`).join(''));
+      }
+      if (cost.discard) chips.push(`🃏버림 ${cost.discard}`);
+      if (cost.exile) chips.push(`🔥추방 ${cost.exile}`);
+      if (cost.fear) chips.push(`💀공포 ${cost.fear}`);
       return chips.join(' + ');
     };
 
@@ -312,16 +321,10 @@ export function CardTravelModal({
     const glassFlooded = nextGlass ? isResearchTierFlooded(nextGlass.tier, floodLevel) : false;
     const bookFlooded = nextBook ? isResearchTierFlooded(nextBook.tier, floodLevel) : false;
 
-    const canAffordCost = (cost: Partial<Record<ResourceKey, number>> & { idol?: number }) => {
-      if (cost.idol && availCrateIdols < cost.idol) return false;
-      for (const [k, v] of Object.entries(cost)) {
-        if (k === 'idol' || !v) continue;
-        if (player.resources[k as ResourceKey] < v) return false;
-      }
-      return true;
-    };
+    const canAffordCost = (cost: ResearchCostOption) => canAffordResearchCost(player, cost);
 
     const getSpaceBonusHint = (tier: number, targetSpaceIdx: number, isGlass: boolean) => {
+      const hints: string[] = [];
       const slot = state.researchBonusSlots.find(
         (b) =>
           b.tier === tier &&
@@ -329,8 +332,23 @@ export function CardTravelModal({
           b.tokenId !== null &&
           (!b.faceDown || isGlass),
       );
-      if (!slot || !slot.tokenId) return null;
-      return slot.faceDown ? '🎁정상토큰' : `🎁${RESEARCH_BONUS_MAP[slot.tokenId]?.textKo ?? '보너스'}`;
+      if (slot && slot.tokenId) {
+        hints.push(slot.faceDown ? '🎁정상토큰' : `🎁${RESEARCH_BONUS_MAP[slot.tokenId]?.textKo ?? '보너스'}`);
+      }
+      if (state.boardId === 'owl') {
+        const nestKey = `${tier}-${targetSpaceIdx}`;
+        const nb = OWL_NEST_BONUSES[nestKey];
+        if (nb && state.owlNestClaims?.[nestKey] === undefined) {
+          hints.push(`🪺${nb.labelKo}`);
+        }
+      }
+      if (state.boardId === 'spider') {
+        const altar = state.spiderAltars?.find(
+          (a) => a.triggerTier === tier && a.artifact && !a.claimedBy.includes(player.index),
+        );
+        if (altar) hints.push(`🕷️제단+${altar.vp}VP`);
+      }
+      return hints.length > 0 ? hints.join(' · ') : null;
     };
 
     return (
