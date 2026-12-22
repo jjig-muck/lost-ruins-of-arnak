@@ -839,7 +839,7 @@ button:disabled {
   transform: translate(-50%, -50%);
   width: 24%;
   height: 4.4%;
-  z-index: 15;
+  z-index: 19;
   display: flex;
   align-items: center;
   justify-content: center;

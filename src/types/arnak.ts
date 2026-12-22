@@ -420,12 +420,20 @@ export interface ResearchSpaceDef {
   threePlayerTokens?: number;
   fourPlayerTokens?: number;
   faceDown?: boolean;
+  /** 특정 마커 전용 칸인 경우 허용 트랙 지정 (예: 원숭이·폭포 사원 좌측 유물/유적지=glass, 우측 2칸=book) */
+  allowedTracks?: Array<'glass' | 'book'>;
 }
 
 export interface ResearchTierDef {
   tier: number;
   costs: Array<Partial<Record<ResourceKey, number>> & { idol?: number }>;
   spaces?: ResearchSpaceDef[];
+  /** 단일 합류 칸에 복수 비용 띠가 있을 때 비용 인덱스별 진입 가능한 이전 층 spaceIdx 목록 */
+  costFromSpaces?: number[][];
+  /** 비용 인덱스별 도착하는 현재 층 spaceIdx (생략 시 spaces.length === 1 ? 0 : costIndex) */
+  costTargetSpaces?: number[];
+  /** 비용 인덱스별 허용 트랙 (생략 시 targetSpace.allowedTracks 또는 양쪽 허용) */
+  costAllowedTracks?: Array<Array<'glass' | 'book'>>;
   glassVp: number;
   glassReward: ResourceBundle;
   glassTextKo: string;

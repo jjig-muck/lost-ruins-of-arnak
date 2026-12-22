@@ -12,6 +12,8 @@ import {
   TEMPLE_REACH_VP_BY_BOARD,
   TEMPLE_TILE_VARIANTS,
   getAssistantDualChoiceLabels,
+  getNextResearchTier,
+  getResearchCostOptionMeta,
   getSiteSlotMeta,
   getTempleTopTier,
 } from '../data/arnakTiles';
@@ -497,15 +499,14 @@ function resolveAllPendingChoicesForAi(
         const tracks: Array<'glass' | 'book'> = pc.freeBookOnly ? ['book'] : ['glass', 'book'];
         for (const tr of tracks) {
           const curTier = tr === 'glass' ? player.glassTier : player.bookTier;
-          const maxTier = tr === 'glass' ? 8 : Math.min(7, player.glassTier);
-          if (curTier >= maxTier) continue;
-          const nextDef = trackDefs[curTier + 1];
+          const nextTier = getNextResearchTier(state.boardId, tr, curTier);
+          if (nextTier === null) continue;
+          if (tr === 'book' && nextTier > player.glassTier) continue;
+          const nextDef = trackDefs[nextTier];
           const curRaw = tr === 'glass' ? (player.glassSpace ?? 0) : (player.bookSpace ?? 0);
-          const prevLen = trackDefs[curTier]?.spaces?.length ?? 1;
-          const curSpace = curTier === 0 ? 0 : Math.min(curRaw, Math.max(0, prevLen - 1));
           nextDef.costs.forEach((_, cIdx) => {
-            const sp = nextDef.spaces?.[cIdx];
-            if (curTier > 0 && sp && !sp.fromSpaces.includes(curSpace)) return;
+            const meta = getResearchCostOptionMeta(state.boardId, tr, curTier, curRaw, cIdx);
+            if (!meta.valid || !meta.allowedForTrack || !meta.connected) return;
             pc.discountOptions.forEach((_, dIdx) => {
               payloads.push({ researchTrack: tr, costIndex: cIdx, discountIndex: dIdx });
             });
@@ -911,16 +912,15 @@ function generateMainActions(
   const availCrateIdols = Math.max(0, player.idolsOnBoard - player.idolSlotsUsed.filter(Boolean).length);
   for (const track of ['glass', 'book'] as const) {
     const curTier = track === 'glass' ? player.glassTier : player.bookTier;
-    const maxTier = track === 'glass' ? topTier : Math.min(topTier - 1, player.glassTier);
-    if (curTier >= maxTier) continue;
-    const nextDef = trackDefs[curTier + 1];
+    const nextTier = getNextResearchTier(state.boardId, track, curTier);
+    if (nextTier === null) continue;
+    if (track === 'book' && nextTier > player.glassTier) continue;
+    const nextDef = trackDefs[nextTier];
     const curRaw = track === 'glass' ? (player.glassSpace ?? 0) : (player.bookSpace ?? 0);
-    const prevLen = trackDefs[curTier]?.spaces?.length ?? 1;
-    const curSpace = curTier === 0 ? 0 : Math.min(curRaw, Math.max(0, prevLen - 1));
 
     nextDef.costs.forEach((rawCost, idx) => {
-      const sp = nextDef.spaces?.[idx];
-      if (curTier > 0 && sp && !sp.fromSpaces.includes(curSpace)) return;
+      const meta = getResearchCostOptionMeta(state.boardId, track, curTier, curRaw, idx);
+      if (!meta.valid || !meta.allowedForTrack || !meta.connected) return;
       const eff = getEffectiveResearchCost(state, nextDef.tier, rawCost);
       if (eff.idol) {
         if (availCrateIdols < eff.idol) return;

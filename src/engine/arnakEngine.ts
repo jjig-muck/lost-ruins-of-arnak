@@ -23,6 +23,8 @@ import {
   TEMPLE_TILE_VARIANTS,
   createInitialTempleStacks,
   getEffectiveBasicCampDef,
+  getNextResearchTier,
+  getResearchCostOptionMeta,
   getSiteSlotMeta,
   getTempleTopTier,
   summarizeTempleSupply,
@@ -1562,15 +1564,15 @@ function validatePlayCard(
       return null;
     }
     case 'exile_self_free_research': {
-      const topTierBookCheck = getTempleTopTier(state.boardId);
-      if (!(player.bookTier < player.glassTier && player.bookTier < topTierBookCheck - 1)) {
+      const nextBookTier = getNextResearchTier(state.boardId, 'book', player.bookTier);
+      if (nextBookTier === null || nextBookTier > player.glassTier) {
         return '노트북을 전진할 수 없습니다. 먼저 돋보기를 전진하세요.';
       }
-      const nextTierDef = RESEARCH_TRACKS[state.boardId][player.bookTier + 1];
-      const curSpace = player.bookSpace ?? 0;
-      const hasConnected =
-        !nextTierDef.spaces ||
-        nextTierDef.spaces.some((sp) => player.bookTier === 0 || sp.fromSpaces.includes(curSpace));
+      const nextTierDef = RESEARCH_TRACKS[state.boardId][nextBookTier];
+      const hasConnected = nextTierDef.costs.some((_, cIdx) => {
+        const meta = getResearchCostOptionMeta(state.boardId, 'book', player.bookTier, player.bookSpace, cIdx);
+        return meta.valid && meta.allowedForTrack && meta.connected;
+      });
       if (!hasConnected) {
         return '현재 노트북 위치에서 연결된 다음 연구 칸이 없습니다.';
       }
@@ -1957,17 +1959,16 @@ function applyCardEffect(
     case 'exile_self_draw_3':
       drawCards(player, 3, state);
       break;
-    case 'exile_self_free_research':
-      if (player.bookTier < player.glassTier && player.bookTier < getTempleTopTier(state.boardId) - 1) {
-        const nextBookDef = RESEARCH_TRACKS[state.boardId][player.bookTier + 1];
-        const curBookSpace = player.bookSpace ?? 0;
-        const connectedIdxs = nextBookDef.spaces
-          ? nextBookDef.spaces
-              .map((sp, idx) =>
-                player.bookTier === 0 || sp.fromSpaces.includes(curBookSpace) ? idx : -1,
-              )
-              .filter((idx) => idx !== -1)
-          : nextBookDef.costs.map((_, idx) => idx);
+    case 'exile_self_free_research': {
+      const nextBookTier = getNextResearchTier(state.boardId, 'book', player.bookTier);
+      if (nextBookTier !== null && nextBookTier <= player.glassTier) {
+        const nextBookDef = RESEARCH_TRACKS[state.boardId][nextBookTier];
+        const connectedIdxs = nextBookDef.costs
+          .map((_, idx) => {
+            const meta = getResearchCostOptionMeta(state.boardId, 'book', player.bookTier, player.bookSpace, idx);
+            return meta.valid && meta.allowedForTrack && meta.connected ? idx : -1;
+          })
+          .filter((idx) => idx !== -1);
         if (connectedIdxs.length > 1) {
           state.pendingChoice = {
             kind: 'research_with_discount',
@@ -1975,13 +1976,16 @@ function applyCardEffect(
             freeBookOnly: true,
             sourceLabel: def.nameKo,
           };
+        } else if (connectedIdxs.length === 1) {
+          advanceResearchInternal(state, playerIndex, 'book', connectedIdxs[0], true);
         } else {
-          advanceResearchInternal(state, playerIndex, 'book', connectedIdxs[0] ?? 0, true);
+          player.resources.compass += 1;
         }
       } else {
         player.resources.compass += 1;
       }
       break;
+    }
     case 'compass_per_idol':
       player.resources.compass += Math.min(3, player.idolsOnBoard);
       break;
@@ -2585,10 +2589,9 @@ function advanceResearchInternal(
   const player = state.players[playerIndex];
   const curTier = track === 'glass' ? player.glassTier : player.bookTier;
   const topTier = getTempleTopTier(state.boardId);
-  const maxTier = track === 'glass' ? topTier : topTier - 1;
-  if (curTier >= maxTier) return { ok: false, error: '이미 최대 연구 단계입니다.' };
+  const nextTier = getNextResearchTier(state.boardId, track, curTier);
+  if (nextTier === null) return { ok: false, error: '이미 최대 연구 단계입니다.' };
 
-  const nextTier = curTier + 1;
   if (isBlockedByLizardGuardian(state, curTier, nextTier)) {
     return { ok: false, error: '도마뱀 사원 4단계 수호자를 먼저 극복해야 5단계 이상으로 전진할 수 있습니다.' };
   }
@@ -2597,22 +2600,21 @@ function advanceResearchInternal(
   }
 
   const tierDef = RESEARCH_TRACKS[state.boardId][nextTier];
-  const spaces = tierDef.spaces;
   const curSpaceRaw = track === 'glass' ? (player.glassSpace ?? 0) : (player.bookSpace ?? 0);
-  const prevSpacesLen = RESEARCH_TRACKS[state.boardId][curTier]?.spaces?.length ?? 1;
-  const curSpace = curTier === 0 ? 0 : Math.min(curSpaceRaw, Math.max(0, prevSpacesLen - 1));
-
-  // 다리(경로) 연결 제약 검증 (단일 합류 칸에 복수 비용 옵션이 있는 경우 index 0으로 정규화)
-  const targetSpaceIdx = spaces && spaces.length === 1 ? 0 : costIndex;
-  if (spaces && spaces.length > 0) {
-    const targetSpace = spaces[targetSpaceIdx];
-    if (!targetSpace) {
-      return { ok: false, error: '유효하지 않은 연구 칸입니다.' };
-    }
-    if (curTier > 0 && !targetSpace.fromSpaces.includes(curSpace)) {
-      return { ok: false, error: '현재 연구 위치에서 다리로 연결되지 않은 칸입니다.' };
-    }
+  const optionMeta = getResearchCostOptionMeta(state.boardId, track, curTier, curSpaceRaw, costIndex);
+  if (!optionMeta.valid) {
+    return { ok: false, error: '유효하지 않은 연구 칸입니다.' };
   }
+  if (!optionMeta.allowedForTrack) {
+    return {
+      ok: false,
+      error: track === 'glass' ? '돋보기 전용 경로만 선택할 수 있습니다.' : '노트북 전용 경로만 선택할 수 있습니다.',
+    };
+  }
+  if (!optionMeta.connected) {
+    return { ok: false, error: '현재 연구 위치에서 걸쳐진(연결된) 칸으로만 올라갈 수 있습니다.' };
+  }
+  const targetSpaceIdx = optionMeta.targetSpaceIdx;
 
   if (!free) {
     const rawCost = tierDef.costs[costIndex] ?? tierDef.costs[0];
@@ -2800,11 +2802,11 @@ function advanceResearchInternal(
       state.treeTrackIdols[1] = null;
       grantTrackIdol(id, '나무 사원 5단계');
     }
-  } else if (state.boardId === 'waterfall' && track === 'glass' && nextTier === 4 && state.waterfallSiteDefId) {
+  } else if (state.boardId === 'waterfall' && track === 'glass' && nextTier === 5 && state.waterfallSiteDefId) {
     const wfSite = ALL_SITE_DEFS[state.waterfallSiteDefId];
     if (wfSite) {
       grantResourceBundle(state, playerIndex, wfSite.reward, `폭포 사원 유적지 (${wfSite.nameKo})`);
-      addLog(state, playerIndex, `[폭포 사원 4단계] ${wfSite.nameKo} 보상 획득!`, 'good');
+      addLog(state, playerIndex, `[폭포 사원 5단계] ${wfSite.nameKo} 보상 획득!`, 'good');
     }
   } else if (state.boardId === 'spider' && track === 'glass' && nextTier === 4 && state.spiderTrackIdolId) {
     const id = state.spiderTrackIdolId;

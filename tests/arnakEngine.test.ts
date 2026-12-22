@@ -50,7 +50,10 @@ import {
   TEMPLE_TILE_VARIANTS,
   getAssistantDualChoiceLabels,
   getEffectiveBasicCampDef,
+  getNextResearchTier,
+  getResearchCostOptionMeta,
   getSiteSlotMeta,
+  getTempleTopTier,
 } from '../src/data/arnakTiles';
 import { ALL_LEADER_DEFS } from '../src/data/expansionMeData';
 import type { TempleBoardId } from '../src/types/arnak';
@@ -1781,7 +1784,7 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.equal(RESEARCH_TRACKS.monkey.length, 10); // 0..9
   });
 
-  it('60. 원숭이 사원 돋보기 5단계 도달 시 유물 무료 발동 모달이 열린다', () => {
+  it('60. 원숭이 사원 돋보기 3→5단계 직행 도달 시 유물 무료 발동 모달이 열린다', () => {
     const s = createInitialGame({
       boardId: 'monkey',
       mode: 'hotseat',
@@ -1789,13 +1792,14 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
       seed: 6001,
       expansions: { expeditionLeaders: true, redMoonStaff: false },
     });
-    s.players[0].glassTier = 4;
+    s.players[0].glassTier = 3;
     s.players[0].glassSpace = 0;
     s.players[0].resources.tablet = 5;
     s.players[0].resources.arrowhead = 5;
     const r = executeResearch(s, 'glass', 0);
     assert.equal(r.ok, true, r.error);
     assert.equal(r.state.players[0].glassTier, 5);
+    assert.equal(r.state.players[0].glassSpace, 0);
     assert.equal(r.state.pendingChoice?.kind, 'monkey_artifact_free');
   });
 
@@ -2227,7 +2231,7 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.equal(w1.state.players[0].floatingTravel.filter((t) => t === 'plane').length, 2);
   });
 
-  it('73. 8개 사원 전 티어 costs/spaces/coords 정합성 및 BFS 도달성 전수 검증', () => {
+  it('73. 8개 사원 전 티어 costs/spaces/coords 정합성 및 양 트랙 BFS 도달성 전수 검증', () => {
     const allBoards: TempleBoardId[] = [
       'bird',
       'snake',
@@ -2241,8 +2245,8 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     for (const boardId of allBoards) {
       const track = RESEARCH_TRACKS[boardId];
       const coords = RESEARCH_SPACE_COORDS[boardId];
+      const topTier = getTempleTopTier(boardId);
       assert.equal(track.length, coords.length, `${boardId}: track/coords 길이 불일치`);
-      let reachable = new Set<number>([0]);
       for (let t = 1; t < track.length; t += 1) {
         const tierDef = track[t];
         const spaces = tierDef.spaces ?? [];
@@ -2256,19 +2260,62 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
           spaces.length === 1 || tierDef.costs.length === spaces.length,
           `${boardId} tier ${t}: costs(${tierDef.costs.length}) !== spaces(${spaces.length})`,
         );
-        const nextReach = new Set<number>();
-        for (let si = 0; si < spaces.length; si += 1) {
-          const sp = spaces[si];
-          const canEnter = t === 1 ? sp.fromSpaces.includes(0) : sp.fromSpaces.some((f) => reachable.has(f));
-          assert.ok(canEnter, `${boardId} tier ${t} space ${si}: 도달 불가(fromSpaces=${JSON.stringify(sp.fromSpaces)})`);
-          nextReach.add(si);
+        if (tierDef.costFromSpaces) {
+          assert.equal(
+            tierDef.costFromSpaces.length,
+            tierDef.costs.length,
+            `${boardId} tier ${t}: costFromSpaces 길이 불일치`,
+          );
+          const prevLen = track[t - 1]?.spaces?.length ?? 1;
+          for (const arr of tierDef.costFromSpaces) {
+            for (const f of arr) {
+              assert.ok(f >= 0 && f < prevLen, `${boardId} tier ${t}: costFromSpaces 범위 초과(${f})`);
+            }
+          }
         }
-        reachable = nextReach;
+        if (tierDef.costTargetSpaces) {
+          assert.equal(
+            tierDef.costTargetSpaces.length,
+            tierDef.costs.length,
+            `${boardId} tier ${t}: costTargetSpaces 길이 불일치`,
+          );
+          for (const target of tierDef.costTargetSpaces) {
+            assert.ok(target >= 0 && target < spaces.length, `${boardId} tier ${t}: costTargetSpaces 범위 초과(${target})`);
+          }
+        }
+      }
+
+      // 돋보기(0 → topTier) 및 노트북(0 → topTier-1) 양 트랙 도달성 검증
+      for (const tr of ['glass', 'book'] as const) {
+        const goalTier = tr === 'glass' ? topTier : topTier - 1;
+        const visited = new Set<string>(['0:0']);
+        const queue: Array<[number, number]> = [[0, 0]];
+        let reachedGoal = false;
+        while (queue.length > 0) {
+          const [curTier, curSpace] = queue.shift()!;
+          if (curTier === goalTier) {
+            reachedGoal = true;
+            break;
+          }
+          const nextTier = getNextResearchTier(boardId, tr, curTier);
+          if (nextTier === null) continue;
+          const nextDef = track[nextTier];
+          for (let ci = 0; ci < nextDef.costs.length; ci += 1) {
+            const meta = getResearchCostOptionMeta(boardId, tr, curTier, curSpace, ci);
+            if (!meta.valid || !meta.allowedForTrack || !meta.connected) continue;
+            const key = `${meta.nextTier}:${meta.targetSpaceIdx}`;
+            if (!visited.has(key)) {
+              visited.add(key);
+              queue.push([meta.nextTier, meta.targetSpaceIdx]);
+            }
+          }
+        }
+        assert.ok(reachedGoal, `${boardId} ${tr}: ${goalTier}단계 도달 불가`);
       }
     }
   });
 
-  it('74. 원숭이(tier 3/5 costIndex=1) 및 도마뱀(tier 5->6 우측 칸) 연구 전진 회귀 테스트', () => {
+  it('74. 원숭이(tier 2→3→5 좌측 전용) 및 도마뱀(tier 5→6 우측 칸) 연구 전진 회귀 테스트', () => {
     const m = createInitialGame({
       boardId: 'monkey',
       mode: 'hotseat',
@@ -2284,12 +2331,13 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.equal(m3.state.players[0].glassTier, 3);
     assert.equal(m3.state.players[0].glassSpace, 0);
 
+    // 돋보기는 tier 3에서 costIndex=1(노트북 전용 우측 칸)으로 갈 수 없고 costIndex=0(좌측 유물 칸)으로 직행해야 함
     m3.state.mainActionUsedThisTurn = false;
-    m3.state.players[0].glassTier = 4;
-    m3.state.players[0].glassSpace = 0;
-    const m5 = executeResearch(m3.state, 'glass', 1);
-    assert.equal(m5.ok, true, `원숭이 tier 5 costIndex=1 실패: ${m5.error}`);
+    assert.equal(executeResearch(m3.state, 'glass', 1).ok, false, '돋보기가 노트북 전용 칸 진입에 실패해야 합니다.');
+    const m5 = executeResearch(m3.state, 'glass', 0);
+    assert.equal(m5.ok, true, `원숭이 tier 3→5 costIndex=0 실패: ${m5.error}`);
     assert.equal(m5.state.players[0].glassTier, 5);
+    assert.equal(m5.state.players[0].glassSpace, 0);
 
     const lz = createInitialGame({
       boardId: 'lizard',
@@ -2683,6 +2731,142 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.equal(digRes.state.players[0].resources.coin, 1);
     assert.equal(digRes.state.players[0].resources.jewel, 1);
     assert.equal(digRes.state.pendingChoice, null);
+  });
+
+  it('82. 원숭이 사원 돋보기(좌측 유물 칸)·노트북(우측 2칸) 전용 분기가 원작대로 동작한다', () => {
+    const s = createInitialGame({
+      boardId: 'monkey',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 8201,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+    });
+    s.players[0].resources = { coin: 10, compass: 10, tablet: 10, arrowhead: 10, jewel: 10 };
+    s.players[0].glassTier = 3;
+    s.players[0].glassSpace = 0;
+    s.players[0].bookTier = 3;
+    s.players[0].bookSpace = 0;
+
+    // 돋보기가 좌측 유물 칸(5단계)에 들어가기 전에는 노트북이 우측 하단(4단계) 진입 불가
+    assert.equal(executeResearch(s, 'book', 0).ok, false, '돋보기 선행 전 노트북 4단계 진입 차단');
+
+    // 돋보기는 tier 3에서 tier 4를 건너뛰고 tier 5 좌측 유물 칸(space 0)으로 직행
+    const g5 = executeResearch(s, 'glass', 0);
+    assert.equal(g5.ok, true, g5.error);
+    assert.equal(g5.state.players[0].glassTier, 5);
+    assert.equal(g5.state.players[0].glassSpace, 0);
+    assert.equal(g5.state.pendingChoice?.kind, 'monkey_artifact_free');
+
+    // 이후 노트북은 tier 3 → tier 4 (space 0, 보석 1) → tier 5 (space 1, 석판1+화살촉1) → tier 6 합류
+    const stAfter = cloneArnakState(g5.state);
+    stAfter.pendingChoice = null;
+    stAfter.mainActionUsedThisTurn = false;
+    const b4 = executeResearch(stAfter, 'book', 0);
+    assert.equal(b4.ok, true, b4.error);
+    assert.equal(b4.state.players[0].bookTier, 4);
+    assert.equal(b4.state.players[0].bookSpace, 0);
+
+    b4.state.pendingChoice = null;
+    b4.state.mainActionUsedThisTurn = false;
+    // 노트북은 tier 5 좌측 유물 칸(costIndex 0) 진입 불가
+    assert.equal(executeResearch(b4.state, 'book', 0).ok, false, '노트북이 돋보기 유물 칸 진입 차단');
+    const b5 = executeResearch(b4.state, 'book', 1);
+    assert.equal(b5.ok, true, b5.error);
+    assert.equal(b5.state.players[0].bookTier, 5);
+    assert.equal(b5.state.players[0].bookSpace, 1);
+
+    // 돋보기(space 0)와 노트북(space 1) 모두 tier 6으로 합류 가능
+    b5.state.pendingChoice = null;
+    b5.state.mainActionUsedThisTurn = false;
+    const g6 = executeResearch(b5.state, 'glass', 0);
+    assert.equal(g6.ok, true, g6.error);
+    assert.equal(g6.state.players[0].glassTier, 6);
+    g6.state.pendingChoice = null;
+    g6.state.mainActionUsedThisTurn = false;
+    const b6 = executeResearch(g6.state, 'book', 0);
+    assert.equal(b6.ok, true, b6.error);
+    assert.equal(b6.state.players[0].bookTier, 6);
+  });
+
+  it('83. 폭포 사원 돋보기(3→5 유적지 보상)·노트북(3→4→5 우측 2칸) 분기 및 6단계 연결 검증', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    const s = createInitialGame({ boardId: 'waterfall', mode: 'hotseat', playerCount: 2, seed: 8301, expansions: exp });
+    s.players[0].resources = { coin: 10, compass: 10, tablet: 10, arrowhead: 10, jewel: 10 };
+    s.players[0].glassTier = 3;
+    s.players[0].glassSpace = 0;
+    s.players[0].bookTier = 3;
+    s.players[0].bookSpace = 0;
+
+    // 돋보기 3→5 직행 + 폭포 유적지 보상 로그 확인
+    const g5 = executeResearch(s, 'glass', 0);
+    assert.equal(g5.ok, true, g5.error);
+    assert.equal(g5.state.players[0].glassTier, 5);
+    assert.equal(g5.state.players[0].glassSpace, 0);
+    assert.ok(g5.state.logs.some((l) => l.message.includes('폭포 사원 5단계')), '폭포 5단계 유적지 보상 로그가 있어야 합니다.');
+
+    g5.state.pendingChoice = null;
+    g5.state.mainActionUsedThisTurn = false;
+    const b4 = executeResearch(g5.state, 'book', 0);
+    assert.equal(b4.ok, true, b4.error);
+    assert.equal(b4.state.players[0].bookTier, 4);
+    b4.state.pendingChoice = null;
+    b4.state.mainActionUsedThisTurn = false;
+    assert.equal(executeResearch(b4.state, 'book', 0).ok, false);
+    const b5 = executeResearch(b4.state, 'book', 1);
+    assert.equal(b5.ok, true, b5.error);
+    assert.equal(b5.state.players[0].bookTier, 5);
+    assert.equal(b5.state.players[0].bookSpace, 1);
+
+    // tier 6에서는 우측 노트북 칸(space 1) → 좌측 2칸(0/1) 차단, 돋보기 6단계 선행 후 우측 2칸(2/3) 허용
+    b5.state.pendingChoice = null;
+    b5.state.mainActionUsedThisTurn = false;
+    const g6 = executeResearch(b5.state, 'glass', 0);
+    assert.equal(g6.ok, true, g6.error);
+    g6.state.pendingChoice = null;
+    g6.state.mainActionUsedThisTurn = false;
+    assert.equal(executeResearch(g6.state, 'book', 0).ok, false);
+    assert.equal(executeResearch(g6.state, 'book', 1).ok, false);
+    assert.equal(executeResearch(g6.state, 'book', 2).ok, true);
+  });
+
+  it('84. 전 사원 비연결 칸(네모 칸 미겹침) 진입이 일반·할인 연구 모두에서 차단된다', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    const makeReady = (boardId: TempleBoardId, tier: number, space: number) => {
+      const s = createInitialGame({ boardId, mode: 'hotseat', playerCount: 2, seed: 8400, expansions: exp });
+      s.players[0].resources = { coin: 10, compass: 10, tablet: 10, arrowhead: 10, jewel: 10 };
+      s.players[0].glassTier = tier;
+      s.players[0].glassSpace = space;
+      return s;
+    };
+
+    // 원숭이: tier 1 space 0 → tier 2 space 2 차단 / tier 2 space 0 → tier 3 costIndex 1(우측 띠) 차단
+    assert.equal(executeResearch(makeReady('monkey', 1, 0), 'glass', 2).ok, false);
+    assert.equal(executeResearch(makeReady('monkey', 2, 0), 'glass', 1).ok, false);
+
+    // 거미: 유물 제단 단절 구간 및 tier 7 단일 통합 칸 비용 띠 경로 차단
+    assert.equal(executeResearch(makeReady('spider', 2, 0), 'glass', 1).ok, false);
+    assert.equal(executeResearch(makeReady('spider', 3, 0), 'glass', 1).ok, false);
+    assert.equal(executeResearch(makeReady('spider', 6, 0), 'glass', 1).ok, false);
+
+    // 부엉이: tier 2 space 0 → tier 3 space 1 / tier 6 space 0 → tier 7 costIndex 1 / tier 8 space 0 → tier 9 costIndex 1 차단
+    assert.equal(executeResearch(makeReady('owl', 2, 0), 'glass', 1).ok, false);
+    assert.equal(executeResearch(makeReady('owl', 6, 0), 'glass', 1).ok, false);
+    assert.equal(executeResearch(makeReady('owl', 8, 0), 'glass', 1).ok, false);
+
+    // 나무: tier 1 space 0 → tier 2 space 1 차단
+    assert.equal(executeResearch(makeReady('tree', 1, 0), 'glass', 1).ok, false);
+
+    // 할인 연구(research_with_discount)에서도 동일한 차단 동작 확인
+    const spDisc = makeReady('spider', 6, 0);
+    spDisc.pendingChoice = {
+      kind: 'research_with_discount',
+      discountOptions: [{ tablet: 1 }],
+      sourceLabel: '테스트 할인',
+    };
+    const blockedDisc = resolvePendingChoice(spDisc, { researchTrack: 'glass', costIndex: 1, discountIndex: 0 });
+    assert.equal(blockedDisc.ok, false, '할인 연구에서 비연결 칸(거미 tier 7 우측 띠) 진입 차단');
+    const okDisc = resolvePendingChoice(spDisc, { researchTrack: 'glass', costIndex: 0, discountIndex: 0 });
+    assert.equal(okDisc.ok, true, okDisc.error);
   });
 });
 

@@ -8,6 +8,9 @@ import {
   RESEARCH_TRACKS,
   TEMPLE_TILE_VARIANTS,
   getEffectiveBasicCampDef,
+  getNextResearchTier,
+  getResearchCostOptionMeta,
+  getResearchSpacePositionLabel,
   getSiteSlotMeta,
   getTempleTopTier,
 } from '../data/arnakTiles';
@@ -21,12 +24,6 @@ import type {
   TravelIcon,
 } from '../types/arnak';
 import { RESOURCE_ICON_MAP, TRAVEL_EMOJI, TRAVEL_LABEL_KO, assetUrl, getTempleNameKo } from '../utils/assets';
-
-function getResearchSpaceLabel(count: number, idx: number): string {
-  if (count === 2) return idx === 0 ? '[좌] ' : '[우] ';
-  if (count === 3) return ['[좌] ', '[중] ', '[우] '][idx] ?? '';
-  return '';
-}
 
 export type BoardActionDialog =
   | { kind: 'site'; site: BoardSlotSiteState }
@@ -287,11 +284,15 @@ export function CardTravelModal({
   if (dialog.kind === 'research') {
     const trackDefs = RESEARCH_TRACKS[state.boardId];
     const topTier = getTempleTopTier(state.boardId);
-    const nextGlass = player.glassTier < topTier ? trackDefs[player.glassTier + 1] : null;
+    const nextGlassTier = getNextResearchTier(state.boardId, 'glass', player.glassTier);
+    const nextGlass = nextGlassTier !== null ? trackDefs[nextGlassTier] : null;
+    const rawNextBookTier = getNextResearchTier(state.boardId, 'book', player.bookTier);
     const nextBook =
-      player.bookTier < topTier - 1 && player.bookTier < player.glassTier
-        ? trackDefs[player.bookTier + 1]
+      rawNextBookTier !== null && rawNextBookTier <= player.glassTier
+        ? trackDefs[rawNextBookTier]
         : null;
+    const glassPosLabel = getResearchSpacePositionLabel(state.boardId, player.glassTier, player.glassSpace);
+    const bookPosLabel = getResearchSpacePositionLabel(state.boardId, player.bookTier, player.bookSpace);
     const availCrateIdols = Math.max(0, player.idolsOnBoard - player.idolSlotsUsed.filter(Boolean).length);
 
     const renderCostChips = (cost: Partial<Record<ResourceKey, number>> & { idol?: number }) => {
@@ -320,25 +321,11 @@ export function CardTravelModal({
       return true;
     };
 
-    const isSpaceConnected = (track: 'glass' | 'book', nextTier: number, costIndex: number) => {
-      const curTier = track === 'glass' ? player.glassTier : player.bookTier;
-      if (curTier === 0) return true;
-      const spaces = trackDefs[nextTier]?.spaces;
-      const spaceIdx = spaces && spaces.length === 1 ? 0 : costIndex;
-      if (!spaces?.[spaceIdx]) return true;
-      const curRaw = track === 'glass' ? (player.glassSpace ?? 0) : (player.bookSpace ?? 0);
-      const prevLen = trackDefs[curTier]?.spaces?.length ?? 1;
-      const curSpace = Math.min(curRaw, Math.max(0, prevLen - 1));
-      return spaces[spaceIdx].fromSpaces.includes(curSpace);
-    };
-
-    const getSpaceBonusHint = (tier: number, costIndex: number, isGlass: boolean) => {
-      const spaces = trackDefs[tier]?.spaces;
-      const spaceIdx = spaces && spaces.length === 1 ? 0 : costIndex;
+    const getSpaceBonusHint = (tier: number, targetSpaceIdx: number, isGlass: boolean) => {
       const slot = state.researchBonusSlots.find(
         (b) =>
           b.tier === tier &&
-          b.slotIndex === spaceIdx &&
+          b.slotIndex === targetSpaceIdx &&
           b.tokenId !== null &&
           (!b.faceDown || isGlass),
       );
@@ -373,7 +360,7 @@ export function CardTravelModal({
             )}
             <div className="ak-res-section">
               <strong>
-                🔍 돋보기 전진 (현재 {player.glassTier}/{topTier}단계)
+                🔍 돋보기 전진 ({glassPosLabel} → {nextGlass ? `${nextGlass.tier}단계` : '정상'})
                 {glassFlooded && <em className="ak-flood-inline"> 🌊침수(나침반+1)</em>}
               </strong>
               {nextGlass ? (
@@ -393,10 +380,12 @@ export function CardTravelModal({
                   )}
                   <div className="ak-cost-options">
                     {nextGlass.costs.map((raw, idx) => {
+                      const meta = getResearchCostOptionMeta(state.boardId, 'glass', player.glassTier, player.glassSpace, idx);
+                      if (!meta.valid || !meta.allowedForTrack) return null;
                       const c = getEffectiveResearchCost(state, nextGlass.tier, raw);
-                      const connected = isSpaceConnected('glass', nextGlass.tier, idx);
+                      const connected = meta.connected;
                       const affordable = canAffordCost(c);
-                      const bonusHint = getSpaceBonusHint(nextGlass.tier, idx, true);
+                      const bonusHint = getSpaceBonusHint(nextGlass.tier, meta.targetSpaceIdx, true);
                       return (
                         <button
                           key={idx}
@@ -409,7 +398,7 @@ export function CardTravelModal({
                           }}
                         >
                           <span>
-                            {getResearchSpaceLabel(nextGlass.costs.length, idx)}
+                            {meta.labelKo ?? ''}
                             {renderCostChips(c)}
                           </span>
                           {!connected && <small>(경로 미연결)</small>}
@@ -429,7 +418,7 @@ export function CardTravelModal({
 
             <div className="ak-res-section">
               <strong>
-                📓 노트북 전진 (현재 {player.bookTier}/{topTier - 1}단계 · 돋보기 이하)
+                📓 노트북 전진 ({bookPosLabel} → {nextBook ? `${nextBook.tier}단계` : '대기'} · 최대 {topTier - 1}단계)
                 {bookFlooded && <em className="ak-flood-inline"> 🌊침수(나침반+1)</em>}
               </strong>
               {nextBook ? (
@@ -442,10 +431,12 @@ export function CardTravelModal({
                   )}
                   <div className="ak-cost-options">
                     {nextBook.costs.map((raw, idx) => {
+                      const meta = getResearchCostOptionMeta(state.boardId, 'book', player.bookTier, player.bookSpace, idx);
+                      if (!meta.valid || !meta.allowedForTrack) return null;
                       const c = getEffectiveResearchCost(state, nextBook.tier, raw);
-                      const connected = isSpaceConnected('book', nextBook.tier, idx);
+                      const connected = meta.connected;
                       const affordable = canAffordCost(c);
-                      const bonusHint = getSpaceBonusHint(nextBook.tier, idx, false);
+                      const bonusHint = getSpaceBonusHint(nextBook.tier, meta.targetSpaceIdx, false);
                       return (
                         <button
                           key={idx}
@@ -458,7 +449,7 @@ export function CardTravelModal({
                           }}
                         >
                           <span>
-                            {getResearchSpaceLabel(nextBook.costs.length, idx)}
+                            {meta.labelKo ?? ''}
                             {renderCostChips(c)}
                           </span>
                           {!connected && <small>(경로 미연결)</small>}
@@ -475,7 +466,9 @@ export function CardTravelModal({
                 <small>
                   {player.bookTier >= topTier - 1
                     ? '노트북 최대 단계에 도달했습니다.'
-                    : '먼저 돋보기를 다음 단계로 전진해야 합니다.'}
+                    : (state.boardId === 'monkey' || state.boardId === 'waterfall') && player.bookTier === 3 && player.glassTier < 5
+                      ? '먼저 돋보기로 좌측 칸(5단계)에 진입해야 노트북이 우측 경로로 전진할 수 있습니다.'
+                      : '먼저 돋보기를 다음 단계로 전진해야 합니다.'}
                 </small>
               )}
             </div>

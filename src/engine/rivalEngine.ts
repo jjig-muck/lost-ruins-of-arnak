@@ -7,6 +7,7 @@ import {
   RIVAL_BASE_TILES,
   RIVAL_OBJECTIVES,
   TEMPLE_REACH_VP_BY_BOARD,
+  getNextResearchTier,
   getSiteSlotMeta,
   getTempleTopTier,
   summarizeTempleSupply,
@@ -273,8 +274,9 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
       }
       const topTier = getTempleTopTier(state.boardId);
       const reachVps = TEMPLE_REACH_VP_BY_BOARD[state.boardId];
-      if (state.rival.glassTier < topTier) {
-        state.rival.glassTier += 1;
+      const nextRivalGlass = getNextResearchTier(state.boardId, 'glass', state.rival.glassTier);
+      if (nextRivalGlass !== null) {
+        state.rival.glassTier = nextRivalGlass;
         // 해당 칸 연구 보너스 토큰 제거 (선점 견제)
         const tokenSlot = state.researchBonusSlots.find(
           (s) => s.tier === state.rival.glassTier && s.tokenId !== null,
@@ -338,13 +340,14 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
         rivalGuardedSites[0];
       const topTierG = getTempleTopTier(state.boardId);
       const reachVpsG = TEMPLE_REACH_VP_BY_BOARD[state.boardId];
+      const nextRivalGlassG = getNextResearchTier(state.boardId, 'glass', state.rival.glassTier);
       if (guardedSite) {
         guardedSite.guardianId = null;
         state.rival.guardiansCount += 1;
         const siteKo = guardedSite.siteDefId ? (ALL_SITE_DEFS[guardedSite.siteDefId]?.nameKo ?? guardedSite.slotId) : guardedSite.slotId;
         appendRivalLog(state, `${tile.titleKo}: [${siteKo}]의 수호자를 극복했습니다 (+5 VP).`, 'vp');
-      } else if (state.rival.glassTier < topTierG) {
-        state.rival.glassTier += 1;
+      } else if (nextRivalGlassG !== null) {
+        state.rival.glassTier = nextRivalGlassG;
         // 해당 칸 연구 보너스 토큰 제거 (선점 견제)
         const tokenSlot = state.researchBonusSlots.find(
           (s) => s.tier === state.rival.glassTier && s.tokenId !== null,

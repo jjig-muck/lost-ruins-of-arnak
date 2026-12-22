@@ -8,15 +8,12 @@ import {
   RESEARCH_BONUS_MAP,
   RESEARCH_TRACKS,
   getAssistantDualChoiceLabels,
+  getNextResearchTier,
+  getResearchCostOptionMeta,
+  getResearchSpacePositionLabel,
 } from '../data/arnakTiles';
 import { getEffectiveResearchCost } from '../data/kutilCampaign';
 import { MYSTIC_RITUALS } from '../engine/expansionElEngine';
-
-function getResearchSpaceLabel(count: number, idx: number): string {
-  if (count === 2) return idx === 0 ? '[좌] ' : '[우] ';
-  if (count === 3) return ['[좌] ', '[중] ', '[우] '][idx] ?? '';
-  return '';
-}
 import { getActivePlayer } from '../engine/arnakEngine';
 import type { ArnakGameState, ResourceBundle, ResourceKey } from '../types/arnak';
 import { RESOURCE_ICON_MAP, assetUrl } from '../utils/assets';
@@ -729,23 +726,16 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
           const safeDiscIdx = Math.min(selectedDiscountIdx, pc.discountOptions.length - 1);
           const activeDiscount = pc.discountOptions[safeDiscIdx] ?? {};
           const trackDefs = RESEARCH_TRACKS[state.boardId];
-          const nextGlass = player.glassTier < 8 ? trackDefs[player.glassTier + 1] : null;
+          const nextGlassTier = getNextResearchTier(state.boardId, 'glass', player.glassTier);
+          const nextGlass = nextGlassTier !== null ? trackDefs[nextGlassTier] : null;
+          const rawNextBookTier = getNextResearchTier(state.boardId, 'book', player.bookTier);
           const nextBook =
-            player.bookTier < 7 && player.bookTier < player.glassTier
-              ? trackDefs[player.bookTier + 1]
+            rawNextBookTier !== null && rawNextBookTier <= player.glassTier
+              ? trackDefs[rawNextBookTier]
               : null;
+          const glassPosLabel = getResearchSpacePositionLabel(state.boardId, player.glassTier, player.glassSpace);
+          const bookPosLabel = getResearchSpacePositionLabel(state.boardId, player.bookTier, player.bookSpace);
           const availCrateIdols = Math.max(0, player.idolsOnBoard - player.idolSlotsUsed.filter(Boolean).length);
-
-          const isConnected = (track: 'glass' | 'book', nextTier: number, idx: number) => {
-            const curTier = track === 'glass' ? player.glassTier : player.bookTier;
-            if (curTier === 0) return true;
-            const spaces = trackDefs[nextTier]?.spaces;
-            if (!spaces?.[idx]) return true;
-            const curRaw = track === 'glass' ? (player.glassSpace ?? 0) : (player.bookSpace ?? 0);
-            const prevLen = trackDefs[curTier]?.spaces?.length ?? 1;
-            const curSpace = Math.min(curRaw, Math.max(0, prevLen - 1));
-            return spaces[idx].fromSpaces.includes(curSpace);
-          };
 
           const renderDiscountedCost = (cost: Partial<Record<ResourceKey, number>> & { idol?: number }) => {
             if (pc.freeBookOnly) return '무료!';
@@ -770,11 +760,11 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
             return true;
           };
 
-          const getDiscountSpaceBonusHint = (tier: number, costIndex: number, isGlass: boolean) => {
+          const getDiscountSpaceBonusHint = (tier: number, targetSpaceIdx: number, isGlass: boolean) => {
             const slot = state.researchBonusSlots.find(
               (b) =>
                 b.tier === tier &&
-                b.slotIndex === costIndex &&
+                b.slotIndex === targetSpaceIdx &&
                 b.tokenId !== null &&
                 (!b.faceDown || isGlass),
             );
@@ -806,7 +796,7 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
 
               {!pc.freeBookOnly && (
                 <div className="ak-res-section">
-                  <strong>🔍 돋보기 전진 ({player.glassTier} → {Math.min(8, player.glassTier + 1)}단계)</strong>
+                  <strong>🔍 돋보기 전진 ({glassPosLabel} → {nextGlass ? `${nextGlass.tier}단계` : '정상'})</strong>
                   {nextGlass ? (
                     <>
                       <small className="ak-reward-line">보상: {nextGlass.glassTextKo}</small>
@@ -824,13 +814,15 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
                       )}
                       <div className="ak-cost-options">
                         {nextGlass.costs.map((raw, idx) => {
+                          const meta = getResearchCostOptionMeta(state.boardId, 'glass', player.glassTier, player.glassSpace, idx);
+                          if (!meta.valid || !meta.allowedForTrack) return null;
                           const c = getEffectiveResearchCost(state, nextGlass.tier, raw);
-                          const connected = isConnected('glass', nextGlass.tier, idx);
+                          const connected = meta.connected;
                           const affordable = canAffordDiscounted(c);
-                          const posLabel = getResearchSpaceLabel(nextGlass.costs.length, idx);
-                          const bonusHint = connected ? getDiscountSpaceBonusHint(nextGlass.tier, idx, true) : null;
+                          const posLabel = meta.labelKo ?? '';
+                          const bonusHint = connected ? getDiscountSpaceBonusHint(nextGlass.tier, meta.targetSpaceIdx, true) : null;
                           const reasonHint = !connected
-                            ? ' (미연결)'
+                            ? ' (경로 미연결)'
                             : !affordable
                               ? c.idol && availCrateIdols < c.idol
                                 ? ' (상자 우상 부족)'
@@ -866,7 +858,7 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
               )}
 
               <div className="ak-res-section">
-                <strong>📓 노트북 전진 ({player.bookTier} → {Math.min(7, player.bookTier + 1)}단계)</strong>
+                <strong>📓 노트북 전진 ({bookPosLabel} → {nextBook ? `${nextBook.tier}단계` : '대기'})</strong>
                 {nextBook ? (
                   <>
                     <small className="ak-reward-line">보상: {nextBook.bookTextKo}</small>
@@ -877,13 +869,15 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
                     )}
                     <div className="ak-cost-options">
                       {nextBook.costs.map((raw, idx) => {
+                        const meta = getResearchCostOptionMeta(state.boardId, 'book', player.bookTier, player.bookSpace, idx);
+                        if (!meta.valid || !meta.allowedForTrack) return null;
                         const c = getEffectiveResearchCost(state, nextBook.tier, raw);
-                        const connected = isConnected('book', nextBook.tier, idx);
+                        const connected = meta.connected;
                         const affordable = canAffordDiscounted(c);
-                        const posLabel = getResearchSpaceLabel(nextBook.costs.length, idx);
-                        const bonusHint = connected ? getDiscountSpaceBonusHint(nextBook.tier, idx, false) : null;
+                        const posLabel = meta.labelKo ?? '';
+                        const bonusHint = connected ? getDiscountSpaceBonusHint(nextBook.tier, meta.targetSpaceIdx, false) : null;
                         const reasonHint = !connected
-                          ? ' (미연결)'
+                          ? ' (경로 미연결)'
                           : !affordable
                             ? c.idol && availCrateIdols < c.idol
                               ? ' (상자 우상 부족)'
@@ -913,7 +907,11 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
                     </div>
                   </>
                 ) : (
-                  <small>돋보기보다 앞설 수 없거나 최대 단계입니다.</small>
+                  <small>
+                    {(state.boardId === 'monkey' || state.boardId === 'waterfall') && player.bookTier === 3 && player.glassTier < 5
+                      ? '먼저 돋보기로 좌측 칸(5단계)에 진입해야 노트북이 우측 경로로 전진할 수 있습니다.'
+                      : '돋보기보다 앞설 수 없거나 최대 단계입니다.'}
+                  </small>
                 )}
               </div>
             </div>

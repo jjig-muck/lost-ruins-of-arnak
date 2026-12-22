@@ -986,9 +986,9 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       tier: 2,
       costs: [{ coin: 1, jewel: 1 }, { compass: 1, tablet: 1, arrowhead: 1 }, { compass: 1, tablet: 1, jewel: 1 }],
       spaces: [
-        { fromSpaces: [0], twoPlayerTokens: 0 },
         { fromSpaces: [0, 1], twoPlayerTokens: 0 },
         { fromSpaces: [1, 2], twoPlayerTokens: 0 },
+        { fromSpaces: [2], twoPlayerTokens: 0 },
       ],
       glassVp: 3,
       glassReward: { compass: 1 },
@@ -1001,6 +1001,10 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       tier: 3,
       costs: [{ arrowhead: 1 }, { tablet: 2 }],
       spaces: [{ fromSpaces: [0, 1, 2], twoPlayerTokens: 0 }],
+      costFromSpaces: [
+        [0, 1],
+        [1, 2],
+      ],
       glassVp: 4,
       glassReward: { coin: 3 },
       glassTextKo: '코인 +3',
@@ -1011,29 +1015,35 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 4,
       costs: [{ jewel: 1 }],
-      spaces: [{ fromSpaces: [0], twoPlayerTokens: 1 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 1, allowedTracks: ['book'] }],
+      costAllowedTracks: [['book']],
       glassVp: 4,
-      glassReward: { compass: 1 },
-      glassTextKo: '나침반 +1 (유물 칸 진입 준비)',
+      glassReward: {},
+      glassTextKo: '노트북 우측 전용 칸',
       bookVp: 2,
       bookReward: { upgradeAssistant: true },
-      bookTextKo: '조수 1명 골드 업그레이드',
+      bookTextKo: '2VP · 조수 골드 업그레이드 (📓 우측 전용)',
     },
     {
       tier: 5,
       costs: [{ tablet: 2, arrowhead: 1 }, { tablet: 1, arrowhead: 1 }],
-      spaces: [{ fromSpaces: [0], twoPlayerTokens: 0 }],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 0, allowedTracks: ['glass'] },
+        { fromSpaces: [0], twoPlayerTokens: 0, allowedTracks: ['book'] },
+      ],
+      costAllowedTracks: [['glass'], ['book']],
+      costTargetSpaces: [0, 1],
       glassVp: 5,
-      glassReward: { compass: 1 },
-      glassTextKo: '유물 칸 무료 발동! (5 VP)',
+      glassReward: {},
+      glassTextKo: '5VP · 유물 칸 무료 발동 (🔍 좌측 전용)',
       bookVp: 4,
       bookReward: { compass: 1 },
-      bookTextKo: '나침반 +1',
+      bookTextKo: '4VP · 나침반 +1 (📓 우측 전용)',
     },
     {
       tier: 6,
       costs: [{ coin: 1, tablet: 1, jewel: 1 }],
-      spaces: [{ fromSpaces: [0], twoPlayerTokens: 1 }],
+      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 1 }],
       glassVp: 8,
       glassReward: { compass: 1 },
       glassTextKo: '나침반 +1',
@@ -1059,7 +1069,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       tier: 8,
       costs: [{ arrowhead: 2 }, { tablet: 1, jewel: 1 }],
       spaces: [
-        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
         { fromSpaces: [1], twoPlayerTokens: 0 },
       ],
       glassVp: 15,
@@ -1173,8 +1183,8 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       tier: 6,
       costs: [{ tablet: 2, idol: 1 }, { coin: 1, jewel: 1 }],
       spaces: [
-        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
-        { fromSpaces: [2, 3], twoPlayerTokens: 0 },
+        { fromSpaces: [0, 1, 2, 3], twoPlayerTokens: 0 },
+        { fromSpaces: [0, 1, 2, 3], twoPlayerTokens: 0 },
       ],
       glassVp: 12,
       glassReward: { compass: 1 },
@@ -1192,10 +1202,10 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
         { tablet: 1, arrowhead: 2 },
       ],
       spaces: [
-        { fromSpaces: [0], twoPlayerTokens: 0, threePlayerTokens: 1, fourPlayerTokens: 1 },
-        { fromSpaces: [0], twoPlayerTokens: 1 },
-        { fromSpaces: [1], twoPlayerTokens: 1 },
-        { fromSpaces: [1], twoPlayerTokens: 0, threePlayerTokens: 0, fourPlayerTokens: 1 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0, threePlayerTokens: 1, fourPlayerTokens: 1 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 1 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 1 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0, threePlayerTokens: 0, fourPlayerTokens: 1 },
       ],
       glassVp: 20,
       glassReward: { draw: 2 },
@@ -1234,8 +1244,8 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       tier: 2,
       costs: [{ tablet: 2, arrowhead: 1 }, { jewel: 1 }],
       spaces: [
-        { fromSpaces: [0], twoPlayerTokens: 0, threePlayerTokens: 1, fourPlayerTokens: 1 },
-        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0, threePlayerTokens: 1, fourPlayerTokens: 1 },
+        { fromSpaces: [1], twoPlayerTokens: 0 },
       ],
       glassVp: 3,
       glassReward: { compass: 1 },
@@ -1256,7 +1266,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
         { fromSpaces: [0], twoPlayerTokens: 0 },
         { fromSpaces: [0], twoPlayerTokens: 0 },
         { fromSpaces: [0, 1], twoPlayerTokens: 0 },
-        { fromSpaces: [1], twoPlayerTokens: 0 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
       ],
       glassVp: 6,
       glassReward: { coin: 1, compass: 1 },
@@ -1269,8 +1279,8 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       tier: 4,
       costs: [{ tablet: 2 }, { tablet: 2 }],
       spaces: [
-        { fromSpaces: [0, 1], twoPlayerTokens: 1, threePlayerTokens: 2, fourPlayerTokens: 2 },
-        { fromSpaces: [2, 3], twoPlayerTokens: 1, threePlayerTokens: 1, fourPlayerTokens: 2 },
+        { fromSpaces: [0, 1, 2, 3], twoPlayerTokens: 1, threePlayerTokens: 2, fourPlayerTokens: 2 },
+        { fromSpaces: [0, 1, 2, 3], twoPlayerTokens: 1, threePlayerTokens: 1, fourPlayerTokens: 2 },
       ],
       glassVp: 9,
       glassReward: { compass: 1 },
@@ -1288,10 +1298,10 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
         { arrowhead: 1, jewel: 1 },
       ],
       spaces: [
-        { fromSpaces: [0], twoPlayerTokens: 0 },
-        { fromSpaces: [0], twoPlayerTokens: 0 },
         { fromSpaces: [0, 1], twoPlayerTokens: 0 },
-        { fromSpaces: [1], twoPlayerTokens: 0 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
       ],
       glassVp: 12,
       glassReward: { draw: 1 },
@@ -1304,8 +1314,8 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       tier: 6,
       costs: [{ coin: 1, jewel: 1 }, { coin: 1, jewel: 1 }],
       spaces: [
-        { fromSpaces: [0, 1], twoPlayerTokens: 1 },
-        { fromSpaces: [2, 3], twoPlayerTokens: 1 },
+        { fromSpaces: [0, 1, 2, 3], twoPlayerTokens: 1 },
+        { fromSpaces: [0, 1, 2, 3], twoPlayerTokens: 1 },
       ],
       glassVp: 15,
       glassReward: { draw: 1, exile: 1 },
@@ -1318,8 +1328,8 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       tier: 7,
       costs: [{ compass: 1, arrowhead: 2 }, { compass: 1, tablet: 1, jewel: 1 }],
       spaces: [
-        { fromSpaces: [0], twoPlayerTokens: 1 },
-        { fromSpaces: [1], twoPlayerTokens: 1 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 1 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 1 },
       ],
       glassVp: 19,
       glassReward: { arrowhead: 1, coin: 1 },
@@ -1357,7 +1367,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 2,
       costs: [{ compass: 1, tablet: 1, arrowhead: 1 }, { tablet: 1, jewel: 1 }],
-      spaces: [{ fromSpaces: [0], twoPlayerTokens: 0 }, { fromSpaces: [0, 1], twoPlayerTokens: 0 }],
+      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 0 }, { fromSpaces: [1], twoPlayerTokens: 0 }],
       glassVp: 3,
       glassReward: { compass: 1 },
       glassTextKo: '3VP · 나침반 +1',
@@ -1383,25 +1393,31 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     },
     {
       tier: 4,
-      costs: [{ compass: 2, jewel: 1 }, { compass: 1, arrowhead: 1 }],
-      spaces: [{ fromSpaces: [0, 1, 2, 3], twoPlayerTokens: 0 }],
+      costs: [{ compass: 1, arrowhead: 1 }],
+      spaces: [{ fromSpaces: [0, 1, 2, 3], twoPlayerTokens: 0, allowedTracks: ['book'] }],
+      costAllowedTracks: [['book']],
       glassVp: 5,
-      glassReward: { compass: 1 },
-      glassTextKo: '5VP · 폭포 유적지 발견 / 나침반+1',
+      glassReward: {},
+      glassTextKo: '노트북 우측 전용 칸',
       bookVp: 7,
-      bookReward: { draw: 1 },
-      bookTextKo: '7VP · 카드 1드로우',
+      bookReward: { refreshAssistant: 1 },
+      bookTextKo: '7VP · 조수 1명 재준비 (📓 우측 전용)',
     },
     {
       tier: 5,
-      costs: [{ tablet: 2 }],
-      spaces: [{ fromSpaces: [0], twoPlayerTokens: 1 }],
-      glassVp: 8,
-      glassReward: { compass: 1 },
-      glassTextKo: '8VP · 나침반 +1',
+      costs: [{ compass: 2, jewel: 1 }, { tablet: 2 }],
+      spaces: [
+        { fromSpaces: [0, 1, 2, 3], twoPlayerTokens: 0, allowedTracks: ['glass'] },
+        { fromSpaces: [0], twoPlayerTokens: 1, allowedTracks: ['book'] },
+      ],
+      costAllowedTracks: [['glass'], ['book']],
+      costTargetSpaces: [0, 1],
+      glassVp: 5,
+      glassReward: {},
+      glassTextKo: '5VP · 폭포 I단계 유적지 보상 (🔍 좌측 전용)',
       bookVp: 9,
       bookReward: { exile: 2 },
-      bookTextKo: '9VP · 카드 2장 추방',
+      bookTextKo: '9VP · 카드 2장 추방 (📓 우측 전용)',
     },
     {
       tier: 6,
@@ -1414,8 +1430,8 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       spaces: [
         { fromSpaces: [0], twoPlayerTokens: 0 },
         { fromSpaces: [0], twoPlayerTokens: 0 },
-        { fromSpaces: [0], twoPlayerTokens: 0 },
-        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [1], twoPlayerTokens: 0 },
+        { fromSpaces: [1], twoPlayerTokens: 0 },
       ],
       glassVp: 8,
       glassReward: { compass: 1 },
@@ -1478,7 +1494,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 3,
       costs: [{ compass: 1, tablet: 1 }, { coin: 1, arrowhead: 1 }],
-      spaces: [{ fromSpaces: [0], twoPlayerTokens: 0 }, { fromSpaces: [0, 1], twoPlayerTokens: 0 }],
+      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 0 }, { fromSpaces: [1], twoPlayerTokens: 0 }],
       glassVp: 3,
       glassReward: { compass: 1 },
       glassTextKo: '3VP · 나침반 +1',
@@ -1488,11 +1504,8 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     },
     {
       tier: 4,
-      costs: [{ tablet: 1, jewel: 1 }, { arrowhead: 2 }],
-      spaces: [
-        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
-        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
-      ],
+      costs: [{ jewel: 1 }],
+      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 0 }],
       glassVp: 4,
       glassReward: { draw: 1 },
       glassTextKo: '4VP · 카드 1드로우',
@@ -1505,7 +1518,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       costs: [{ coin: 1, compass: 1, arrowhead: 1 }, { tablet: 2, jewel: 1 }],
       spaces: [
         { fromSpaces: [0], twoPlayerTokens: 0 },
-        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
+        { fromSpaces: [0], twoPlayerTokens: 0 },
       ],
       glassVp: 8,
       glassReward: { coin: 1 },
@@ -1532,9 +1545,10 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 7,
       costs: [{ coin: 1, tablet: 1, arrowhead: 1 }, { arrowhead: 2, jewel: 1 }],
-      spaces: [
-        { fromSpaces: [0, 1], twoPlayerTokens: 1 },
-        { fromSpaces: [1, 2], twoPlayerTokens: 1 },
+      spaces: [{ fromSpaces: [0, 1, 2], twoPlayerTokens: 1 }],
+      costFromSpaces: [
+        [0, 1],
+        [1, 2],
       ],
       glassVp: 16,
       glassReward: { compass: 2 },
@@ -1548,7 +1562,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       costs: [{ compass: 1, tablet: 2, jewel: 1 }, { coin: 1, tablet: 1, arrowhead: 1 }],
       spaces: [
         { fromSpaces: [0], twoPlayerTokens: 1 },
-        { fromSpaces: [0, 1], twoPlayerTokens: 1 },
+        { fromSpaces: [0], twoPlayerTokens: 1 },
       ],
       glassVp: 20,
       glassReward: { compass: 2 },
@@ -1561,6 +1575,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       tier: 9,
       costs: [{ tablet: 2, jewel: 1 }, { arrowhead: 2, jewel: 1 }],
       spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 1, faceDown: true }],
+      costFromSpaces: [[0, 1], [1]],
       glassVp: 25,
       glassReward: {},
       glassTextKo: '부엉이 사원 정상! (25 VP)',
@@ -1586,7 +1601,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 2,
       costs: [{ tablet: 1, arrowhead: 1 }, { tablet: 2 }],
-      spaces: [{ fromSpaces: [0], twoPlayerTokens: 0 }, { fromSpaces: [0, 1], twoPlayerTokens: 0 }],
+      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 0 }, { fromSpaces: [0, 1], twoPlayerTokens: 0 }],
       glassVp: 3,
       glassReward: { exile: 1 },
       glassTextKo: '3VP · 카드 1장 추방',
@@ -1597,7 +1612,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 3,
       costs: [{ tablet: 2 }, { compass: 1, jewel: 1 }],
-      spaces: [{ fromSpaces: [0], twoPlayerTokens: 1 }, { fromSpaces: [0, 1], twoPlayerTokens: 1 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 1 }, { fromSpaces: [1], twoPlayerTokens: 1 }],
       glassVp: 5,
       glassReward: { tablet: 1 },
       glassTextKo: '5VP · 석판 +1',
@@ -1608,7 +1623,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 4,
       costs: [{ coin: 1, tablet: 1, arrowhead: 1 }, { compass: 1, tablet: 1, jewel: 1 }],
-      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 0 }, { fromSpaces: [0, 1], twoPlayerTokens: 0 }],
+      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 0 }, { fromSpaces: [1], twoPlayerTokens: 0 }],
       glassVp: 8,
       glassReward: { upgradeAssistant: true },
       glassTextKo: '8VP · 조수 골드 업그레이드',
@@ -1619,7 +1634,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 5,
       costs: [{ compass: 1, arrowhead: 1, tablet: 1 }, { coin: 1, jewel: 1 }],
-      spaces: [{ fromSpaces: [0], twoPlayerTokens: 0 }, { fromSpaces: [0, 1], twoPlayerTokens: 0 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 0 }, { fromSpaces: [1], twoPlayerTokens: 0 }],
       glassVp: 12,
       glassReward: { draw: 1 },
       glassTextKo: '12VP · 카드 1드로우',
@@ -1630,7 +1645,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     {
       tier: 6,
       costs: [{ coin: 1, jewel: 1 }, { tablet: 1, arrowhead: 2 }],
-      spaces: [{ fromSpaces: [0], twoPlayerTokens: 1 }, { fromSpaces: [0, 1], twoPlayerTokens: 1 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 1 }, { fromSpaces: [1], twoPlayerTokens: 1 }],
       glassVp: 15,
       glassReward: { exile: 1 },
       glassTextKo: '15VP · 카드 1장 추방',
@@ -1642,6 +1657,7 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       tier: 7,
       costs: [{ tablet: 2, jewel: 1 }, { arrowhead: 2, tablet: 1 }],
       spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 1 }],
+      costFromSpaces: [[0], [1]],
       glassVp: 20,
       glassReward: { coin: 2, compass: 1 },
       glassTextKo: '20VP · 코인+2 · 나침반+1',
@@ -2138,3 +2154,107 @@ export const RIVAL_OBJECTIVES = [
   { id: 'obj-4', imagePath: 'solo/obj-4.jpg', titleKo: '목표: 우상 다수 확보', vp: 2 },
   { id: 'obj-5', imagePath: 'solo/obj-5.jpg', titleKo: '목표: 연구 트랙 선두', vp: 2 },
 ];
+
+/** 연구 트랙 공통 헬퍼: 현재 단계에서 전진할 다음 단계 번호 반환 (원숭이·폭포 사원은 돋보기 3→5 좌측 전용 분기) */
+export function getNextResearchTier(
+  boardId: TempleBoardId,
+  track: 'glass' | 'book',
+  curTier: number,
+): number | null {
+  const topTier = getTempleTopTier(boardId);
+  const maxTier = track === 'glass' ? topTier : topTier - 1;
+  if (curTier >= maxTier) return null;
+  if ((boardId === 'monkey' || boardId === 'waterfall') && track === 'glass' && curTier === 3) {
+    return 5;
+  }
+  return curTier + 1;
+}
+
+export interface ResearchCostOptionMeta {
+  valid: boolean;
+  nextTier: number;
+  targetSpaceIdx: number;
+  allowedForTrack: boolean;
+  connected: boolean;
+  labelKo?: string;
+}
+
+/** 연구 트랙 비용 옵션의 도착 칸·트랙 허용 여부·이전 칸 연결 여부를 단일 진실 공급원으로 검증 */
+export function getResearchCostOptionMeta(
+  boardId: TempleBoardId,
+  track: 'glass' | 'book',
+  curTier: number,
+  curSpaceRaw: number | undefined,
+  costIndex: number,
+): ResearchCostOptionMeta {
+  const nextTier = getNextResearchTier(boardId, track, curTier);
+  if (nextTier === null) {
+    return { valid: false, nextTier: curTier, targetSpaceIdx: 0, allowedForTrack: false, connected: false };
+  }
+  const trackDefs = RESEARCH_TRACKS[boardId];
+  const tierDef = trackDefs[nextTier];
+  if (!tierDef || costIndex < 0 || costIndex >= tierDef.costs.length) {
+    return { valid: false, nextTier, targetSpaceIdx: 0, allowedForTrack: false, connected: false };
+  }
+  const spaces = tierDef.spaces ?? [];
+  const targetSpaceIdx = tierDef.costTargetSpaces?.[costIndex] ?? (spaces.length === 1 ? 0 : costIndex);
+  const targetSpace = spaces[targetSpaceIdx];
+  if (spaces.length > 0 && !targetSpace) {
+    return { valid: false, nextTier, targetSpaceIdx, allowedForTrack: false, connected: false };
+  }
+
+  const costTracks = tierDef.costAllowedTracks?.[costIndex];
+  const spaceTracks = targetSpace?.allowedTracks;
+  const allowedForTrack =
+    (!costTracks || costTracks.includes(track)) && (!spaceTracks || spaceTracks.includes(track));
+
+  const prevSpacesLen = trackDefs[curTier]?.spaces?.length ?? 1;
+  const curSpace = curTier === 0 ? 0 : Math.max(0, Math.min(curSpaceRaw ?? 0, Math.max(0, prevSpacesLen - 1)));
+  const allowedFrom = tierDef.costFromSpaces?.[costIndex] ?? targetSpace?.fromSpaces ?? [];
+  const connected = curTier === 0 ? true : allowedFrom.includes(curSpace);
+
+  let labelKo: string | undefined;
+  if (boardId === 'monkey') {
+    if (nextTier === 4 && targetSpaceIdx === 0) labelKo = '[📓 우측 하단 칸] ';
+    else if (nextTier === 5 && targetSpaceIdx === 0) labelKo = '[🔍 좌측 유물 칸] ';
+    else if (nextTier === 5 && targetSpaceIdx === 1) labelKo = '[📓 우측 상단 칸] ';
+  } else if (boardId === 'waterfall') {
+    if (nextTier === 4 && targetSpaceIdx === 0) labelKo = '[📓 우측 하단 칸] ';
+    else if (nextTier === 5 && targetSpaceIdx === 0) labelKo = '[🔍 좌측 유적지 칸] ';
+    else if (nextTier === 5 && targetSpaceIdx === 1) labelKo = '[📓 우측 상단 칸] ';
+  }
+  if (!labelKo) {
+    const count = tierDef.costs.length;
+    if (count === 2) labelKo = costIndex === 0 ? '[좌] ' : '[우] ';
+    else if (count === 3) labelKo = ['[좌] ', '[중] ', '[우] '][costIndex];
+    else if (count === 4) labelKo = ['[1·좌] ', '[2] ', '[3] ', '[4·우] '][costIndex];
+  }
+
+  return { valid: true, nextTier, targetSpaceIdx, allowedForTrack, connected, labelKo };
+}
+
+/** 현재 연구 마커가 위치한 단계·세부 칸의 한국어 위치 라벨 */
+export function getResearchSpacePositionLabel(
+  boardId: TempleBoardId,
+  tier: number,
+  spaceIdxRaw: number | undefined,
+): string {
+  if (tier <= 0) return '0단계 시작점';
+  const topTier = getTempleTopTier(boardId);
+  if (tier >= topTier) return `${topTier}단계 사원 정상`;
+  const spaces = RESEARCH_TRACKS[boardId][tier]?.spaces ?? [];
+  const spaceIdx = Math.max(0, Math.min(spaceIdxRaw ?? 0, Math.max(0, spaces.length - 1)));
+  if (boardId === 'monkey') {
+    if (tier === 4) return '4단계 · 우측 하단 칸(📓 전용)';
+    if (tier === 5 && spaceIdx === 0) return '5단계 · 좌측 유물 칸(🔍 전용)';
+    if (tier === 5 && spaceIdx === 1) return '5단계 · 우측 상단 칸(📓 전용)';
+  } else if (boardId === 'waterfall') {
+    if (tier === 4) return '4단계 · 우측 하단 칸(📓 전용)';
+    if (tier === 5 && spaceIdx === 0) return '5단계 · 좌측 유적지 칸(🔍 전용)';
+    if (tier === 5 && spaceIdx === 1) return '5단계 · 우측 상단 칸(📓 전용)';
+  }
+  if (spaces.length <= 1) return `${tier}단계`;
+  if (spaces.length === 2) return `${tier}단계 · ${spaceIdx === 0 ? '좌측' : '우측'} 칸`;
+  if (spaces.length === 3) return `${tier}단계 · ${['좌측', '중앙', '우측'][spaceIdx] ?? ''} 칸`;
+  return `${tier}단계 · ${spaceIdx + 1}번 칸`;
+}
