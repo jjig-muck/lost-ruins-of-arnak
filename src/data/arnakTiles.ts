@@ -16,6 +16,18 @@ import {
   EL_GUARDIANS,
   EL_IDOLS,
 } from './expansionElData';
+import {
+  ALL_ME_SITES,
+  ME_ASSISTANTS,
+  ME_GUARDIANS,
+  ME_IDOLS,
+} from './expansionMeData';
+import {
+  ALL_TP_SITES,
+  TP_ASSISTANTS,
+  TP_GUARDIANS,
+  TP_IDOLS,
+} from './expansionTpData';
 
 /** 기본 캠프 5곳 (보드 하단 고정) */
 export const BASIC_CAMPS: SiteDef[] = [
@@ -126,6 +138,64 @@ export const SITE_SLOT_COSTS_BY_BOARD: Record<TempleBoardId, Record<string, Site
     'l2-2': { tier: 'level2', compassCost: 6, travelCost: ['car', 'car'] },
     'l2-3': { tier: 'level2', compassCost: 6, travelCost: ['ship', 'ship'] },
     'l2-4': { tier: 'level2', compassCost: 6, travelCost: ['ship', 'ship'] },
+  },
+  tree: {
+    'l1-1': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-2': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-3': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    'l1-4': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    'l1-5': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-6': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-7': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    'l1-8': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    'l2-1': { tier: 'level2', compassCost: 6, travelCost: ['car', 'car'] },
+    'l2-2': { tier: 'level2', compassCost: 6, travelCost: ['car', 'car'] },
+    'l2-3': { tier: 'level2', compassCost: 6, travelCost: ['ship', 'ship'] },
+    'l2-4': { tier: 'level2', compassCost: 6, travelCost: ['ship', 'ship'] },
+  },
+  waterfall: {
+    'l1-1': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-2': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-3': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    'l1-4': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    'l1-5': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-6': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-7': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    'l1-8': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    'l2-1': { tier: 'level2', compassCost: 6, travelCost: ['car', 'car'] },
+    'l2-2': { tier: 'level2', compassCost: 6, travelCost: ['car', 'car'] },
+    'l2-3': { tier: 'level2', compassCost: 6, travelCost: ['ship', 'ship'] },
+    'l2-4': { tier: 'level2', compassCost: 6, travelCost: ['ship', 'ship'] },
+  },
+  // 부엉이 사원 (모험의 궤 — 실물 owl_grid.jpg 대조)
+  owl: {
+    'l1-1': { tier: 'level1', compassCost: 3, travelCost: ['boot', 'boot'] },
+    'l1-2': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-3': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    'l1-4': { tier: 'level1', compassCost: 3, travelCost: ['plane'] },
+    'l1-5': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-6': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-7': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    'l1-8': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    'l2-1': { tier: 'level2', compassCost: 6, travelCost: ['car', 'car'] },
+    'l2-2': { tier: 'level2', compassCost: 6, travelCost: ['boot', 'plane'] },
+    'l2-3': { tier: 'level2', compassCost: 6, travelCost: ['car', 'ship'] },
+    'l2-4': { tier: 'level2', compassCost: 6, travelCost: ['ship', 'ship'] },
+  },
+  // 거미 사원 (모험의 궤 — 실물 spider_grid.jpg 대조)
+  spider: {
+    'l1-1': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    'l1-2': { tier: 'level1', compassCost: 3, travelCost: ['ship'] },
+    'l1-3': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-4': { tier: 'level1', compassCost: 3, travelCost: ['plane'] },
+    'l1-5': { tier: 'level1', compassCost: 3, travelCost: ['boot', 'boot'] },
+    'l1-6': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-7': { tier: 'level1', compassCost: 3, travelCost: ['car'] },
+    'l1-8': { tier: 'level1', compassCost: 3, travelCost: ['boot', 'ship'] },
+    'l2-1': { tier: 'level2', compassCost: 6, travelCost: ['ship', 'ship'] },
+    'l2-2': { tier: 'level2', compassCost: 6, travelCost: ['car', 'car'] },
+    'l2-3': { tier: 'level2', compassCost: 6, travelCost: ['car', 'car'] },
+    'l2-4': { tier: 'level2', compassCost: 6, travelCost: ['boot', 'ship'] },
   },
 };
 
@@ -272,7 +342,7 @@ export const SITE_L2_DEFS: SiteDef[] = [
 ];
 
 export const ALL_SITE_DEFS: Record<string, SiteDef> = Object.fromEntries(
-  [...BASIC_CAMPS, ...SITE_L1_DEFS, ...SITE_L2_DEFS, ...ALL_EL_SITES].map((s) => [s.id, s]),
+  [...BASIC_CAMPS, ...SITE_L1_DEFS, ...SITE_L2_DEFS, ...ALL_EL_SITES, ...ALL_ME_SITES, ...ALL_TP_SITES].map((s) => [s.id, s]),
 );
 
 /** 수호자 15종 (각 5VP + 극복 비용 + 1회 ⚡축복) */
@@ -400,7 +470,7 @@ export const GUARDIAN_DEFS: GuardianDef[] = [
 ];
 
 export const GUARDIAN_MAP = Object.fromEntries(
-  [...GUARDIAN_DEFS, ...EL_GUARDIANS].map((g) => [g.id, g]),
+  [...GUARDIAN_DEFS, ...EL_GUARDIANS, ...ME_GUARDIANS, ...TP_GUARDIANS].map((g) => [g.id, g]),
 );
 
 /** 조수 12종 (실버 / 골드 효과 실물 타일 매칭) */
@@ -516,7 +586,7 @@ export const ASSISTANT_DEFS: AssistantDef[] = [
 ];
 
 export const ASSISTANT_MAP = Object.fromEntries(
-  [...ASSISTANT_DEFS, ...EL_ASSISTANTS].map((a) => [a.id, a]),
+  [...ASSISTANT_DEFS, ...EL_ASSISTANTS, ...ME_ASSISTANTS, ...TP_ASSISTANTS].map((a) => [a.id, a]),
 );
 
 /** 우상 16종 (모두 3VP) */
@@ -540,7 +610,9 @@ export const IDOL_DEFS: IdolDef[] = Array.from({ length: 16 }, (_, idx) => {
   return { id: `idol-${n}`, imagePath: `tokens/idol-${n}.png`, nameKo: '조수 격려 우상', bonus: 'refresh_assistant', textKo: '즉시 조수 1명 재준비' };
 });
 
-export const IDOL_MAP = Object.fromEntries([...IDOL_DEFS, ...EL_IDOLS].map((x) => [x.id, x]));
+export const IDOL_MAP = Object.fromEntries(
+  [...IDOL_DEFS, ...EL_IDOLS, ...ME_IDOLS, ...TP_IDOLS].map((x) => [x.id, x]),
+);
 
 /** 연구 보너스 토큰 18종 (research-19는 뒷면 이미지이므로 제외) */
 export const RESEARCH_BONUS_DEFS: ResearchBonusDef[] = Array.from({ length: 18 }, (_, idx) => {
@@ -992,7 +1064,12 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     },
     {
       tier: 5,
-      costs: [{ arrowhead: 1, jewel: 1 }],
+      costs: [
+        { arrowhead: 1, jewel: 1 },
+        { arrowhead: 1, jewel: 1 },
+        { arrowhead: 1, jewel: 1 },
+        { arrowhead: 1, jewel: 1 },
+      ],
       spaces: [
         { fromSpaces: [0], twoPlayerTokens: 0, threePlayerTokens: 1, fourPlayerTokens: 1 },
         { fromSpaces: [0], twoPlayerTokens: 1 },
@@ -1022,7 +1099,12 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
     },
     {
       tier: 7,
-      costs: [{ tablet: 1, arrowhead: 2 }],
+      costs: [
+        { tablet: 1, arrowhead: 2 },
+        { tablet: 1, arrowhead: 2 },
+        { tablet: 1, arrowhead: 2 },
+        { tablet: 1, arrowhead: 2 },
+      ],
       spaces: [
         { fromSpaces: [0], twoPlayerTokens: 0, threePlayerTokens: 1, fourPlayerTokens: 1 },
         { fromSpaces: [0], twoPlayerTokens: 1 },
@@ -1044,6 +1126,451 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       glassReward: {},
       glassTextKo: '도마뱀 사원 정상! (28/26/25/24 VP)',
       bookVp: 13,
+      bookReward: {},
+      bookTextKo: '노트북 최대 단계 도달',
+    },
+  ],
+  // === 실종된 탐험대: 나무 사원 (0..8, 정상 27/25/24/23 VP, 우상 보너스 특화) ===
+  tree: [
+    { tier: 0, costs: [], glassVp: 0, glassReward: {}, glassTextKo: '시작 지점', bookVp: 0, bookReward: {}, bookTextKo: '시작 지점' },
+    {
+      tier: 1,
+      costs: [{ compass: 1, arrowhead: 1 }, { jewel: 1 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 0 }, { fromSpaces: [0], twoPlayerTokens: 0 }],
+      glassVp: 1,
+      glassReward: { coin: 1 },
+      glassTextKo: '1VP · 코인 +1',
+      bookVp: 0,
+      bookReward: { hireAssistant: true },
+      bookTextKo: '0VP · 실버 조수 고용',
+    },
+    {
+      tier: 2,
+      costs: [{ tablet: 2, arrowhead: 1 }, { jewel: 1 }],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 0, threePlayerTokens: 1, fourPlayerTokens: 1 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
+      ],
+      glassVp: 3,
+      glassReward: { compass: 1 },
+      glassTextKo: '3VP · 나침반 +1',
+      bookVp: 1,
+      bookReward: { hireAssistant: true },
+      bookTextKo: '1VP · 실버 조수 고용',
+    },
+    {
+      tier: 3,
+      costs: [
+        { coin: 1, compass: 1, arrowhead: 1 },
+        { coin: 1, compass: 1, arrowhead: 1 },
+        { jewel: 1 },
+        { jewel: 1 },
+      ],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
+        { fromSpaces: [1], twoPlayerTokens: 0 },
+      ],
+      glassVp: 6,
+      glassReward: { coin: 1, compass: 1 },
+      glassTextKo: '6VP · 코인+1 · 나침반+1',
+      bookVp: 3,
+      bookReward: { upgradeAssistant: true },
+      bookTextKo: '3VP · 조수 골드 업그레이드',
+    },
+    {
+      tier: 4,
+      costs: [{ tablet: 2 }, { tablet: 2 }],
+      spaces: [
+        { fromSpaces: [0, 1], twoPlayerTokens: 1, threePlayerTokens: 2, fourPlayerTokens: 2 },
+        { fromSpaces: [2, 3], twoPlayerTokens: 1, threePlayerTokens: 1, fourPlayerTokens: 2 },
+      ],
+      glassVp: 9,
+      glassReward: { compass: 1 },
+      glassTextKo: '9VP · 나침반 +1',
+      bookVp: 5,
+      bookReward: { upgradeAssistant: true },
+      bookTextKo: '5VP · 조수 골드 업그레이드',
+    },
+    {
+      tier: 5,
+      costs: [
+        { arrowhead: 1, jewel: 1 },
+        { arrowhead: 1, jewel: 1 },
+        { arrowhead: 1, jewel: 1 },
+        { arrowhead: 1, jewel: 1 },
+      ],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
+        { fromSpaces: [1], twoPlayerTokens: 0 },
+      ],
+      glassVp: 12,
+      glassReward: { draw: 1 },
+      glassTextKo: '12VP · 카드 1드로우',
+      bookVp: 6,
+      bookReward: { tablet: 2 },
+      bookTextKo: '6VP · 석판 +2',
+    },
+    {
+      tier: 6,
+      costs: [{ coin: 1, jewel: 1 }, { coin: 1, jewel: 1 }],
+      spaces: [
+        { fromSpaces: [0, 1], twoPlayerTokens: 1 },
+        { fromSpaces: [2, 3], twoPlayerTokens: 1 },
+      ],
+      glassVp: 15,
+      glassReward: { draw: 1, exile: 1 },
+      glassTextKo: '15VP · 1드로우 + 1추방',
+      bookVp: 10,
+      bookReward: { upgradeAssistant: true },
+      bookTextKo: '10VP · 조수 골드 업그레이드',
+    },
+    {
+      tier: 7,
+      costs: [{ compass: 1, arrowhead: 2 }, { compass: 1, tablet: 1, jewel: 1 }],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 1 },
+        { fromSpaces: [1], twoPlayerTokens: 1 },
+      ],
+      glassVp: 19,
+      glassReward: { arrowhead: 1, coin: 1 },
+      glassTextKo: '19VP · 화살촉+1 · 코인+1',
+      bookVp: 13,
+      bookReward: { exile: 1 },
+      bookTextKo: '13VP · 카드 1장 추방',
+    },
+    {
+      tier: 8,
+      costs: [{ tablet: 1, arrowhead: 1, jewel: 1 }],
+      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 2, faceDown: true }],
+      glassVp: 27,
+      glassReward: {},
+      glassTextKo: '나무 사원 정상! (27/25/24/23 VP)',
+      bookVp: 13,
+      bookReward: {},
+      bookTextKo: '노트북 최대 단계 도달',
+    },
+  ],
+  // === 실종된 탐험대: 폭포 사원 (0..8, 정상 20/18/17/16 VP, 노트북 18VP 고득점) ===
+  waterfall: [
+    { tier: 0, costs: [], glassVp: 0, glassReward: {}, glassTextKo: '시작 지점', bookVp: 0, bookReward: {}, bookTextKo: '시작 지점' },
+    {
+      tier: 1,
+      costs: [{ jewel: 1 }, { tablet: 2, compass: 1 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 0 }, { fromSpaces: [0], twoPlayerTokens: 0 }],
+      glassVp: 1,
+      glassReward: { coin: 1 },
+      glassTextKo: '1VP · 코인 +1',
+      bookVp: 0,
+      bookReward: { hireAssistant: true },
+      bookTextKo: '0VP · 실버 조수 고용',
+    },
+    {
+      tier: 2,
+      costs: [{ compass: 1, tablet: 1, arrowhead: 1 }, { tablet: 1, jewel: 1 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 0 }, { fromSpaces: [0, 1], twoPlayerTokens: 0 }],
+      glassVp: 3,
+      glassReward: { compass: 1 },
+      glassTextKo: '3VP · 나침반 +1',
+      bookVp: 3,
+      bookReward: { coin: 1, compass: 1 },
+      bookTextKo: '3VP · 코인+1 · 나침반+1',
+    },
+    {
+      tier: 3,
+      costs: [{ jewel: 1 }, { jewel: 1 }, { tablet: 1, arrowhead: 1 }, { tablet: 1, arrowhead: 1 }],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
+        { fromSpaces: [1], twoPlayerTokens: 0 },
+      ],
+      glassVp: 3,
+      glassReward: { hireAssistant: true },
+      glassTextKo: '3VP · 실버 조수 고용',
+      bookVp: 5,
+      bookReward: { upgradeAssistant: true },
+      bookTextKo: '5VP · 조수 골드 업그레이드',
+    },
+    {
+      tier: 4,
+      costs: [{ compass: 2, jewel: 1 }, { compass: 1, arrowhead: 1 }],
+      spaces: [{ fromSpaces: [0, 1, 2, 3], twoPlayerTokens: 0 }],
+      glassVp: 5,
+      glassReward: { compass: 1 },
+      glassTextKo: '5VP · 폭포 유적지 발견 / 나침반+1',
+      bookVp: 7,
+      bookReward: { draw: 1 },
+      bookTextKo: '7VP · 카드 1드로우',
+    },
+    {
+      tier: 5,
+      costs: [{ tablet: 2 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 1 }],
+      glassVp: 8,
+      glassReward: { compass: 1 },
+      glassTextKo: '8VP · 나침반 +1',
+      bookVp: 9,
+      bookReward: { exile: 2 },
+      bookTextKo: '9VP · 카드 2장 추방',
+    },
+    {
+      tier: 6,
+      costs: [
+        { coin: 1, tablet: 2, arrowhead: 1 },
+        { coin: 1, tablet: 2, arrowhead: 1 },
+        { coin: 1, jewel: 1 },
+        { coin: 1, jewel: 1 },
+      ],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+      ],
+      glassVp: 8,
+      glassReward: { compass: 1 },
+      glassTextKo: '8VP · 나침반 +1',
+      bookVp: 11,
+      bookReward: { coin: 2 },
+      bookTextKo: '11VP · 코인 +2',
+    },
+    {
+      tier: 7,
+      costs: [{ coin: 1, arrowhead: 1 }, { jewel: 1, compass: 1 }],
+      spaces: [
+        { fromSpaces: [0, 1], twoPlayerTokens: 1 },
+        { fromSpaces: [2, 3], twoPlayerTokens: 1 },
+      ],
+      glassVp: 13,
+      glassReward: { draw: 1 },
+      glassTextKo: '13VP · 카드 1드로우',
+      bookVp: 18,
+      bookReward: { draw: 1 },
+      bookTextKo: '18VP · 카드 1드로우',
+    },
+    {
+      tier: 8,
+      costs: [{ tablet: 2, jewel: 1 }],
+      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 2, faceDown: true }],
+      glassVp: 20,
+      glassReward: {},
+      glassTextKo: '폭포 사원 정상! (20/18/17/16 VP)',
+      bookVp: 18,
+      bookReward: {},
+      bookTextKo: '노트북 최대 단계 도달',
+    },
+  ],
+  // === 모험의 궤 / 뒤틀린 길: 부엉이 사원 (0..9단계, 정상 돋보기 25VP / 노트북 18VP) ===
+  owl: [
+    { tier: 0, costs: [], glassVp: 0, glassReward: {}, glassTextKo: '시작 지점', bookVp: 0, bookReward: {}, bookTextKo: '시작 지점' },
+    {
+      tier: 1,
+      costs: [{ compass: 1, arrowhead: 1 }, { jewel: 1 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 0 }, { fromSpaces: [0], twoPlayerTokens: 0 }],
+      glassVp: 1,
+      glassReward: { coin: 1 },
+      glassTextKo: '1VP · 코인 +1',
+      bookVp: 0,
+      bookReward: { hireAssistant: true },
+      bookTextKo: '0VP · 실버 조수 고용',
+    },
+    {
+      tier: 2,
+      costs: [{ compass: 1, tablet: 2 }, { tablet: 1, arrowhead: 1 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 0 }, { fromSpaces: [0, 1], twoPlayerTokens: 0 }],
+      glassVp: 2,
+      glassReward: { upgrade: 1 },
+      glassTextKo: '2VP · 자원 1단계 업그레이드',
+      bookVp: 1,
+      bookReward: { hireAssistant: true },
+      bookTextKo: '1VP · 실버 조수 고용',
+    },
+    {
+      tier: 3,
+      costs: [{ compass: 1, tablet: 1 }, { coin: 1, arrowhead: 1 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 0 }, { fromSpaces: [0, 1], twoPlayerTokens: 0 }],
+      glassVp: 3,
+      glassReward: { compass: 1 },
+      glassTextKo: '3VP · 나침반 +1',
+      bookVp: 1,
+      bookReward: { coin: 2 },
+      bookTextKo: '1VP · 코인 +2',
+    },
+    {
+      tier: 4,
+      costs: [{ tablet: 1, jewel: 1 }, { arrowhead: 2 }],
+      spaces: [
+        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
+      ],
+      glassVp: 4,
+      glassReward: { draw: 1 },
+      glassTextKo: '4VP · 카드 1드로우',
+      bookVp: 2,
+      bookReward: { upgradeAssistant: true },
+      bookTextKo: '2VP · 조수 골드 업그레이드',
+    },
+    {
+      tier: 5,
+      costs: [{ coin: 1, compass: 1, arrowhead: 1 }, { tablet: 2, jewel: 1 }],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
+      ],
+      glassVp: 8,
+      glassReward: { coin: 1 },
+      glassTextKo: '8VP · 코인 +1',
+      bookVp: 7,
+      bookReward: { upgradeAssistant: true },
+      bookTextKo: '7VP · 조수 골드 업그레이드',
+    },
+    {
+      tier: 6,
+      costs: [{ coin: 1, compass: 1, arrowhead: 1 }, { tablet: 2, jewel: 1 }, { coin: 1, tablet: 1, arrowhead: 1 }],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 0 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 0 },
+        { fromSpaces: [1], twoPlayerTokens: 0 },
+      ],
+      glassVp: 11,
+      glassReward: { compass: 1 },
+      glassTextKo: '11VP · 나침반 +1',
+      bookVp: 9,
+      bookReward: { coin: 1, draw: 1 },
+      bookTextKo: '9VP · 코인+1 · 1드로우',
+    },
+    {
+      tier: 7,
+      costs: [{ coin: 1, tablet: 1, arrowhead: 1 }, { arrowhead: 2, jewel: 1 }],
+      spaces: [
+        { fromSpaces: [0, 1], twoPlayerTokens: 1 },
+        { fromSpaces: [1, 2], twoPlayerTokens: 1 },
+      ],
+      glassVp: 16,
+      glassReward: { compass: 2 },
+      glassTextKo: '16VP · 나침반 +2',
+      bookVp: 12,
+      bookReward: { exile: 1 },
+      bookTextKo: '12VP · 카드 1장 추방',
+    },
+    {
+      tier: 8,
+      costs: [{ compass: 1, tablet: 2, jewel: 1 }, { coin: 1, tablet: 1, arrowhead: 1 }],
+      spaces: [
+        { fromSpaces: [0], twoPlayerTokens: 1 },
+        { fromSpaces: [0, 1], twoPlayerTokens: 1 },
+      ],
+      glassVp: 20,
+      glassReward: { compass: 2 },
+      glassTextKo: '20VP · 나침반 +2',
+      bookVp: 16,
+      bookReward: { draw: 1 },
+      bookTextKo: '16VP · 카드 1드로우',
+    },
+    {
+      tier: 9,
+      costs: [{ tablet: 2, jewel: 1 }, { arrowhead: 2, jewel: 1 }],
+      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 1, faceDown: true }],
+      glassVp: 25,
+      glassReward: {},
+      glassTextKo: '부엉이 사원 정상! (25 VP)',
+      bookVp: 18,
+      bookReward: {},
+      bookTextKo: '노트북 최대 단계 도달',
+    },
+  ],
+  // === 모험의 궤 / 뒤틀린 길: 거미 사원 (0..8단계, 정상 31/29/28/27 VP, 제단 & 어둠의 석판) ===
+  spider: [
+    { tier: 0, costs: [], glassVp: 0, glassReward: {}, glassTextKo: '시작 지점', bookVp: 0, bookReward: {}, bookTextKo: '시작 지점' },
+    {
+      tier: 1,
+      costs: [{ compass: 1, tablet: 1 }, { coin: 1, arrowhead: 1 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 0 }, { fromSpaces: [0], twoPlayerTokens: 0 }],
+      glassVp: 1,
+      glassReward: { coin: 1 },
+      glassTextKo: '1VP · 코인 +1',
+      bookVp: 0,
+      bookReward: { hireAssistant: true },
+      bookTextKo: '0VP · 실버 조수 고용',
+    },
+    {
+      tier: 2,
+      costs: [{ tablet: 1, arrowhead: 1 }, { tablet: 2 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 0 }, { fromSpaces: [0, 1], twoPlayerTokens: 0 }],
+      glassVp: 3,
+      glassReward: { exile: 1 },
+      glassTextKo: '3VP · 카드 1장 추방',
+      bookVp: 3,
+      bookReward: { draw: 1 },
+      bookTextKo: '3VP · 카드 1드로우',
+    },
+    {
+      tier: 3,
+      costs: [{ tablet: 2 }, { compass: 1, jewel: 1 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 1 }, { fromSpaces: [0, 1], twoPlayerTokens: 1 }],
+      glassVp: 5,
+      glassReward: { tablet: 1 },
+      glassTextKo: '5VP · 석판 +1',
+      bookVp: 4,
+      bookReward: { exile: 1 },
+      bookTextKo: '4VP · 카드 1장 추방',
+    },
+    {
+      tier: 4,
+      costs: [{ coin: 1, tablet: 1, arrowhead: 1 }, { compass: 1, tablet: 1, jewel: 1 }],
+      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 0 }, { fromSpaces: [0, 1], twoPlayerTokens: 0 }],
+      glassVp: 8,
+      glassReward: { upgradeAssistant: true },
+      glassTextKo: '8VP · 조수 골드 업그레이드',
+      bookVp: 8,
+      bookReward: { coin: 1 },
+      bookTextKo: '8VP · 코인 +1',
+    },
+    {
+      tier: 5,
+      costs: [{ compass: 1, arrowhead: 1, tablet: 1 }, { coin: 1, jewel: 1 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 0 }, { fromSpaces: [0, 1], twoPlayerTokens: 0 }],
+      glassVp: 12,
+      glassReward: { draw: 1 },
+      glassTextKo: '12VP · 카드 1드로우',
+      bookVp: 11,
+      bookReward: { coin: 1, compass: 1 },
+      bookTextKo: '11VP · 코인+1 · 나침반+1',
+    },
+    {
+      tier: 6,
+      costs: [{ coin: 1, jewel: 1 }, { tablet: 1, arrowhead: 2 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 1 }, { fromSpaces: [0, 1], twoPlayerTokens: 1 }],
+      glassVp: 15,
+      glassReward: { exile: 1 },
+      glassTextKo: '15VP · 카드 1장 추방',
+      bookVp: 17,
+      bookReward: { upgradeAssistant: true },
+      bookTextKo: '17VP · 조수 골드 업그레이드',
+    },
+    {
+      tier: 7,
+      costs: [{ tablet: 2, jewel: 1 }, { arrowhead: 2, tablet: 1 }],
+      spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 1 }],
+      glassVp: 20,
+      glassReward: { coin: 2, compass: 1 },
+      glassTextKo: '20VP · 코인+2 · 나침반+1',
+      bookVp: 22,
+      bookReward: { draw: 1 },
+      bookTextKo: '22VP · 카드 1드로우',
+    },
+    {
+      tier: 8,
+      costs: [{ jewel: 3 }],
+      spaces: [{ fromSpaces: [0], twoPlayerTokens: 2, faceDown: true }],
+      glassVp: 31,
+      glassReward: {},
+      glassTextKo: '거미 사원 정상! (31/29/28/27 VP)',
+      bookVp: 22,
       bookReward: {},
       bookTextKo: '노트북 최대 단계 도달',
     },
@@ -1096,6 +1623,26 @@ const TEMPLE_BASE_COSTS: Record<
   },
   lizard: {
     a: { coin: 1, compass: 1, tablet: 1 },
+    b: { jewel: 1 },
+    c: { tablet: 1, arrowhead: 1 },
+  },
+  tree: {
+    a: { compass: 1, arrowhead: 1 },
+    b: { tablet: 2 },
+    c: { jewel: 1 },
+  },
+  waterfall: {
+    a: { coin: 1, tablet: 2 },
+    b: { arrowhead: 1 },
+    c: { jewel: 1 },
+  },
+  owl: {
+    a: { coin: 1, tablet: 2 },
+    b: { jewel: 1 },
+    c: { compass: 1, arrowhead: 1 },
+  },
+  spider: {
+    a: { coin: 1, tablet: 2 },
     b: { jewel: 1 },
     c: { tablet: 1, arrowhead: 1 },
   },
@@ -1195,6 +1742,38 @@ export const TEMPLE_TILE_VARIANTS: Record<TempleBoardId, TempleTileVariantDef[]>
     { id: 'vp2_b', vp: 2, labelKo: '청동 사원 타일 중 (B)', cost: TEMPLE_BASE_COSTS.lizard.b },
     { id: 'vp2_c', vp: 2, labelKo: '청동 사원 타일 우 (C)', cost: TEMPLE_BASE_COSTS.lizard.c },
   ],
+  tree: [
+    { id: 'vp11_abc', vp: 11, labelKo: '금 사원 타일 (전체 A+B+C)', cost: mergeCosts(TEMPLE_BASE_COSTS.tree.a, TEMPLE_BASE_COSTS.tree.b, TEMPLE_BASE_COSTS.tree.c) },
+    { id: 'vp6_ab', vp: 6, labelKo: '은 사원 타일 좌 (A+B)', cost: mergeCosts(TEMPLE_BASE_COSTS.tree.a, TEMPLE_BASE_COSTS.tree.b) },
+    { id: 'vp6_bc', vp: 6, labelKo: '은 사원 타일 우 (B+C)', cost: mergeCosts(TEMPLE_BASE_COSTS.tree.b, TEMPLE_BASE_COSTS.tree.c) },
+    { id: 'vp2_a', vp: 2, labelKo: '청동 사원 타일 좌 (A)', cost: TEMPLE_BASE_COSTS.tree.a },
+    { id: 'vp2_b', vp: 2, labelKo: '청동 사원 타일 중 (B)', cost: TEMPLE_BASE_COSTS.tree.b },
+    { id: 'vp2_c', vp: 2, labelKo: '청동 사원 타일 우 (C)', cost: TEMPLE_BASE_COSTS.tree.c },
+  ],
+  waterfall: [
+    { id: 'vp11_abc', vp: 11, labelKo: '금 사원 타일 (전체 A+B+C)', cost: mergeCosts(TEMPLE_BASE_COSTS.waterfall.a, TEMPLE_BASE_COSTS.waterfall.b, TEMPLE_BASE_COSTS.waterfall.c) },
+    { id: 'vp6_ab', vp: 6, labelKo: '은 사원 타일 좌 (A+B)', cost: mergeCosts(TEMPLE_BASE_COSTS.waterfall.a, TEMPLE_BASE_COSTS.waterfall.b) },
+    { id: 'vp6_bc', vp: 6, labelKo: '은 사원 타일 우 (B+C)', cost: mergeCosts(TEMPLE_BASE_COSTS.waterfall.b, TEMPLE_BASE_COSTS.waterfall.c) },
+    { id: 'vp2_a', vp: 2, labelKo: '청동 사원 타일 좌 (A)', cost: TEMPLE_BASE_COSTS.waterfall.a },
+    { id: 'vp2_b', vp: 2, labelKo: '청동 사원 타일 중 (B)', cost: TEMPLE_BASE_COSTS.waterfall.b },
+    { id: 'vp2_c', vp: 2, labelKo: '청동 사원 타일 우 (C)', cost: TEMPLE_BASE_COSTS.waterfall.c },
+  ],
+  owl: [
+    { id: 'vp11_abc', vp: 11, labelKo: '금 사원 타일 (전체 A+B+C)', cost: mergeCosts(TEMPLE_BASE_COSTS.owl.a, TEMPLE_BASE_COSTS.owl.b, TEMPLE_BASE_COSTS.owl.c) },
+    { id: 'vp6_ab', vp: 6, labelKo: '은 사원 타일 좌 (A+B)', cost: mergeCosts(TEMPLE_BASE_COSTS.owl.a, TEMPLE_BASE_COSTS.owl.b) },
+    { id: 'vp6_bc', vp: 6, labelKo: '은 사원 타일 우 (B+C)', cost: mergeCosts(TEMPLE_BASE_COSTS.owl.b, TEMPLE_BASE_COSTS.owl.c) },
+    { id: 'vp2_a', vp: 2, labelKo: '청동 사원 타일 좌 (A)', cost: TEMPLE_BASE_COSTS.owl.a },
+    { id: 'vp2_b', vp: 2, labelKo: '청동 사원 타일 중 (B)', cost: TEMPLE_BASE_COSTS.owl.b },
+    { id: 'vp2_c', vp: 2, labelKo: '청동 사원 타일 우 (C)', cost: TEMPLE_BASE_COSTS.owl.c },
+  ],
+  spider: [
+    { id: 'vp11_abc', vp: 11, labelKo: '금 사원 타일 (전체 A+B+C)', cost: mergeCosts(TEMPLE_BASE_COSTS.spider.a, TEMPLE_BASE_COSTS.spider.b, TEMPLE_BASE_COSTS.spider.c) },
+    { id: 'vp6_ab', vp: 6, labelKo: '은 사원 타일 좌 (A+B)', cost: mergeCosts(TEMPLE_BASE_COSTS.spider.a, TEMPLE_BASE_COSTS.spider.b) },
+    { id: 'vp6_bc', vp: 6, labelKo: '은 사원 타일 우 (B+C)', cost: mergeCosts(TEMPLE_BASE_COSTS.spider.b, TEMPLE_BASE_COSTS.spider.c) },
+    { id: 'vp2_a', vp: 2, labelKo: '청동 사원 타일 좌 (A)', cost: TEMPLE_BASE_COSTS.spider.a },
+    { id: 'vp2_b', vp: 2, labelKo: '청동 사원 타일 중 (B)', cost: TEMPLE_BASE_COSTS.spider.b },
+    { id: 'vp2_c', vp: 2, labelKo: '청동 사원 타일 우 (C)', cost: TEMPLE_BASE_COSTS.spider.c },
+  ],
 };
 
 /** 인원 수(2..4인)별 사원 승점 타일 더미 수량 (각 더미 n장: 11점 n, 6점 2n, 2점 3n) */
@@ -1245,6 +1824,26 @@ export const TEMPLE_TILE_COSTS: Record<
     6: mergeCosts(TEMPLE_BASE_COSTS.lizard.a, TEMPLE_BASE_COSTS.lizard.b),
     2: TEMPLE_BASE_COSTS.lizard.b,
   },
+  tree: {
+    11: mergeCosts(TEMPLE_BASE_COSTS.tree.a, TEMPLE_BASE_COSTS.tree.b, TEMPLE_BASE_COSTS.tree.c),
+    6: mergeCosts(TEMPLE_BASE_COSTS.tree.a, TEMPLE_BASE_COSTS.tree.b),
+    2: TEMPLE_BASE_COSTS.tree.b,
+  },
+  waterfall: {
+    11: mergeCosts(TEMPLE_BASE_COSTS.waterfall.a, TEMPLE_BASE_COSTS.waterfall.b, TEMPLE_BASE_COSTS.waterfall.c),
+    6: mergeCosts(TEMPLE_BASE_COSTS.waterfall.a, TEMPLE_BASE_COSTS.waterfall.b),
+    2: TEMPLE_BASE_COSTS.waterfall.b,
+  },
+  owl: {
+    11: mergeCosts(TEMPLE_BASE_COSTS.owl.a, TEMPLE_BASE_COSTS.owl.b, TEMPLE_BASE_COSTS.owl.c),
+    6: mergeCosts(TEMPLE_BASE_COSTS.owl.a, TEMPLE_BASE_COSTS.owl.b),
+    2: TEMPLE_BASE_COSTS.owl.b,
+  },
+  spider: {
+    11: mergeCosts(TEMPLE_BASE_COSTS.spider.a, TEMPLE_BASE_COSTS.spider.b, TEMPLE_BASE_COSTS.spider.c),
+    6: mergeCosts(TEMPLE_BASE_COSTS.spider.a, TEMPLE_BASE_COSTS.spider.b),
+    2: TEMPLE_BASE_COSTS.spider.b,
+  },
 };
 
 export const TEMPLE_REACH_VP = [23, 21, 20, 19] as const;
@@ -1254,6 +1853,10 @@ export const TEMPLE_REACH_VP_BY_BOARD: Record<TempleBoardId, readonly [number, n
   snake: [23, 21, 20, 19],
   monkey: [23, 21, 20, 19],
   lizard: [28, 26, 25, 24],
+  tree: [27, 25, 24, 23],
+  waterfall: [20, 18, 17, 16],
+  owl: [25, 25, 25, 25],
+  spider: [31, 29, 28, 27],
 };
 
 export function getTempleTopTier(boardId: TempleBoardId): number {

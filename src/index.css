@@ -500,6 +500,52 @@ button:disabled {
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
 }
 
+.ak-board-canvas.is-square {
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
+}
+
+.ak-board-canvas.is-square .ak-moon-staff {
+  width: 3.1%;
+}
+
+.ak-board-canvas.is-square .ak-market-slot {
+  width: 8.4%;
+  height: 12.8%;
+}
+
+.ak-board-canvas.is-square .ak-site-slot {
+  width: 9.2%;
+  height: 11.2%;
+}
+
+.ak-board-canvas.is-square .ak-site-slot.is-basic {
+  width: 8.6%;
+  height: 11.8%;
+}
+
+.ak-board-canvas.is-square .ak-temple-tile-btn {
+  width: 6.2%;
+}
+
+.ak-board-canvas.is-square .ak-board-assistant {
+  width: 7.4%;
+}
+
+.ak-board-canvas.is-square .ak-research-node {
+  width: 7.8%;
+  height: 5.2%;
+}
+
+.ak-board-canvas.is-square .ak-research-node.is-temple-slot {
+  width: 3.8%;
+  height: 4.5%;
+}
+
+.ak-board-canvas.is-square .ak-lizard-idol-pin {
+  width: 5.2%;
+}
+
 .ak-board-canvas.is-dragging {
   transition: none;
 }
@@ -2803,12 +2849,13 @@ button:disabled {
 }
 .ak-monkey-artifact-pin span {
   display: block;
-  font-size: 7px;
+  font-size: 6px;
   font-weight: 800;
   color: #0b1416;
   background: #facc15;
   padding: 1px 0;
   text-align: center;
+  white-space: nowrap;
 }
 
 .ak-lizard-guardian-pin {

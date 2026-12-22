@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
   calculateFinalScores,
@@ -12,6 +14,8 @@ import {
   executeDig,
   executeDiscover,
   executeEndTurn,
+  executeJournalistArticleAction,
+  executeMechanicWheelAction,
   executeOvercomeGuardian,
   executeOvercomeLizardGuardian,
   executeOvercomeTunnelGuardian,
@@ -34,7 +38,10 @@ import {
   ARTIFACT_CARD_DEFS,
 } from '../src/data/arnakCards';
 import {
+  ALL_SITE_DEFS,
+  ASSISTANT_MAP,
   GUARDIAN_MAP,
+  IDOL_MAP,
   RESEARCH_BONUS_DEFS,
   RESEARCH_TRACKS,
   SITE_L1_DEFS,
@@ -42,6 +49,8 @@ import {
   TEMPLE_TILE_VARIANTS,
   getSiteSlotMeta,
 } from '../src/data/arnakTiles';
+import { ALL_LEADER_DEFS } from '../src/data/expansionMeData';
+import type { TempleBoardId } from '../src/types/arnak';
 import { RESEARCH_SPACE_COORDS } from '../src/data/boardCoords';
 import { evaluateCampaignAchievements, getEffectiveResearchCost, getFloodedBasicSlots } from '../src/data/kutilCampaign';
 import { evaluateRivalObjective, refillMarketSlotWithSlide, runRivalSingleTurn } from '../src/engine/rivalEngine';
@@ -2115,18 +2124,23 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     }
   });
 
-  it('71. 기본+확장 전체 도구·유물 104장 전수 스모크 테스트 (예외·미처리 0건)', () => {
+  it('71. 기본+전 확장 전체 도구·유물 142장 전수 스모크 테스트 (예외·미처리 0건)', () => {
     const itemsAndArts = Object.values(ALL_CARD_DEFS).filter(
       (d) => d.kind === 'item' || d.kind === 'artifact',
     );
-    assert.equal(itemsAndArts.length, 104, `도구+유물 총 104장이어야 합니다 (현재 ${itemsAndArts.length})`);
+    assert.equal(itemsAndArts.length, 142, `도구+유물+프로모 총 142장이어야 합니다 (현재 ${itemsAndArts.length})`);
     for (const def of itemsAndArts) {
       const s = createInitialGame({
         boardId: 'bird',
         mode: 'hotseat',
         playerCount: 2,
         seed: 7101,
-        expansions: { expeditionLeaders: true, redMoonStaff: false },
+        expansions: {
+          expeditionLeaders: true,
+          missingExpedition: true,
+          twistedPaths: true,
+          redMoonStaff: false,
+        },
         playerLeaders: ['professor', 'captain'],
       });
       const p = s.players[0];
@@ -2156,6 +2170,243 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
       ];
       const res = executePlayCard(s, 'target-card');
       assert.equal(res.ok, true, `${def.id} (${def.nameKo}) 실행 실패: ${res.error}`);
+    }
+  });
+
+  it('72. 푸른 천산갑(el-guard-5) 및 확장 수호자 4종 축복이 원작대로 동작한다', () => {
+    // 푸른 천산갑: 손패 0장 사전 차단 & 버림 후 화살촉 +1
+    const base = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 7201,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+    });
+    base.players[0].overcomeGuardians = [{ defId: 'el-guard-5', boonUsed: false }];
+    base.players[0].hand = [];
+    const blocked = executeUseGuardianBoon(base, 0);
+    assert.equal(blocked.ok, false);
+    assert.equal(base.players[0].overcomeGuardians[0].boonUsed, false);
+
+    base.players[0].hand = [{ uid: 'hc1', defId: 'fear' }];
+    const ok1 = executeUseGuardianBoon(base, 0);
+    assert.equal(ok1.ok, true);
+    assert.equal(ok1.state.pendingChoice?.kind, 'discard_from_hand');
+    const ok2 = resolvePendingChoice(ok1.state, { cardUid: 'hc1' });
+    assert.equal(ok2.ok, true);
+    assert.equal(ok2.state.players[0].resources.arrowhead, 1);
+
+    // 거대 집게게: 버림 후 석판 +2
+    const sCrab = cloneArnakState(base);
+    sCrab.players[0].overcomeGuardians = [{ defId: 'el-guard-2', boonUsed: false }];
+    sCrab.players[0].hand = [{ uid: 'hc2', defId: 'fear' }];
+    const c1 = executeUseGuardianBoon(sCrab, 0);
+    assert.equal(c1.ok, true);
+    assert.equal(c1.state.pendingChoice?.kind, 'discard_from_hand');
+    const c2 = resolvePendingChoice(c1.state, { cardUid: 'hc2' });
+    assert.equal(c2.state.players[0].resources.tablet, 2);
+
+    // 정글 지네: 코인 +1 + 신발 1
+    const sCenti = cloneArnakState(base);
+    sCenti.players[0].overcomeGuardians = [{ defId: 'el-guard-1', boonUsed: false }];
+    const coinBefore = sCenti.players[0].resources.coin;
+    const ce1 = executeUseGuardianBoon(sCenti, 0);
+    assert.equal(ce1.ok, true);
+    assert.equal(ce1.state.players[0].resources.coin, coinBefore + 1);
+    assert.ok(ce1.state.players[0].floatingTravel.includes('boot'));
+
+    // 황금 말벌: 신발 1 -> 비행기 2
+    const sWasp = cloneArnakState(base);
+    sWasp.players[0].overcomeGuardians = [{ defId: 'el-guard-4', boonUsed: false }];
+    sWasp.players[0].floatingTravel = ['boot'];
+    const w1 = executeUseGuardianBoon(sWasp, 0);
+    assert.equal(w1.ok, true);
+    assert.equal(w1.state.players[0].floatingTravel.filter((t) => t === 'plane').length, 2);
+  });
+
+  it('73. 8개 사원 전 티어 costs/spaces/coords 정합성 및 BFS 도달성 전수 검증', () => {
+    const allBoards: TempleBoardId[] = [
+      'bird',
+      'snake',
+      'monkey',
+      'lizard',
+      'tree',
+      'waterfall',
+      'owl',
+      'spider',
+    ];
+    for (const boardId of allBoards) {
+      const track = RESEARCH_TRACKS[boardId];
+      const coords = RESEARCH_SPACE_COORDS[boardId];
+      assert.equal(track.length, coords.length, `${boardId}: track/coords 길이 불일치`);
+      let reachable = new Set<number>([0]);
+      for (let t = 1; t < track.length; t += 1) {
+        const tierDef = track[t];
+        const spaces = tierDef.spaces ?? [];
+        assert.ok(spaces.length > 0, `${boardId} tier ${t}: spaces 비어 있음`);
+        assert.equal(
+          spaces.length,
+          coords[t].length,
+          `${boardId} tier ${t}: spaces(${spaces.length}) !== coords(${coords[t].length})`,
+        );
+        assert.ok(
+          spaces.length === 1 || tierDef.costs.length === spaces.length,
+          `${boardId} tier ${t}: costs(${tierDef.costs.length}) !== spaces(${spaces.length})`,
+        );
+        const nextReach = new Set<number>();
+        for (let si = 0; si < spaces.length; si += 1) {
+          const sp = spaces[si];
+          const canEnter = t === 1 ? sp.fromSpaces.includes(0) : sp.fromSpaces.some((f) => reachable.has(f));
+          assert.ok(canEnter, `${boardId} tier ${t} space ${si}: 도달 불가(fromSpaces=${JSON.stringify(sp.fromSpaces)})`);
+          nextReach.add(si);
+        }
+        reachable = nextReach;
+      }
+    }
+  });
+
+  it('74. 원숭이(tier 3/5 costIndex=1) 및 도마뱀(tier 5->6 우측 칸) 연구 전진 회귀 테스트', () => {
+    const m = createInitialGame({
+      boardId: 'monkey',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 7401,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+    });
+    m.players[0].resources = { coin: 5, compass: 5, tablet: 5, arrowhead: 5, jewel: 5 };
+    m.players[0].glassTier = 2;
+    m.players[0].glassSpace = 1;
+    const m3 = executeResearch(m, 'glass', 1);
+    assert.equal(m3.ok, true, `원숭이 tier 3 costIndex=1 실패: ${m3.error}`);
+    assert.equal(m3.state.players[0].glassTier, 3);
+    assert.equal(m3.state.players[0].glassSpace, 0);
+
+    m3.state.mainActionUsedThisTurn = false;
+    m3.state.players[0].glassTier = 4;
+    m3.state.players[0].glassSpace = 0;
+    const m5 = executeResearch(m3.state, 'glass', 1);
+    assert.equal(m5.ok, true, `원숭이 tier 5 costIndex=1 실패: ${m5.error}`);
+    assert.equal(m5.state.players[0].glassTier, 5);
+
+    const lz = createInitialGame({
+      boardId: 'lizard',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 7402,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+    });
+    lz.players[0].resources = { coin: 5, compass: 5, tablet: 5, arrowhead: 5, jewel: 5 };
+    lz.players[0].idolsOnBoard = 2;
+    lz.players[0].glassTier = 4;
+    lz.players[0].glassSpace = 0;
+    lz.lizardTrackGuardianId = null;
+    const lz5 = executeResearch(lz, 'glass', 2);
+    assert.equal(lz5.ok, true, `도마뱀 tier 5 space 2 실패: ${lz5.error}`);
+    assert.equal(lz5.state.players[0].glassSpace, 2);
+    lz5.state.mainActionUsedThisTurn = false;
+    lz5.state.pendingChoice = null;
+    const lz6 = executeResearch(lz5.state, 'glass', 1);
+    assert.equal(lz6.ok, true, `도마뱀 tier 6 우측 칸 진입 실패: ${lz6.error}`);
+    assert.equal(lz6.state.players[0].glassTier, 6);
+  });
+
+  it('75. 나무·폭포·부엉이·거미 사원 셋업 및 특수 기믹이 정상 동작한다', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    const tr = createInitialGame({ boardId: 'tree', mode: 'hotseat', playerCount: 2, seed: 7501, expansions: exp });
+    assert.equal(tr.treeTrackIdols?.filter(Boolean).length, 2);
+    tr.players[0].resources = { coin: 5, compass: 5, tablet: 5, arrowhead: 5, jewel: 5 };
+    tr.players[0].glassTier = 2;
+    tr.players[0].glassSpace = 0;
+    const tr3 = executeResearch(tr, 'glass', 0);
+    assert.equal(tr3.ok, true, tr3.error);
+    assert.equal(tr3.state.treeTrackIdols?.[0], null);
+    assert.equal(tr3.state.players[0].idolsOnBoard, 1);
+
+    const wf = createInitialGame({ boardId: 'waterfall', mode: 'hotseat', playerCount: 2, seed: 7502, expansions: exp });
+    assert.ok(wf.waterfallSiteDefId);
+
+    const owl = createInitialGame({ boardId: 'owl', mode: 'hotseat', playerCount: 2, seed: 7503, expansions: exp });
+    assert.equal(owl.boardSites['l1-1'].idolIds.length, 2);
+    assert.equal(owl.boardSites['l1-4'].idolIds.length, 2);
+    assert.equal(owl.boardSites['l1-5'].idolIds.length, 1);
+
+    const sp = createInitialGame({ boardId: 'spider', mode: 'hotseat', playerCount: 2, seed: 7504, expansions: exp });
+    assert.ok(sp.spiderTrackIdolId);
+    sp.players[0].glassTier = 8;
+    sp.players[0].templeReachOrder = 0;
+    const sc = calculateFinalScores(sp);
+    assert.ok(sc[0].researchVp >= 31, `거미 사원 정상 1등 31VP 이상이어야 합니다 (${sc[0].researchVp})`);
+  });
+
+  it('76. 기자(journalist)·정비공(mechanic) 리더 셋업 및 전용 능력이 동작한다', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    const s = createInitialGame({
+      boardId: 'tree',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 7601,
+      expansions: exp,
+      playerLeaders: ['journalist', 'mechanic'],
+    });
+    const jour = s.players[0];
+    assert.equal(jour.idolSlotsUsed.length, 5);
+    assert.equal(jour.leaderState?.articlesRemaining, 4);
+    jour.resources.coin = 4;
+    const jr = executeJournalistArticleAction(s);
+    assert.equal(jr.ok, true, jr.error);
+    assert.equal(jr.state.players[0].leaderState?.articlesWritten, 1);
+
+    const mechTurn = executeEndTurn(jr.state);
+    const mc = executeMechanicWheelAction(mechTurn);
+    assert.equal(mc.ok, true, mc.error);
+    assert.equal(mc.state.players[1].leaderState?.wheelAngle, 1);
+    assert.equal(mc.state.players[1].leaderState?.wheelBonusUsedThisRound, true);
+    const blocked = executeMechanicWheelAction(mc.state);
+    assert.equal(blocked.ok, false);
+  });
+
+  it('77. 모든 카드·조수·수호자·유적지·우상·리더 imagePath 실제 파일 존재 전수 검증', () => {
+    const pubAssets = path.resolve(process.cwd(), 'public', 'assets');
+    const paths = new Set<string>();
+    for (const c of Object.values(ALL_CARD_DEFS)) paths.add(c.imagePath);
+    for (const a of Object.values(ASSISTANT_MAP)) {
+      paths.add(a.silverImagePath);
+      paths.add(a.goldImagePath);
+    }
+    for (const g of Object.values(GUARDIAN_MAP)) paths.add(g.imagePath);
+    for (const s of Object.values(ALL_SITE_DEFS)) if (s.imagePath) paths.add(s.imagePath);
+    for (const idl of Object.values(IDOL_MAP)) paths.add(idl.imagePath);
+    for (const ld of ALL_LEADER_DEFS) paths.add(ld.imagePath);
+    paths.add('expansions/me/leaders/mechanic-wheel.png');
+    paths.add('expansions/me/boards/tree-temple.jpg');
+    paths.add('expansions/me/boards/waterfall-temple.jpg');
+    paths.add('expansions/tp/boards/owl-temple.jpg');
+    paths.add('expansions/tp/boards/spider-temple.jpg');
+
+    const missing: string[] = [];
+    for (const rel of paths) {
+      if (!fs.existsSync(path.join(pubAssets, rel))) missing.push(rel);
+    }
+    assert.deepEqual(missing, [], `누락된 에셋 파일: ${missing.join(', ')}`);
+  });
+
+  it('78. 스마트 AI 4인전(나무·폭포·부엉이·거미 + 기자·정비공)이 크래시 없이 완주한다', () => {
+    const boards: TempleBoardId[] = ['tree', 'waterfall', 'owl', 'spider'];
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    for (let i = 0; i < boards.length; i += 1) {
+      const res = simulateFullAiGame({
+        boardId: boards[i],
+        difficulty: 'normal',
+        playerCount: 4,
+        seed: 7800 + i * 17,
+        expansions: exp,
+        playerLeaders: ['journalist', 'mechanic', 'captain', 'falconer'],
+      });
+      assert.equal(res.state.phase, 'game_over', `${boards[i]} 완주 실패`);
+      assert.equal(res.scores.length, 4);
+      for (const sc of res.scores) {
+        assert.ok(Number.isFinite(sc.total), `${boards[i]} 점수 NaN`);
+      }
     }
   });
 });

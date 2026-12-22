@@ -3,8 +3,9 @@ import { BookOpen, Bot, Home, RotateCcw, Sparkles, Tent, Volume2, VolumeX, X } f
 import { PERSONA_LABELS_KO, SMART_AI_DIFFICULTY_META } from '../data/aiWeights';
 import { ALL_CARD_DEFS } from '../data/arnakCards';
 import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP } from '../data/arnakTiles';
-import { EL_LEADER_MAP } from '../data/expansionElData';
+import { ALL_LEADER_MAP } from '../data/expansionMeData';
 import { FALCONER_EAGLE_REWARDS, MYSTIC_RITUALS } from '../engine/expansionElEngine';
+import { JOURNALIST_ARTICLE_REWARDS, MECHANIC_WHEEL_REWARDS } from '../engine/expansionMeEngine';
 import { calculateFinalScores, getActivePlayer, getMaxAssistants } from '../engine/arnakEngine';
 import { evaluateRivalObjective } from '../engine/rivalEngine';
 import type { ArnakGameState, PlayerColor } from '../types/arnak';
@@ -34,6 +35,8 @@ interface CampDrawerProps {
   onPerformRitual?: (cost: 2 | 3 | 4) => void;
   onUseExplorerSnack?: (fromSlotId: string, toSlotId: string) => void;
   onBuyArchiveArtifact?: (archiveIdx: number) => void;
+  onRotateMechanicWheel?: () => void;
+  onWriteJournalistArticle?: () => void;
   onToggleSound: () => void;
   onToggleFx: () => void;
   onRestart: () => void;
@@ -67,6 +70,8 @@ export function CampDrawer({
   onPerformRitual,
   onUseExplorerSnack,
   onBuyArchiveArtifact,
+  onRotateMechanicWheel,
+  onWriteJournalistArticle,
   onToggleSound,
   onToggleFx,
   onRestart,
@@ -127,12 +132,12 @@ export function CampDrawer({
                 <div className="ak-leader-board-card">
                   <img
                     src={getLeaderBoardImage(player.leaderId) ?? getPlayerBoardImage(player.color)}
-                    alt={`${EL_LEADER_MAP[player.leaderId]?.nameKo} 보드`}
+                    alt={`${ALL_LEADER_MAP[player.leaderId]?.nameKo} 보드`}
                     className="ak-leader-board-img"
                   />
                   <div className="ak-leader-badge-strip">
-                    <strong>{EL_LEADER_MAP[player.leaderId]?.nameKo}</strong>
-                    <span>{EL_LEADER_MAP[player.leaderId]?.taglineKo}</span>
+                    <strong>{ALL_LEADER_MAP[player.leaderId]?.nameKo}</strong>
+                    <span>{ALL_LEADER_MAP[player.leaderId]?.taglineKo}</span>
                   </div>
                 </div>
               ) : (
@@ -160,8 +165,8 @@ export function CampDrawer({
               {player.leaderId && player.leaderId !== 'none' && (
                 <section className="ak-camp-sec ak-leader-panel">
                   <div className="ak-sec-head">
-                    <strong>🧭 {EL_LEADER_MAP[player.leaderId]?.nameKo} 전용 능력</strong>
-                    <span>{EL_LEADER_MAP[player.leaderId]?.abilitySummaryKo.slice(0, 32)}…</span>
+                    <strong>🧭 {ALL_LEADER_MAP[player.leaderId]?.nameKo} 전용 능력</strong>
+                    <span>{ALL_LEADER_MAP[player.leaderId]?.abilitySummaryKo.slice(0, 32)}…</span>
                   </div>
 
                   {player.leaderId === 'captain' && (
@@ -313,6 +318,65 @@ export function CampDrawer({
                             </button>
                           </>
                         )}
+                      </div>
+                    );
+                  })()}
+
+                  {player.leaderId === 'journalist' && (() => {
+                    const written = player.leaderState?.articlesWritten ?? 0;
+                    const rem = player.leaderState?.articlesRemaining ?? 0;
+                    const nextRew =
+                      JOURNALIST_ARTICLE_REWARDS[Math.min(written, JOURNALIST_ARTICLE_REWARDS.length - 1)];
+                    const canPay = player.floatingTravel.includes('plane') || player.resources.coin >= 2;
+                    return (
+                      <div className="ak-leader-action-group">
+                        <div className="ak-reward-line">
+                          작성한 특종 기사: <strong>{written}건</strong> (남은 기사 {rem} · 종료 시 기사당 +1VP)
+                        </div>
+                        <button
+                          type="button"
+                          className="ak-btn ak-btn-gold ak-full-btn"
+                          disabled={isAiTurn || !canPay}
+                          onClick={() => onWriteJournalistArticle?.()}
+                        >
+                          📰 특종 기사 작성 (✈️1 / 🪙2) → {nextRew.labelKo}
+                        </button>
+                      </div>
+                    );
+                  })()}
+
+                  {player.leaderId === 'mechanic' && (() => {
+                    const angle = (player.leaderState?.wheelAngle ?? 0) as 0 | 1 | 2 | 3;
+                    const rew = MECHANIC_WHEEL_REWARDS[angle];
+                    const cogs = player.leaderState?.cogTokens ?? 1;
+                    const used = Boolean(player.leaderState?.wheelBonusUsedThisRound);
+                    return (
+                      <div className="ak-leader-action-group">
+                        <div className="ak-reward-line">
+                          황금 톱니: <strong>{cogs}개</strong> · 현재 각도: <strong>{rew.labelKo}</strong>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                          <img
+                            src={assetUrl('expansions/me/leaders/mechanic-wheel.png')}
+                            alt="정비공 톱니바퀴 원판"
+                            style={{
+                              width: 72,
+                              height: 72,
+                              objectFit: 'contain',
+                              transform: `rotate(${angle * 90}deg)`,
+                              transition: 'transform 0.3s ease',
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="ak-btn ak-btn-gold"
+                            style={{ flex: 1 }}
+                            disabled={isAiTurn || used}
+                            onClick={() => onRotateMechanicWheel?.()}
+                          >
+                            {used ? '이번 라운드 회전 완료' : `⚙️ 무료 회전 (${rew.labelKo})`}
+                          </button>
+                        </div>
                       </div>
                     );
                   })()}
@@ -611,12 +675,12 @@ export function CampDrawer({
                     조수 공급처 (
                     {state.assistantStacks.reduce((sum, st) => sum + st.length, 0) +
                       (state.snakeTrackAssistants?.length ?? 0)}
-                    /12명 남음)
+                    명 남음)
                   </strong>
                   <span>
                     {state.boardId === 'snake'
                       ? `하단 3더미 + 4단계 구출 ${state.snakeTrackAssistants?.length ?? 0}명`
-                      : '원작 기본판 12종 (3더미×4장)'}
+                      : '활성 확장 포함 공급처 3더미'}
                   </span>
                 </div>
                 <div className="ak-supply-asst-grid">

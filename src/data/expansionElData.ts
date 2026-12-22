@@ -853,7 +853,7 @@ export const EL_GUARDIANS: GuardianDef[] = [
     nameKo: '정글 지네',
     imagePath: 'expansions/el/guardians/Card-191da5.png',
     overcomeCost: { resources: { compass: 1, tablet: 1, arrowhead: 1 } },
-    boonType: 'travel_boot',
+    boonType: 'coin_and_boot',
     boonTextKo: '⚡ 코인 1개 + 신발 이동 아이콘 1',
   },
   {
@@ -861,7 +861,7 @@ export const EL_GUARDIANS: GuardianDef[] = [
     nameKo: '거대 집게게',
     imagePath: 'expansions/el/guardians/Card-9ae554.png',
     overcomeCost: { travel: ['ship'], resources: { arrowhead: 1 } },
-    boonType: 'free_upgrade',
+    boonType: 'discard_for_2_tablets',
     boonTextKo: '⚡ 1장 버림 → 석판 2개',
   },
   {
@@ -877,15 +877,15 @@ export const EL_GUARDIANS: GuardianDef[] = [
     nameKo: '황금 말벌',
     imagePath: 'expansions/el/guardians/Card-d8ef41.png',
     overcomeCost: { travel: ['plane'], resources: { coin: 1, compass: 1 } },
-    boonType: 'travel_plane',
-    boonTextKo: '⚡ 비행기 이동 아이콘 2 (신발 1 필요)',
+    boonType: 'boot_to_2_planes',
+    boonTextKo: '⚡ 신발 1 → 비행기 이동 아이콘 2',
   },
   {
     id: 'el-guard-5',
     nameKo: '푸른 천산갑',
     imagePath: 'expansions/el/guardians/Card-e31dd6.png',
     overcomeCost: { travel: ['car'], resources: { tablet: 2 } },
-    boonType: 'free_exile',
+    boonType: 'discard_for_arrowhead',
     boonTextKo: '⚡ 1장 버림 → 화살촉 1개',
   },
 ];

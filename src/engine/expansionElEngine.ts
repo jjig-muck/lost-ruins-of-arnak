@@ -6,6 +6,8 @@ import {
   getTempleTopTier,
 } from '../data/arnakTiles';
 import { EL_LEADER_DEFS, EL_LEADER_MAP } from '../data/expansionElData';
+import { ALL_LEADER_MAP, ME_LEADER_DEFS } from '../data/expansionMeData';
+import { applyMeLeaderRoundStart, initMeLeaderState } from './expansionMeEngine';
 import type {
   ActionLog,
   ArnakCardDef,
@@ -59,6 +61,9 @@ export function initLeaderState(leaderId: LeaderId): LeaderState | undefined {
       return { snacksTotal: 2, snacksRemaining: 2, visitedWithSnackSlotIds: [] };
     case 'professor':
       return { archiveArtifacts: [], suitcaseBonusCollectedRounds: [] };
+    case 'journalist':
+    case 'mechanic':
+      return initMeLeaderState(leaderId);
     default:
       return undefined;
   }
@@ -68,8 +73,10 @@ export function pickAiLeaders(
   playerCount: number,
   humanLeader: LeaderId,
   rng: () => number,
+  includeMeLeaders = false,
 ): LeaderId[] {
-  const pool = EL_LEADER_DEFS.map((l) => l.id).filter((id) => id !== humanLeader);
+  const poolDefs = includeMeLeaders ? [...EL_LEADER_DEFS, ...ME_LEADER_DEFS] : EL_LEADER_DEFS;
+  const pool = poolDefs.map((l) => l.id).filter((id) => id !== humanLeader);
   const shuffled = [...pool];
   for (let i = shuffled.length - 1; i > 0; i -= 1) {
     const j = Math.floor(rng() * (i + 1));
@@ -84,7 +91,7 @@ export function pickAiLeaders(
 
 export function getLeaderDisplayName(leaderId?: LeaderId): string {
   if (!leaderId || leaderId === 'none') return '기본 탐험가';
-  return EL_LEADER_MAP[leaderId]?.nameKo ?? '기본 탐험가';
+  return ALL_LEADER_MAP[leaderId]?.nameKo ?? EL_LEADER_MAP[leaderId]?.nameKo ?? '기본 탐험가';
 }
 
 export function appendElLog(
@@ -141,6 +148,7 @@ export function applyLeaderRoundStartTriggers(state: ArnakGameState): void {
     p.leaderState ??= initLeaderState(p.leaderId);
     const ls = p.leaderState!;
 
+    if (applyMeLeaderRoundStart(state, p)) continue;
     if (p.leaderId === 'captain') {
       ls.specialistWorkerUsed = false;
     } else if (p.leaderId === 'falconer') {

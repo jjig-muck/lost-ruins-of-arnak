@@ -18,6 +18,8 @@ import { getEffectiveResearchCost } from '../data/kutilCampaign';
 import type {
   ArnakGameState,
   CardInstance,
+  ExpansionConfig,
+  LeaderId,
   PlayerState,
   ResourceBundle,
   ResourceKey,
@@ -36,6 +38,8 @@ import {
   executeBuyCard,
   executeBuyTempleTile,
   executeCallSpecialist,
+  executeJournalistArticleAction,
+  executeMechanicWheelAction,
   executeOvercomeLizardGuardian,
   executePerformMysticRitual,
   executeRecallEagle,
@@ -868,6 +872,24 @@ function generateMainActions(
       run: (st) => executeRecallEagle(st),
     });
   }
+  if (player.leaderId === 'mechanic' && !player.leaderState?.wheelBonusUsedThisRound) {
+    actions.push({
+      summaryKo: '정비공 톱니바퀴 무료 회전',
+      highlightSiteId: null,
+      run: (st) => executeMechanicWheelAction(st),
+    });
+  }
+  if (
+    player.leaderId === 'journalist' &&
+    (player.floatingTravel.includes('plane') || player.resources.coin >= 4) &&
+    (player.leaderState?.articlesWritten ?? 0) < 5
+  ) {
+    actions.push({
+      summaryKo: '기자 특종 기사 작성',
+      highlightSiteId: null,
+      run: (st) => executeJournalistArticleAction(st),
+    });
+  }
   if (player.leaderId === 'mystic' && (player.leaderState?.ritualFearPile ?? 0) >= 2) {
     const pile = player.leaderState!.ritualFearPile!;
     const cost = (pile >= 4 ? 4 : pile >= 3 ? 3 : 2) as 2 | 3 | 4;
@@ -1373,6 +1395,8 @@ export function simulateFullAiGame(opts: {
   seed?: number;
   playerWeights?: Array<AiWeightVector | undefined>;
   playerDifficulties?: Array<SmartAiDifficulty | undefined>;
+  expansions?: ExpansionConfig;
+  playerLeaders?: LeaderId[];
 } = {}): {
   state: ArnakGameState;
   scores: PlayerFinalScore[];
@@ -1386,6 +1410,8 @@ export function simulateFullAiGame(opts: {
     playerCount,
     smartAiDifficulty: difficulty,
     seed: opts.seed ?? 12345,
+    expansions: opts.expansions,
+    playerLeaders: opts.playerLeaders,
   });
 
   // 모든 좌석을 AI로 전환 (자가대전)
@@ -1395,7 +1421,7 @@ export function simulateFullAiGame(opts: {
   }
 
   let turns = 0;
-  const maxTurns = 160;
+  const maxTurns = 240;
   while (state.phase === 'playing' && turns < maxTurns) {
     const activeIdx = state.currentTurnIndex;
     const customW = opts.playerWeights?.[activeIdx];

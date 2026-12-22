@@ -24,6 +24,8 @@ import {
   executeDig,
   executeDiscover,
   executeEndTurn,
+  executeJournalistArticleAction,
+  executeMechanicWheelAction,
   executeOvercomeGuardian,
   executeOvercomeLizardGuardian,
   executeOvercomeTunnelGuardian,
@@ -78,6 +80,8 @@ export function App() {
   const [lobbyExpansions, setLobbyExpansions] = useState<ExpansionConfig>({
     expeditionLeaders: true,
     redMoonStaff: false,
+    missingExpedition: true,
+    twistedPaths: true,
   });
   const [lobbyLeader, setLobbyLeader] = useState<LeaderId>('none');
   const [campaignProgress, setCampaignProgress] = useState<CampaignProgress>(() =>
@@ -199,7 +203,9 @@ export function App() {
       carryOver: lobbyMode === 'campaign' ? campaignProgress.carryOver : undefined,
       expansions: lobbyMode !== 'campaign' ? lobbyExpansions : undefined,
       playerLeaders:
-        lobbyMode !== 'campaign' && lobbyExpansions.expeditionLeaders && lobbyLeader !== 'none'
+        lobbyMode !== 'campaign' &&
+        (lobbyExpansions.expeditionLeaders || lobbyExpansions.missingExpedition) &&
+        lobbyLeader !== 'none'
           ? [lobbyLeader]
           : undefined,
     });
@@ -652,6 +658,22 @@ export function App() {
             if (!res.ok) showToast(res.error ?? '서고 유물 구매 불가');
             else {
               playSound('card');
+              commitState(res.state);
+            }
+          }}
+          onRotateMechanicWheel={() => {
+            const res = executeMechanicWheelAction(gameState);
+            if (!res.ok) showToast(res.error ?? '톱니바퀴 회전 불가');
+            else {
+              playSound('resource');
+              commitState(res.state);
+            }
+          }}
+          onWriteJournalistArticle={() => {
+            const res = executeJournalistArticleAction(gameState);
+            if (!res.ok) showToast(res.error ?? '특종 기사 작성 불가');
+            else {
+              playSound('resource');
               commitState(res.state);
             }
           }}

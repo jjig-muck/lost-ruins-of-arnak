@@ -13,22 +13,24 @@ import {
 } from '../data/arnakTiles';
 import { KUTIL_CHAPTERS, getFloodedBasicSlots } from '../data/kutilCampaign';
 import {
-  ASSISTANT_STACK_COORDS,
-  BOARD_HEIGHT,
-  BOARD_SITE_COORDS,
-  BOARD_WIDTH,
   CAMERA_PRESETS,
   type CameraPresetId,
   LIZARD_GUARDIAN_COORD,
   LIZARD_IDOL_COORD,
-  MARKET_SLOT_COORDS,
   MONKEY_ARTIFACT_COORD,
-  MOON_STAFF_COORDS,
   RESEARCH_SPACE_COORDS,
-  TEMPLE_BONUS_TOKEN_COORD,
+  SPIDER_IDOL_COORD,
   TEMPLE_OVERLAY_RECT,
-  TEMPLE_REACH_SLOT_COORDS,
-  TEMPLE_TILE_COORDS,
+  TREE_IDOL_COORDS,
+  WATERFALL_SITE_COORD,
+  getAssistantStackCoords,
+  getBoardDimensions,
+  getBoardSiteCoords,
+  getMarketSlotCoords,
+  getMoonStaffCoords,
+  getTempleBonusTokenCoord,
+  getTempleReachSlotCoords,
+  getTempleTileCoords,
 } from '../data/boardCoords';
 import type { ArnakGameState, BoardSlotSiteState, TempleBoardId } from '../types/arnak';
 
@@ -116,8 +118,10 @@ export function ArnakBoardStage({
     }, 160);
   };
 
+  const isSquareBoard = state.boardId === 'owl' || state.boardId === 'spider';
   const activePreset = CAMERA_PRESETS.find((p) => p.id === preset) ?? CAMERA_PRESETS[0];
-  const boardAspect = BOARD_WIDTH / BOARD_HEIGHT;
+  const boardDims = getBoardDimensions(state.boardId);
+  const boardAspect = boardDims.width / boardDims.height;
   const vw = viewportSize.w;
   const vh = viewportSize.h;
   const baseW = vw > 0 && vh > 0 ? Math.min(vw, vh * boardAspect) : 0;
@@ -143,7 +147,14 @@ export function ArnakBoardStage({
   const topTier = getTempleTopTier(state.boardId);
   const reachVps = TEMPLE_REACH_VP_BY_BOARD[state.boardId];
   const templeOverlayImg = getTempleOverlayImage(state.boardId);
-  const moonCoord = MOON_STAFF_COORDS[Math.max(0, Math.min(4, state.round - 1))];
+  const moonCoords = getMoonStaffCoords(state.boardId);
+  const marketCoords = getMarketSlotCoords(state.boardId);
+  const siteCoords = getBoardSiteCoords(state.boardId);
+  const assistantCoords = getAssistantStackCoords(state.boardId);
+  const templeTileCoords = getTempleTileCoords(state.boardId);
+  const reachSlotCoords = getTempleReachSlotCoords(state.boardId);
+  const bonusTokenCoord = getTempleBonusTokenCoord(state.boardId);
+  const moonCoord = moonCoords[Math.max(0, Math.min(4, state.round - 1))];
 
   return (
     <div className="ak-board-stage">
@@ -274,7 +285,7 @@ export function ArnakBoardStage({
         }}
       >
         <div
-          className={`ak-board-canvas ${isDragging ? 'is-dragging' : ''}`}
+          className={`ak-board-canvas ${isSquareBoard ? 'is-square' : ''} ${isDragging ? 'is-dragging' : ''}`}
           style={{
             transformOrigin: `${activePreset.focusX * 100}% ${activePreset.focusY * 100}%`,
             transform: `translate(${pan.x}px, ${pan.y}px) scale(${finalScale})`,
@@ -372,6 +383,60 @@ export function ArnakBoardStage({
             );
           })()}
 
+          {/* 나무 사원: 연구 트랙 우상 2개 */}
+          {state.boardId === 'tree' &&
+            state.treeTrackIdols?.map((idolId, idx) => {
+              if (!idolId) return null;
+              const coord = TREE_IDOL_COORDS[idx];
+              const idol = IDOL_MAP[idolId];
+              if (!coord) return null;
+              return (
+                <div
+                  key={`tree-idol-${idx}`}
+                  className="ak-lizard-idol-pin"
+                  style={{ left: `${coord.x * 100}%`, top: `${coord.y * 100}%` }}
+                  title={idol?.nameKo ?? '나무 사원 우상'}
+                >
+                  <img src={assetUrl(idol?.imagePath ?? 'tokens/idol-back.png')} alt="나무 사원 우상" draggable={false} />
+                </div>
+              );
+            })}
+
+          {/* 폭포 사원: 중간 I단계 유적지 */}
+          {state.boardId === 'waterfall' && state.waterfallSiteDefId && (() => {
+            const wfSite = ALL_SITE_DEFS[state.waterfallSiteDefId];
+            if (!wfSite?.imagePath) return null;
+            return (
+              <button
+                type="button"
+                className="ak-monkey-artifact-pin"
+                style={{
+                  left: `${WATERFALL_SITE_COORD.x * 100}%`,
+                  top: `${WATERFALL_SITE_COORD.y * 100}%`,
+                }}
+                onClick={onTapResearch}
+                aria-label={`폭포 사원 유적지: ${wfSite.nameKo}`}
+              >
+                <img src={assetUrl(wfSite.imagePath)} alt={wfSite.nameKo} draggable={false} />
+                <span>4단계 보상</span>
+              </button>
+            );
+          })()}
+
+          {/* 거미 사원: 연구 트랙 우상 1개 */}
+          {state.boardId === 'spider' && state.spiderTrackIdolId && (() => {
+            const idol = IDOL_MAP[state.spiderTrackIdolId];
+            return (
+              <div
+                className="ak-lizard-idol-pin"
+                style={{ left: `${SPIDER_IDOL_COORD.x * 100}%`, top: `${SPIDER_IDOL_COORD.y * 100}%` }}
+                title={idol?.nameKo ?? '거미 사원 우상'}
+              >
+                <img src={assetUrl(idol?.imagePath ?? 'tokens/idol-back.png')} alt="거미 사원 우상" draggable={false} />
+              </div>
+            );
+          })()}
+
           {/* 달 지팡이 라운드 마커 */}
           <img
             src={assetUrl('tokens/moon-staff.png')}
@@ -383,7 +448,7 @@ export function ArnakBoardStage({
 
           {/* 상단 카드 시장 6슬롯 */}
           {state.market.map((card, idx) => {
-            const coord = MARKET_SLOT_COORDS[idx];
+            const coord = marketCoords[idx];
             if (!coord || !card) return null;
             const def = ALL_CARD_DEFS[card.defId];
             if (!def) return null;
@@ -423,7 +488,7 @@ export function ArnakBoardStage({
 
           {/* 17개 발굴지 슬롯 (기본 5 + I단계 8 + II단계 4) */}
           {Object.values(state.boardSites).map((site) => {
-            const coord = BOARD_SITE_COORDS[site.slotId];
+            const coord = siteCoords[site.slotId];
             if (!coord) return null;
             const def = site.siteDefId ? ALL_SITE_DEFS[site.siteDefId] : null;
             const slotMeta = getSiteSlotMeta(state.boardId, site.slotId);
@@ -650,7 +715,7 @@ export function ArnakBoardStage({
           )}
 
           {/* 사원 정상 돋보기 4홈 */}
-          {TEMPLE_REACH_SLOT_COORDS.map((pt, reachIdx) => {
+          {reachSlotCoords.map((pt, reachIdx) => {
             const playersHere = state.players.filter(
               (p) => p.glassTier === topTier && (p.templeReachOrder ?? 0) === reachIdx,
             );
@@ -706,8 +771,8 @@ export function ArnakBoardStage({
                 data-research-token="facedown"
                 className="ak-research-node is-temple-token"
                 style={{
-                  left: `${TEMPLE_BONUS_TOKEN_COORD.x * 100}%`,
-                  top: `${TEMPLE_BONUS_TOKEN_COORD.y * 100}%`,
+                  left: `${bonusTokenCoord.x * 100}%`,
+                  top: `${bonusTokenCoord.y * 100}%`,
                 }}
                 onClick={onTapResearch}
                 aria-label={`사원 정상 보너스 토큰 ${faceDownTokens.length}개`}
@@ -730,7 +795,7 @@ export function ArnakBoardStage({
           {/* 사원 승점 타일 3종 (11 / 6 / 2 VP) */}
           {(['vp11', 'vp6', 'vp2'] as const).map((k) => {
             const vpNum = k === 'vp11' ? 11 : k === 'vp6' ? 6 : 2;
-            const coord = TEMPLE_TILE_COSTS_UI[k];
+            const coord = templeTileCoords[k];
             const rem = state.templeSupply[k];
             return (
               <button
@@ -755,7 +820,7 @@ export function ArnakBoardStage({
           {/* 조수 공급처 3더미 (우측 하단 클릭·호버 조회 가능) */}
           {state.assistantStacks.map((stack, sIdx) => {
             const topId = stack[0];
-            const coord = ASSISTANT_STACK_COORDS[sIdx];
+            const coord = assistantCoords[sIdx];
             if (!topId || !coord) return null;
             const def = ASSISTANT_MAP[topId];
             return (
@@ -789,5 +854,3 @@ export function ArnakBoardStage({
     </div>
   );
 }
-
-const TEMPLE_TILE_COSTS_UI = TEMPLE_TILE_COORDS;

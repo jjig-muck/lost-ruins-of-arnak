@@ -94,6 +94,177 @@ export const LIZARD_IDOL_COORD: NormalizedPoint = {
   y: (1206 + 0.435 * 2692) / BOARD_HEIGHT,
 };
 
+/** 나무 사원 우상 2개 좌표 (실물 tree_grid.jpg 기준) */
+export const TREE_IDOL_COORDS: NormalizedPoint[] = [
+  { x: (1838 + 0.88 * 948) / BOARD_WIDTH, y: (1206 + 0.74 * 2692) / BOARD_HEIGHT },
+  { x: (1838 + 0.88 * 948) / BOARD_WIDTH, y: (1206 + 0.515 * 2692) / BOARD_HEIGHT },
+];
+
+/** 폭포 사원 중간 I단계 유적지 좌표 (실물 waterfall_grid.jpg 기준) */
+export const WATERFALL_SITE_COORD: NormalizedPoint = {
+  x: (1838 + 0.255 * 948) / BOARD_WIDTH,
+  y: (1206 + 0.625 * 2692) / BOARD_HEIGHT,
+};
+
+/** 거미 사원 연구 트랙 우상 좌표 (실물 spider_grid.jpg 기준) */
+export const SPIDER_IDOL_COORD: NormalizedPoint = { x: 0.755, y: 0.405 };
+
+/** 보드별 실물 해상도 (풀 보드 비율 계산용) */
+export function getBoardDimensions(boardId: TempleBoardId): { width: number; height: number } {
+  if (boardId === 'owl' || boardId === 'spider') {
+    return { width: 2048, height: 2048 };
+  }
+  return { width: BOARD_WIDTH, height: BOARD_HEIGHT };
+}
+
+/** 부엉이·거미 풀 보드 전용 좌표 맵 */
+const OWL_MARKET_COORDS: NormalizedPoint[] = [
+  { x: 0.088, y: 0.145 },
+  { x: 0.188, y: 0.145 },
+  { x: 0.288, y: 0.145 },
+  { x: 0.388, y: 0.145 },
+  { x: 0.488, y: 0.145 },
+  { x: 0.588, y: 0.145 },
+];
+const OWL_MOON_COORDS: NormalizedPoint[] = [
+  { x: 0.152, y: 0.055 },
+  { x: 0.268, y: 0.055 },
+  { x: 0.385, y: 0.055 },
+  { x: 0.502, y: 0.055 },
+  { x: 0.620, y: 0.055 },
+];
+const OWL_SITE_COORDS: Record<string, NormalizedPoint> = {
+  'l2-1': { x: 0.085, y: 0.315 },
+  'l2-2': { x: 0.205, y: 0.315 },
+  'l2-3': { x: 0.318, y: 0.315 },
+  'l2-4': { x: 0.435, y: 0.315 },
+  'l1-1': { x: 0.085, y: 0.520 },
+  'l1-2': { x: 0.205, y: 0.518 },
+  'l1-3': { x: 0.318, y: 0.518 },
+  'l1-4': { x: 0.435, y: 0.518 },
+  'l1-5': { x: 0.068, y: 0.742 },
+  'l1-6': { x: 0.195, y: 0.742 },
+  'l1-7': { x: 0.318, y: 0.742 },
+  'l1-8': { x: 0.435, y: 0.742 },
+  'basic-1': { x: 0.058, y: 0.892 },
+  'basic-2': { x: 0.155, y: 0.892 },
+  'basic-3': { x: 0.254, y: 0.892 },
+  'basic-4': { x: 0.352, y: 0.892 },
+  'basic-5': { x: 0.448, y: 0.892 },
+};
+
+const SPIDER_MARKET_COORDS: NormalizedPoint[] = [
+  { x: 0.068, y: 0.140 },
+  { x: 0.175, y: 0.140 },
+  { x: 0.285, y: 0.140 },
+  { x: 0.395, y: 0.140 },
+  { x: 0.505, y: 0.140 },
+  { x: 0.618, y: 0.140 },
+];
+const SPIDER_MOON_COORDS: NormalizedPoint[] = [
+  { x: 0.130, y: 0.048 },
+  { x: 0.250, y: 0.048 },
+  { x: 0.370, y: 0.048 },
+  { x: 0.490, y: 0.048 },
+  { x: 0.610, y: 0.048 },
+];
+const SPIDER_SITE_COORDS: Record<string, NormalizedPoint> = {
+  'l2-1': { x: 0.065, y: 0.320 },
+  'l2-2': { x: 0.180, y: 0.320 },
+  'l2-3': { x: 0.312, y: 0.305 },
+  'l2-4': { x: 0.432, y: 0.325 },
+  'l1-1': { x: 0.068, y: 0.495 },
+  'l1-2': { x: 0.188, y: 0.495 },
+  'l1-3': { x: 0.312, y: 0.515 },
+  'l1-4': { x: 0.432, y: 0.515 },
+  'l1-5': { x: 0.068, y: 0.665 },
+  'l1-6': { x: 0.188, y: 0.655 },
+  'l1-7': { x: 0.312, y: 0.665 },
+  'l1-8': { x: 0.432, y: 0.665 },
+  'basic-1': { x: 0.062, y: 0.805 },
+  'basic-2': { x: 0.158, y: 0.805 },
+  'basic-3': { x: 0.258, y: 0.805 },
+  'basic-4': { x: 0.358, y: 0.805 },
+  'basic-5': { x: 0.455, y: 0.805 },
+};
+
+export function getMarketSlotCoords(boardId: TempleBoardId): NormalizedPoint[] {
+  if (boardId === 'owl') return OWL_MARKET_COORDS;
+  if (boardId === 'spider') return SPIDER_MARKET_COORDS;
+  return MARKET_SLOT_COORDS;
+}
+
+export function getMoonStaffCoords(boardId: TempleBoardId): NormalizedPoint[] {
+  if (boardId === 'owl') return OWL_MOON_COORDS;
+  if (boardId === 'spider') return SPIDER_MOON_COORDS;
+  return MOON_STAFF_COORDS;
+}
+
+export function getBoardSiteCoords(boardId: TempleBoardId): Record<string, NormalizedPoint> {
+  if (boardId === 'owl') return OWL_SITE_COORDS;
+  if (boardId === 'spider') return SPIDER_SITE_COORDS;
+  return BOARD_SITE_COORDS;
+}
+
+export function getAssistantStackCoords(boardId: TempleBoardId): NormalizedPoint[] {
+  if (boardId === 'owl' || boardId === 'spider') {
+    return [
+      { x: 0.56, y: 0.945 },
+      { x: 0.68, y: 0.945 },
+      { x: 0.80, y: 0.945 },
+    ];
+  }
+  return ASSISTANT_STACK_COORDS;
+}
+
+export function getTempleTileCoords(boardId: TempleBoardId): {
+  vp11: NormalizedPoint;
+  vp6: NormalizedPoint;
+  vp2: NormalizedPoint;
+} {
+  if (boardId === 'owl') {
+    return {
+      vp11: { x: 0.84, y: 0.088 },
+      vp6: { x: 0.84, y: 0.140 },
+      vp2: { x: 0.84, y: 0.188 },
+    };
+  }
+  if (boardId === 'spider') {
+    return {
+      vp11: { x: 0.90, y: 0.120 },
+      vp6: { x: 0.90, y: 0.165 },
+      vp2: { x: 0.90, y: 0.210 },
+    };
+  }
+  return TEMPLE_TILE_COORDS;
+}
+
+export function getTempleReachSlotCoords(boardId: TempleBoardId): NormalizedPoint[] {
+  if (boardId === 'owl') {
+    return [
+      { x: 0.72, y: 0.268 },
+      { x: 0.77, y: 0.268 },
+      { x: 0.82, y: 0.268 },
+      { x: 0.87, y: 0.268 },
+    ];
+  }
+  if (boardId === 'spider') {
+    return [
+      { x: 0.815, y: 0.258 },
+      { x: 0.855, y: 0.258 },
+      { x: 0.895, y: 0.258 },
+      { x: 0.935, y: 0.258 },
+    ];
+  }
+  return TEMPLE_REACH_SLOT_COORDS;
+}
+
+export function getTempleBonusTokenCoord(boardId: TempleBoardId): NormalizedPoint {
+  if (boardId === 'owl') return { x: 0.93, y: 0.268 };
+  if (boardId === 'spider') return { x: 0.975, y: 0.258 };
+  return TEMPLE_BONUS_TOKEN_COORD;
+}
+
 function ovPt(u: number, v: number): NormalizedPoint {
   return {
     x: (1838 + u * 948) / BOARD_WIDTH,
@@ -147,6 +318,51 @@ export const RESEARCH_TRACK_COORDS: Record<TempleBoardId, NormalizedPoint[]> = {
     ovPt(0.45, 0.39), // 6
     ovPt(0.42, 0.3), // 7
     ovPt(0.42, 0.225), // 8 사원 정상
+  ],
+  tree: [
+    { x: 2235 / BOARD_WIDTH, y: 3960 / BOARD_HEIGHT }, // 0
+    ovPt(0.42, 0.935), // 1
+    ovPt(0.42, 0.845), // 2
+    ovPt(0.42, 0.72), // 3
+    ovPt(0.42, 0.60), // 4
+    ovPt(0.42, 0.50), // 5
+    ovPt(0.42, 0.39), // 6
+    ovPt(0.42, 0.30), // 7
+    ovPt(0.42, 0.225), // 8 정상
+  ],
+  waterfall: [
+    { x: 2235 / BOARD_WIDTH, y: 3960 / BOARD_HEIGHT }, // 0
+    ovPt(0.42, 0.94), // 1
+    ovPt(0.42, 0.875), // 2
+    ovPt(0.42, 0.775), // 3
+    ovPt(0.42, 0.625), // 4 (폭포 유적지)
+    ovPt(0.42, 0.545), // 5
+    ovPt(0.42, 0.46), // 6
+    ovPt(0.42, 0.32), // 7
+    ovPt(0.42, 0.225), // 8 정상
+  ],
+  owl: [
+    { x: 0.76, y: 0.965 }, // 0
+    { x: 0.76, y: 0.905 }, // 1
+    { x: 0.77, y: 0.835 }, // 2
+    { x: 0.77, y: 0.750 }, // 3
+    { x: 0.77, y: 0.668 }, // 4
+    { x: 0.77, y: 0.585 }, // 5
+    { x: 0.74, y: 0.505 }, // 6
+    { x: 0.77, y: 0.425 }, // 7
+    { x: 0.78, y: 0.350 }, // 8
+    { x: 0.78, y: 0.275 }, // 9 정상
+  ],
+  spider: [
+    { x: 0.76, y: 0.905 }, // 0
+    { x: 0.79, y: 0.835 }, // 1
+    { x: 0.76, y: 0.750 }, // 2
+    { x: 0.76, y: 0.675 }, // 3
+    { x: 0.76, y: 0.585 }, // 4
+    { x: 0.76, y: 0.500 }, // 5
+    { x: 0.76, y: 0.415 }, // 6
+    { x: 0.75, y: 0.330 }, // 7
+    { x: 0.875, y: 0.258 }, // 8 정상
   ],
 };
 
@@ -242,6 +458,51 @@ export const RESEARCH_SPACE_COORDS: Record<TempleBoardId, NormalizedPoint[][]> =
     [ovPt(0.22, 0.39), ovPt(0.68, 0.39)], // 6
     [ovPt(0.15, 0.3), ovPt(0.31, 0.3), ovPt(0.53, 0.3), ovPt(0.71, 0.3)], // 7
     [ovPt(0.42, 0.225)], // 8 정상
+  ],
+  tree: [
+    [{ x: 2235 / BOARD_WIDTH, y: 3965 / BOARD_HEIGHT }], // 0 시작
+    [ovPt(0.20, 0.935), ovPt(0.62, 0.935)], // 1
+    [ovPt(0.22, 0.845), ovPt(0.66, 0.845)], // 2
+    [ovPt(0.16, 0.72), ovPt(0.33, 0.72), ovPt(0.50, 0.72), ovPt(0.68, 0.72)], // 3
+    [ovPt(0.28, 0.60), ovPt(0.62, 0.60)], // 4
+    [ovPt(0.16, 0.50), ovPt(0.33, 0.50), ovPt(0.50, 0.50), ovPt(0.68, 0.50)], // 5
+    [ovPt(0.28, 0.39), ovPt(0.64, 0.39)], // 6
+    [ovPt(0.28, 0.30), ovPt(0.64, 0.30)], // 7
+    [ovPt(0.42, 0.225)], // 8 정상
+  ],
+  waterfall: [
+    [{ x: 2235 / BOARD_WIDTH, y: 3965 / BOARD_HEIGHT }], // 0 시작
+    [ovPt(0.22, 0.94), ovPt(0.62, 0.94)], // 1
+    [ovPt(0.28, 0.875), ovPt(0.62, 0.875)], // 2
+    [ovPt(0.18, 0.775), ovPt(0.34, 0.775), ovPt(0.51, 0.775), ovPt(0.67, 0.775)], // 3
+    [ovPt(0.46, 0.625)], // 4 (폭포 유적지)
+    [ovPt(0.46, 0.545)], // 5
+    [ovPt(0.18, 0.46), ovPt(0.34, 0.46), ovPt(0.51, 0.46), ovPt(0.67, 0.46)], // 6
+    [ovPt(0.31, 0.32), ovPt(0.66, 0.32)], // 7
+    [ovPt(0.42, 0.225)], // 8 정상
+  ],
+  owl: [
+    [{ x: 0.76, y: 0.965 }], // 0
+    [{ x: 0.66, y: 0.905 }, { x: 0.85, y: 0.905 }], // 1
+    [{ x: 0.68, y: 0.835 }, { x: 0.86, y: 0.835 }], // 2
+    [{ x: 0.68, y: 0.750 }, { x: 0.86, y: 0.750 }], // 3
+    [{ x: 0.70, y: 0.668 }, { x: 0.85, y: 0.668 }], // 4
+    [{ x: 0.69, y: 0.585 }, { x: 0.85, y: 0.585 }], // 5
+    [{ x: 0.63, y: 0.505 }, { x: 0.74, y: 0.505 }, { x: 0.86, y: 0.505 }], // 6
+    [{ x: 0.69, y: 0.425 }, { x: 0.86, y: 0.425 }], // 7
+    [{ x: 0.70, y: 0.350 }, { x: 0.86, y: 0.350 }], // 8
+    [{ x: 0.78, y: 0.275 }], // 9 정상
+  ],
+  spider: [
+    [{ x: 0.76, y: 0.905 }], // 0
+    [{ x: 0.72, y: 0.835 }, { x: 0.88, y: 0.835 }], // 1
+    [{ x: 0.66, y: 0.750 }, { x: 0.86, y: 0.750 }], // 2
+    [{ x: 0.66, y: 0.675 }, { x: 0.86, y: 0.675 }], // 3
+    [{ x: 0.66, y: 0.585 }, { x: 0.86, y: 0.585 }], // 4
+    [{ x: 0.66, y: 0.500 }, { x: 0.86, y: 0.500 }], // 5
+    [{ x: 0.66, y: 0.415 }, { x: 0.86, y: 0.415 }], // 6
+    [{ x: 0.75, y: 0.330 }], // 7
+    [{ x: 0.875, y: 0.258 }], // 8 정상
   ],
 };
 

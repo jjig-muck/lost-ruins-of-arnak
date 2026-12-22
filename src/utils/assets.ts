@@ -7,18 +7,25 @@ export function assetUrl(relPath: string): string {
 
 export function getBoardImage(boardId: TempleBoardId): string {
   if (boardId === 'snake') return assetUrl('boards/snake-temple.jpg');
+  if (boardId === 'owl') return assetUrl('expansions/tp/boards/owl-temple.jpg');
+  if (boardId === 'spider') return assetUrl('expansions/tp/boards/spider-temple.jpg');
   return assetUrl('boards/bird-temple.jpg');
 }
 
-/** 확장 사원(원숭이·도마뱀 등) 우측 연구 트랙 오버레이 이미지 */
+/** 확장 사원(원숭이·도마뱀·나무·폭포) 우측 연구 트랙 오버레이 이미지 */
 export function getTempleOverlayImage(boardId: TempleBoardId): string | null {
   if (boardId === 'monkey') return assetUrl('expansions/el/boards/monkey-temple.jpg');
   if (boardId === 'lizard') return assetUrl('expansions/el/boards/lizard-temple.jpg');
+  if (boardId === 'tree') return assetUrl('expansions/me/boards/tree-temple.jpg');
+  if (boardId === 'waterfall') return assetUrl('expansions/me/boards/waterfall-temple.jpg');
   return null;
 }
 
 export function getLeaderBoardImage(leaderId: LeaderId): string | null {
   if (!leaderId || leaderId === 'none') return null;
+  if (leaderId === 'journalist' || leaderId === 'mechanic') {
+    return assetUrl(`expansions/me/leaders/${leaderId}.png`);
+  }
   return assetUrl(`expansions/el/leaders/${leaderId}.png`);
 }
 
@@ -32,6 +39,14 @@ export function getTempleNameKo(boardId: TempleBoardId): string {
       return '원숭이 사원';
     case 'lizard':
       return '도마뱀 사원';
+    case 'tree':
+      return '나무 사원';
+    case 'waterfall':
+      return '폭포 사원';
+    case 'owl':
+      return '부엉이 사원';
+    case 'spider':
+      return '거미 사원';
   }
 }
 

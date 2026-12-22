@@ -1126,7 +1126,9 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
 
         {pc.kind === 'pay_boot_for_arrowhead' && (
           <div className="ak-choice-body">
-            <p>신발 이동 아이콘 1개를 지불해 화살촉 1개를 획득합니다. (카드 1장 버리기 또는 코인 2개)</p>
+            <p>
+              신발 이동 아이콘 1개를 지불해 {pc.rewardLabelKo ?? '화살촉 1개'}를 획득합니다. (카드 1장 버리기 또는 코인 2개)
+            </p>
             <div className="ak-choice-grid">
               {player.hand.map((c) => {
                 const def = ALL_CARD_DEFS[c.defId];
@@ -1149,7 +1151,7 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
               disabled={player.resources.coin < 2}
               onClick={() => onResolve({ useCoins: true })}
             >
-              코인 2개 지불 (비행기 대체) → 화살촉 +1
+              코인 2개 지불 (비행기 대체) → {pc.rewardLabelKo ?? '화살촉 +1'}
             </button>
           </div>
         )}

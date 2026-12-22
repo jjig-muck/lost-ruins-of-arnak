@@ -323,18 +323,21 @@ export function CardTravelModal({
       const curTier = track === 'glass' ? player.glassTier : player.bookTier;
       if (curTier === 0) return true;
       const spaces = trackDefs[nextTier]?.spaces;
-      if (!spaces?.[costIndex]) return true;
+      const spaceIdx = spaces && spaces.length === 1 ? 0 : costIndex;
+      if (!spaces?.[spaceIdx]) return true;
       const curRaw = track === 'glass' ? (player.glassSpace ?? 0) : (player.bookSpace ?? 0);
       const prevLen = trackDefs[curTier]?.spaces?.length ?? 1;
       const curSpace = Math.min(curRaw, Math.max(0, prevLen - 1));
-      return spaces[costIndex].fromSpaces.includes(curSpace);
+      return spaces[spaceIdx].fromSpaces.includes(curSpace);
     };
 
     const getSpaceBonusHint = (tier: number, costIndex: number, isGlass: boolean) => {
+      const spaces = trackDefs[tier]?.spaces;
+      const spaceIdx = spaces && spaces.length === 1 ? 0 : costIndex;
       const slot = state.researchBonusSlots.find(
         (b) =>
           b.tier === tier &&
-          b.slotIndex === costIndex &&
+          b.slotIndex === spaceIdx &&
           b.tokenId !== null &&
           (!b.faceDown || isGlass),
       );
@@ -348,7 +351,7 @@ export function CardTravelModal({
           <div className="ak-sheet-head">
             <div className="ak-modal-title-ic">
               <FlaskConical size={16} />
-              <strong>연구 트랙 전진 ({state.boardId === 'bird' ? '새 사원' : '뱀 사원'})</strong>
+              <strong>연구 트랙 전진 ({getTempleNameKo(state.boardId)})</strong>
             </div>
             <button type="button" className="ak-icon-btn" onClick={resetAndClose}>
               <X size={16} />
@@ -369,7 +372,7 @@ export function CardTravelModal({
             )}
             <div className="ak-res-section">
               <strong>
-                🔍 돋보기 전진 (현재 {player.glassTier}/8단계)
+                🔍 돋보기 전진 (현재 {player.glassTier}/{topTier}단계)
                 {glassFlooded && <em className="ak-flood-inline"> 🌊침수(나침반+1)</em>}
               </strong>
               {nextGlass ? (
@@ -425,7 +428,7 @@ export function CardTravelModal({
 
             <div className="ak-res-section">
               <strong>
-                📓 노트북 전진 (현재 {player.bookTier}/7단계 · 돋보기 이하)
+                📓 노트북 전진 (현재 {player.bookTier}/{topTier - 1}단계 · 돋보기 이하)
                 {bookFlooded && <em className="ak-flood-inline"> 🌊침수(나침반+1)</em>}
               </strong>
               {nextBook ? (
@@ -469,7 +472,7 @@ export function CardTravelModal({
                 </>
               ) : (
                 <small>
-                  {player.bookTier >= 7
+                  {player.bookTier >= topTier - 1
                     ? '노트북 최대 단계에 도달했습니다.'
                     : '먼저 돋보기를 다음 단계로 전진해야 합니다.'}
                 </small>

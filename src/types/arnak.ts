@@ -1,6 +1,14 @@
 // 〈아르낙의 잊혀진 유적〉 핵심 게임 타입 정의
 
-export type TempleBoardId = 'bird' | 'snake' | 'monkey' | 'lizard';
+export type TempleBoardId =
+  | 'bird'
+  | 'snake'
+  | 'monkey'
+  | 'lizard'
+  | 'tree'
+  | 'waterfall'
+  | 'owl'
+  | 'spider';
 export type LeaderId =
   | 'none'
   | 'captain'
@@ -8,7 +16,9 @@ export type LeaderId =
   | 'baroness'
   | 'mystic'
   | 'explorer'
-  | 'professor';
+  | 'professor'
+  | 'journalist'
+  | 'mechanic';
 
 export interface ExpansionConfig {
   expeditionLeaders: boolean; // 탐험대장 확장 (리더 6명·카드 53장·조수 3·수호자 5·유적지 8·우상 4)
@@ -36,6 +46,16 @@ export interface LeaderState {
   // 교수
   archiveArtifacts?: CardInstance[];
   suitcaseBonusCollectedRounds?: number[];
+  // 기자 (Journalist — 실종된 탐험대)
+  articlesWritten?: number;
+  articlesRemaining?: number;
+  newspaperTierUnlocked?: number;
+  // 정비공 (Mechanic — 실종된 탐험대)
+  wheelAngle?: 0 | 1 | 2 | 3; // 0=배, 1=나침반, 2=차, 3=코인
+  wheelRotatedThisRound?: boolean;
+  wheelBonusUsedThisRound?: boolean;
+  cogTokens?: number; // 획득한 황금 톱니 토큰 수
+  cogBonusCollectedRounds?: number[];
 }
 
 export type GameMode = 'solo' | 'smart_ai' | 'hotseat' | 'campaign';
@@ -223,7 +243,56 @@ export type CardEffectCode =
   | 'el_start_connections' // ⚡ 코인1 + 시장 가장 왼쪽 도구 추방 가능
   | 'el_start_piloting' // ⚡ 나침반1 OR 코인1 → 비행기2
   | 'el_start_transmission' // 배치된 일꾼 수: 1+ 코인1 / 2+ 나침반1 / 3 석판1
-  | 'el_start_hidden_fear'; // 추방 시 공포1 + 나침반1 (-2VP)
+  | 'el_start_hidden_fear' // 추방 시 공포1 + 나침반1 (-2VP)
+  // === 실종된 탐험대 (Missing Expedition) 시작 카드 8장 ===
+  | 'me_start_auto_mechanics' // ⚡ 톱니바퀴 회전 (황금)
+  | 'me_start_marine_mechanics' // ⚡ 톱니바퀴 회전 (황금)
+  | 'me_start_tinkering' // 황금 톱니 수: 1+ ⚡코인1 / 2+ ⚡실버 회전 / 3+ ⚡황금 회전
+  | 'me_start_teamwork' // ⚡ 실버 회전 OR (조수 3명 이상 시 자체 추방 → 황금 톱니+1)
+  | 'me_start_investigation' // ⚡ 나침반1 (+ 비행기 1 지불 시 특종 기사 작성)
+  | 'me_start_reporting' // 기사 수: 0+ ⚡코인1 / 2+ ⚡석판1 / 5+ ⚡코인1+석판1
+  | 'me_start_interview' // ⚡ 코인1 (+ 공급처 조수 1명 더미 맨 아래로)
+  // === 실종된 탐험대 도구 21장 ===
+  | 'me_cursed_coin' // 코인2 + 플레이 영역 공포 1장 손으로 회수 가능
+  | 'me_well_bucket' // 1드로우 후 덱 맨 위
+  | 'me_confused_compass' // 기본 캠프 무료 배치 후 I단계 더미 맨 아래 발동
+  | 'me_improvised_weapon' // 2추방 OR 자체 추방 → 화살촉1
+  | 'me_thoughtful_gift' // 자체 추방 + 1버림 → 도구 1장 손에
+  | 'me_soda_pop' // 자체 추방 → 나침반1 + 시장/덱 카드 1장 드로우
+  | 'me_dinghy' // ⚡ 나침반1 (+ 배 발굴지에 일꾼 있으면 나침반+1)
+  | 'me_map_to_temple' // 자체 추방 → 1드로우(덱 맨 위) + 나침반2
+  | 'me_calming_extract' // 1버림 + 1추방 OR 자체 추방 → 수호자 1 극복
+  | 'me_notes_on_guardians' // 점유 수호자 + 극복 수호자당 석판1 (최대 3)
+  | 'me_flare_gun' // ⚡ 자체 추방 → 1추방 + 나침반1 + 비행기1
+  | 'me_radio_transceiver' // 공급처 조수 1명 실버 발동 후 더미 맨 아래로
+  | 'me_kutils_diary' // 노트북 1/3/5단계에 따라 1/2/3개 (드로우1/추방1/나침반1)
+  | 'me_motorcycle' // ⚡ 나침반1 (+ 차 발굴지에 일꾼 있으면 나침반+1)
+  | 'me_saddle' // (1버림+1추방) OR (내 수호자 이동 → 나침반3)
+  | 'me_wicker_cart' // 극복 수호자 1/2/3+에 따라 1/2/3/4개 (수호자 이동/추방/코인/나침반)
+  | 'me_spectacles' // 나침반1 + 석판1 (+ 이번 라운드 추방 더미 유물 구매 가능)
+  | 'me_repaired_plane' // 배치된 일꾼 1명 회수
+  | 'me_miners_helmet' // ⚡ 코인1 + 나침반1 (+ 이번 라운드 발굴지 공포 효과 무시)
+  | 'me_jewelers_loupe' // 돋보기 위에 보석 1 놓기 (다음 돋보기 연구 시 획득)
+  | 'me_walking_stick' // 신발 할인 기본 캠프 배치 + 옆 기본 캠프 발동
+  // === 실종된 탐험대 유물 13장 ===
+  | 'me_owl_idol' // 석판3 OR 우상 슬롯 수만큼 자원 업그레이드
+  | 'me_tale_of_origin' // 보석1 (+ 이번 라운드 수호자 축복을 ⚡석판1로 취급 가능)
+  | 'me_mantle_of_dusk' // 손패 0장이면 2드로우, 아니면 보석1
+  | 'me_dark_statuette' // 덱 전체 확인: 공포 모두 회수, 최대 2장 손에, 나머지 버림
+  | 'me_sacred_branch' // 수호자 비용 중 이동당 나침반1, 버림당 드로우1 획득
+  | 'me_magnetic_ore' // 화살촉1 + 최대 3회 (코인1 → 나침반1)
+  | 'me_guardians_blessing' // 미사용 축복 있으면 보석1, 없으면 화살촉1+축복1 재준비
+  | 'me_stone_calendar' // 기본 캠프 발동 + 패스 시 다음 라운드 +1장 드로우
+  | 'me_stone_feather' // 노트북 위에 드로우1+석판1 보관 (다음 노트북 연구 시 획득)
+  | 'me_scepter_of_karkal' // 화살촉1 OR 손에서 자체 추방 시 유물 무료 획득
+  | 'me_guardian_hatchling' // 나침반2 OR 수호자 있는 I단계 발굴지 발동
+  | 'me_gong_of_awakening' // 코인2 OR 손에서 사용 시 수호자 축복 최대 3개 재준비
+  | 'me_peculiar_egg' // 효과 없음 OR 손에서 자체 추방 시 코인1 + 수호자 극복
+  // === 프로모 1·2 카드 4장 ===
+  | 'promo_saxophone' // 공급처 조수 최대 3명의 실버 효과 사용
+  | 'promo_rat' // 기본 캠프에 배치된 내 일꾼 1명 회수
+  | 'promo_soothsayers_runes' // 덱에서 카드 1장 선택해 효과 복사 후 덱 맨 위
+  | 'promo_alicorn'; // 코인1 지불 → 수호자 극복 (축복 없음)
 
 export interface ArnakCardDef {
   id: string; // 예: item-1, artifact-1, starter-funding, fear
@@ -281,7 +350,22 @@ export interface GuardianDef {
     exile?: number;
   };
   boonTextKo: string;
-  boonType: 'free_exile_draw' | 'free_upgrade' | 'free_exile' | 'travel_plane' | 'travel_ship' | 'travel_car' | 'travel_boot';
+  boonType:
+    | 'free_exile_draw'
+    | 'free_upgrade'
+    | 'free_exile'
+    | 'travel_plane'
+    | 'travel_ship'
+    | 'travel_car'
+    | 'travel_boot'
+    | 'coin_and_boot'
+    | 'discard_for_2_tablets'
+    | 'discard_for_arrowhead'
+    | 'boot_to_2_planes'
+    | 'free_draw'
+    | 'boot_to_arrowhead'
+    | 'free_compass'
+    | 'free_coin';
 }
 
 export interface AssistantDef {
@@ -298,7 +382,19 @@ export interface IdolDef {
   id: string;
   imagePath: string;
   nameKo: string;
-  bonus: 'coin' | 'compass' | 'tablet' | 'exile' | 'upgrade' | 'refresh_assistant';
+  bonus:
+    | 'coin'
+    | 'compass'
+    | 'tablet'
+    | 'exile'
+    | 'upgrade'
+    | 'refresh_assistant'
+    | 'draw'
+    | 'fear_2_tablets'
+    | 'fear_arrowhead'
+    | 'coin_or_compass'
+    | 'overcome_guardian'
+    | 'tablet_2vp';
   textKo: string;
 }
 
@@ -494,6 +590,8 @@ export type PendingChoice =
   | {
       kind: 'pay_boot_for_arrowhead';
       sourceLabel: string;
+      thenTravel?: TravelIcon[];
+      rewardLabelKo?: string;
     }
   | {
       kind: 'move_guardian_and_activate';
@@ -559,6 +657,12 @@ export type PendingChoice =
       kind: 'el_sieve_step';
       remainingSteps: number;
       sourceLabel: string;
+    }
+  | {
+      kind: 'me_leader_choice';
+      leaderId: LeaderId;
+      mode: 'mechanic_wheel' | 'journalist_article';
+      sourceLabel: string;
     };
 
 export interface PlayerState {
@@ -586,12 +690,20 @@ export interface PlayerState {
   exiledCount: number;
   assistants: Array<{ defId: string; gold: boolean; exhausted: boolean }>;
   idolsOnBoard: number; // 개인 보드에 남아 있는 우상 (각 +3VP)
+  idolBonusVp?: number; // 우상 자체 인쇄 추가 점수 (ME 2VP 석판 우상 등)
   idolSlotsUsed: boolean[]; // 4칸 보너스 사용 여부
   overcomeGuardians: Array<{ defId: string; boonUsed: boolean }>;
   allTravelPlaneThisRound: boolean;
   noFearThisRound: boolean;
   putBoughtItemOnTopThisRound?: boolean;
   divineRidersThisRound?: boolean;
+  ignoreFearSiteEffectsThisRound?: boolean;
+  buyExiledArtifactsThisRound?: boolean;
+  guardianBoonAsTabletThisRound?: boolean;
+  extraPassDrawNextRound?: boolean;
+  jewelersLoupeStored?: number;
+  stoneFeatherStored?: number;
+  darkTablets?: number; // 거미 사원 어둠의 석판 보유 수
   floatingTravel: TravelIcon[];
   passed: boolean;
 }
@@ -674,6 +786,10 @@ export interface ArnakGameState {
   lizardTrackGuardianId?: string | null;
   lizardTrackGuardianRevealed?: boolean;
   lizardTrackIdolId?: string | null;
+  treeTrackIdols?: Array<string | null>;
+  waterfallSiteDefId?: string | null;
+  spiderTrackIdolId?: string | null;
+  spiderAltarClaims?: Record<number, number[]>;
   phase: 'playing' | 'round_end' | 'game_over';
   logs: ActionLog[];
   seed: number;
