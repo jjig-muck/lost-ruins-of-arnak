@@ -20,6 +20,15 @@ export type LeaderId =
   | 'journalist'
   | 'mechanic';
 
+export type IdolBonusKind =
+  | 'coin_jewel'
+  | 'arrowhead'
+  | 'tablets'
+  | 'coin_compass'
+  | 'draw'
+  | 'leader_blue'
+  | 'leader_blue_alt';
+
 export interface ExpansionConfig {
   expeditionLeaders: boolean; // 탐험대장 확장 (리더 6명·카드 53장·조수 3·수호자 5·유적지 8·우상 4)
   redMoonStaff: boolean; // 빨간 달 지팡이 (라운드 종료 시 양쪽 2장씩 추방)

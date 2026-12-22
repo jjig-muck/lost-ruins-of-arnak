@@ -48,6 +48,8 @@ import {
   ME_SITES_L1,
   ME_SITES_L2,
   PROMO_CARDS,
+  getLeaderBlueIdolBonuses,
+  getLeaderIdolSlotSpecs,
 } from '../data/expansionMeData';
 import {
   TP_ASSISTANTS,
@@ -3026,10 +3028,10 @@ export function executeUseAssistant(
   return { ok: true, state };
 }
 
-/** ⚡ 무료 행동: 우상 보너스 슬롯 발동 */
+/** ⚡ 무료 행동: 우상 보너스 슬롯 발동 (파란색 슬롯 도달 시 탐험대장 전용 보너스 해금) */
 export function executePlaceIdolBonus(
   prevState: ArnakGameState,
-  bonusKind: 'coin_jewel' | 'arrowhead' | 'tablets' | 'coin_compass' | 'draw',
+  bonusKind: import('../types/arnak').IdolBonusKind,
 ): ActionResult {
   if (prevState.phase !== 'playing' || prevState.pendingChoice) {
     return { ok: false, state: prevState, error: '현재 우상 보너스를 사용할 수 없습니다.' };
@@ -3042,28 +3044,125 @@ export function executePlaceIdolBonus(
   }
   const emptyIdx = player.idolSlotsUsed.findIndex((x) => !x);
   if (emptyIdx === -1) {
-    return { ok: false, state: prevState, error: '우상 슬롯 4칸을 모두 사용했습니다.' };
+    return { ok: false, state: prevState, error: '우상 슬롯을 모두 사용했습니다.' };
   }
-  if (bonusKind === 'coin_jewel' && player.resources.coin < 1) {
+
+  const slotSpecs = getLeaderIdolSlotSpecs(player.leaderId);
+  const currentSlot = slotSpecs[emptyIdx];
+  const isLeaderBlueBonus = bonusKind === 'leader_blue' || bonusKind === 'leader_blue_alt';
+
+  if (isLeaderBlueBonus) {
+    if (!player.leaderId || player.leaderId === 'none') {
+      return { ok: false, state: prevState, error: '탐험대장 전용 파란색 우상 보너스가 없습니다.' };
+    }
+    if (!currentSlot?.isBlue) {
+      return {
+        ok: false,
+        state: prevState,
+        error: '파란색 우상 슬롯에 도달해야 탐험대장 전용 보너스를 선택할 수 있습니다.',
+      };
+    }
+    if (bonusKind === 'leader_blue_alt') {
+      if (player.leaderId !== 'mystic') {
+        return { ok: false, state: prevState, error: '현재 탐험대장은 사용할 수 없는 우상 보너스입니다.' };
+      }
+      if (state.mainActionUsedThisTurn) {
+        return { ok: false, state: prevState, error: '이번 턴 주요 행동을 이미 사용했습니다.' };
+      }
+    }
+  } else if (bonusKind === 'coin_jewel' && player.resources.coin < 1) {
     return { ok: false, state: prevState, error: '보석 교환에는 코인 1개가 필요합니다.' };
   }
 
   player.idolSlotsUsed[emptyIdx] = true;
+
+  // 신비주의자 1번·3번 슬롯 하단 공포 아이콘 반영
+  if (currentSlot?.grantFear) {
+    grantResourceBundle(state, player.index, { fear: 1 }, '신비주의자 우상 슬롯');
+  }
+
+  let detailLabel = '';
   if (bonusKind === 'coin_jewel') {
     player.resources.coin -= 1;
     player.resources.jewel += 1;
+    detailLabel = '코인1 → 보석1';
   } else if (bonusKind === 'arrowhead') {
     player.resources.arrowhead += 1;
+    detailLabel = '화살촉 +1';
   } else if (bonusKind === 'tablets') {
     player.resources.tablet += 2;
+    detailLabel = '석판 +2';
   } else if (bonusKind === 'coin_compass') {
     player.resources.coin += 1;
     player.resources.compass += 1;
+    detailLabel = '코인1+나침반1';
   } else if (bonusKind === 'draw') {
     drawCards(player, 1, state);
+    detailLabel = '카드 1드로우';
+  } else if (isLeaderBlueBonus) {
+    const blueDef = getLeaderBlueIdolBonuses(player.leaderId).find((d) => d.id === bonusKind);
+    detailLabel = blueDef?.labelKo ?? '파란 슬롯 보너스';
+    switch (player.leaderId) {
+      case 'captain':
+        player.resources.compass += 1;
+        player.floatingTravel.push('plane');
+        break;
+      case 'falconer':
+        player.resources.compass += 1;
+        player.leaderState ??= initLeaderState('falconer');
+        if (player.leaderState) {
+          player.leaderState.eagleLevel = Math.min(4, (player.leaderState.eagleLevel ?? 0) + 1);
+        }
+        break;
+      case 'baroness':
+        player.resources.coin += 1;
+        drawCards(player, 1, state);
+        break;
+      case 'mystic':
+        if (bonusKind === 'leader_blue_alt') {
+          state.mainActionUsedThisTurn = true;
+          grantResourceBundle(state, player.index, { exile: 1 }, '신비주의자 의식 우상 슬롯');
+          enqueuePendingChoice(state, {
+            kind: 'el_leader_choice',
+            leaderId: 'mystic',
+            mode: 'mystic_ritual',
+            sourceLabel: '신비주의자 파란 우상 슬롯 (의식)',
+          });
+        } else {
+          player.resources.arrowhead += 1;
+          grantResourceBundle(state, player.index, { exile: 1 }, '신비주의자 파란 우상 슬롯');
+        }
+        break;
+      case 'explorer':
+        player.resources.compass += 1;
+        player.resources.coin += 1;
+        player.floatingTravel.push('boot');
+        break;
+      case 'professor':
+        player.resources.coin += 1;
+        player.resources.compass += 1;
+        grantResourceBundle(state, player.index, { upgrade: 1 }, '교수 파란 우상 슬롯');
+        break;
+      case 'journalist':
+        player.resources.tablet += 2;
+        player.floatingTravel.push('plane');
+        break;
+      case 'mechanic':
+        player.resources.coin += 1;
+        player.resources.compass += 1;
+        executeRotateMechanicWheel(state, player.index, false, '정비공 파란 우상 슬롯');
+        break;
+      default:
+        break;
+    }
   }
 
-  addLog(state, player.index, `⚡ 우상 슬롯 #${emptyIdx + 1} 발동`, 'good');
+  addLog(
+    state,
+    player.index,
+    `${bonusKind === 'leader_blue_alt' ? '주요 행동' : '⚡'} ${currentSlot?.isBlue ? '파란 ' : ''}우상 슬롯 #${emptyIdx + 1} 발동 (${detailLabel})`,
+    'good',
+  );
   return { ok: true, state };
 }
 
@@ -4807,18 +4906,9 @@ export function calculateFinalScores(state: ArnakGameState): PlayerFinalScore[] 
     const bookVp = track[p.bookTier].bookVp;
     const researchVp = glassVp + bookVp;
     const templeVp = p.templeTiles.reduce((s, t) => s + t.vp, 0);
-    const mysticSlotVps = [1, 2, 2, 3, 4];
-    const journalistSlotVps = [2, 3, 4, 0, 0];
+    const slotSpecs = getLeaderIdolSlotSpecs(p.leaderId);
     const emptySlotBonus = p.idolSlotsUsed.reduce(
-      (s, used, idx) =>
-        s +
-        (used
-          ? 0
-          : p.leaderId === 'mystic'
-            ? (mysticSlotVps[idx] ?? idx + 1)
-            : p.leaderId === 'journalist'
-              ? (journalistSlotVps[idx] ?? 0)
-              : idx + 1),
+      (s, used, idx) => s + (used ? 0 : (slotSpecs[idx]?.vp ?? 0)),
       0,
     );
     const journalistArticleVp =

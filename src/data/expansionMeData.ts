@@ -797,3 +797,145 @@ export const ME_IDOLS: IdolDef[] = [
   { id: 'me-idol-7', imagePath: 'expansions/me/idols/CardCustom-eb1fe2.png', nameKo: '수호자 추적 우상', bonus: 'overcome_guardian', textKo: '즉시 수호자 1마리 무료 극복' },
   { id: 'me-idol-8', imagePath: 'expansions/me/idols/CardCustom-eda66d.png', nameKo: '통찰 드로우 우상', bonus: 'draw', textKo: '즉시 카드 1장 드로우' },
 ];
+
+export interface LeaderIdolSlotSpec {
+  vp: number;
+  isBlue: boolean;
+  grantFear?: boolean;
+}
+
+export interface LeaderBlueIdolBonusDef {
+  id: 'leader_blue' | 'leader_blue_alt';
+  labelKo: string;
+  detailKo: string;
+  iconPath: string;
+  isMainAction?: boolean;
+}
+
+/** 탐험대장별 개인 보드 우상 슬롯 규격 (점수·파란색 강화 칸 여부·공포 지급 여부) */
+export function getLeaderIdolSlotSpecs(leaderId?: LeaderId): LeaderIdolSlotSpec[] {
+  switch (leaderId) {
+    case 'mystic':
+      return [
+        { vp: 1, isBlue: false, grantFear: true },
+        { vp: 2, isBlue: false },
+        { vp: 2, isBlue: true, grantFear: true },
+        { vp: 3, isBlue: true },
+        { vp: 4, isBlue: true },
+      ];
+    case 'journalist':
+      return [
+        { vp: 2, isBlue: false },
+        { vp: 3, isBlue: false },
+        { vp: 4, isBlue: true },
+        { vp: 0, isBlue: true },
+        { vp: 0, isBlue: true },
+      ];
+    case 'captain':
+    case 'falconer':
+    case 'baroness':
+    case 'explorer':
+    case 'professor':
+    case 'mechanic':
+      return [
+        { vp: 1, isBlue: false },
+        { vp: 2, isBlue: false },
+        { vp: 3, isBlue: true },
+        { vp: 4, isBlue: true },
+      ];
+    default:
+      return [
+        { vp: 1, isBlue: false },
+        { vp: 2, isBlue: false },
+        { vp: 3, isBlue: false },
+        { vp: 4, isBlue: false },
+      ];
+  }
+}
+
+/** 탐험대장별 파란색 우상 슬롯 전용 보너스 정의 (실존 토큰 PNG만 참조) */
+export function getLeaderBlueIdolBonuses(leaderId?: LeaderId): LeaderBlueIdolBonusDef[] {
+  switch (leaderId) {
+    case 'captain':
+      return [
+        {
+          id: 'leader_blue',
+          labelKo: '나침반1 + 비행기1',
+          detailKo: '⚡ 나침반 +1 · 비행기 이동 +1',
+          iconPath: 'tokens/compass.png',
+        },
+      ];
+    case 'falconer':
+      return [
+        {
+          id: 'leader_blue',
+          labelKo: '나침반1 + 매 전진',
+          detailKo: '⚡ 나침반 +1 · 매 +1단계 전진',
+          iconPath: 'tokens/compass.png',
+        },
+      ];
+    case 'baroness':
+      return [
+        {
+          id: 'leader_blue',
+          labelKo: '코인1 + 1드로우',
+          detailKo: '⚡ 코인 +1 · 카드 1장 드로우',
+          iconPath: 'tokens/coin.png',
+        },
+      ];
+    case 'mystic':
+      return [
+        {
+          id: 'leader_blue',
+          labelKo: '1추방 + 화살촉1',
+          detailKo: '⚡ 카드 1장 추방 · 화살촉 +1',
+          iconPath: 'tokens/arrowhead.png',
+        },
+        {
+          id: 'leader_blue_alt',
+          labelKo: '주요행동: 1추방+의식',
+          detailKo: '주요 행동 · 카드 1장 추방 후 공포 의식 발동',
+          iconPath: 'tokens/fear-token.png',
+          isMainAction: true,
+        },
+      ];
+    case 'explorer':
+      return [
+        {
+          id: 'leader_blue',
+          labelKo: '나침반1+코인1+신발1',
+          detailKo: '⚡ 나침반 +1 · 코인 +1 · 신발 이동 +1',
+          iconPath: 'tokens/compass.png',
+        },
+      ];
+    case 'professor':
+      return [
+        {
+          id: 'leader_blue',
+          labelKo: '코인1+업글+여행가방',
+          detailKo: '⚡ 코인 +1 · 자원 1단계 업그레이드 · 나침반 +1',
+          iconPath: 'tokens/compass.png',
+        },
+      ];
+    case 'journalist':
+      return [
+        {
+          id: 'leader_blue',
+          labelKo: '석판2 + 비행기1',
+          detailKo: '⚡ 석판 +2 · 비행기 이동 +1',
+          iconPath: 'tokens/tablet.png',
+        },
+      ];
+    case 'mechanic':
+      return [
+        {
+          id: 'leader_blue',
+          labelKo: '코인1+나침반1+실버회전',
+          detailKo: '⚡ 코인 +1 · 나침반 +1 · 실버 톱니바퀴 회전',
+          iconPath: 'tokens/compass.png',
+        },
+      ];
+    default:
+      return [];
+  }
+}

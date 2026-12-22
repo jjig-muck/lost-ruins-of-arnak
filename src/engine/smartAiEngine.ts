@@ -5,6 +5,7 @@ import {
   getPersonaWeights,
 } from '../data/aiWeights';
 import { ALL_CARD_DEFS } from '../data/arnakCards';
+import { getLeaderIdolSlotSpecs } from '../data/expansionMeData';
 import {
   ALL_SITE_DEFS,
   GUARDIAN_MAP,
@@ -775,16 +776,28 @@ function generateFreeActions(state: ArnakGameState, playerIndex: number): Candid
     });
   });
 
-  // 4) 우상 보너스 슬롯 (뱀 사원 4단계 전 마지막 상자 우상 1개는 보존 권장, 단 탐색 후보로는 허용)
+  // 4) 우상 보너스 슬롯 (5칸 대장 포함 전체 슬롯 확인, 파란색 슬롯 해금 시 탐험대장 전용 보너스 추가)
   const usedIdols = player.idolSlotsUsed.filter(Boolean).length;
   const crateIdols = player.idolsOnBoard - usedIdols;
-  if (crateIdols > 0 && usedIdols < 4) {
+  const nextSlotIdx = player.idolSlotsUsed.findIndex((x) => !x);
+  if (crateIdols > 0 && nextSlotIdx !== -1) {
     for (const bonus of IDOL_BONUS_OPTIONS) {
       if (bonus === 'coin_jewel' && player.resources.coin < 1) continue;
       actions.push({
         summaryKo: `⚡ 우상 슬롯 보너스`,
         highlightSiteId: null,
         run: (st) => executePlaceIdolBonus(st, bonus),
+      });
+    }
+    if (
+      player.leaderId &&
+      player.leaderId !== 'none' &&
+      getLeaderIdolSlotSpecs(player.leaderId)[nextSlotIdx]?.isBlue
+    ) {
+      actions.push({
+        summaryKo: `⚡ 파란 우상 슬롯 전용 보너스`,
+        highlightSiteId: null,
+        run: (st) => executePlaceIdolBonus(st, 'leader_blue'),
       });
     }
   }

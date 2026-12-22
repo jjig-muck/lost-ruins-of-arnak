@@ -8,12 +8,12 @@ import {
   GUARDIAN_MAP,
   getAssistantDualChoiceLabels,
 } from '../data/arnakTiles';
-import { ALL_LEADER_MAP } from '../data/expansionMeData';
+import { ALL_LEADER_MAP, getLeaderBlueIdolBonuses, getLeaderIdolSlotSpecs } from '../data/expansionMeData';
 import { FALCONER_EAGLE_REWARDS, MYSTIC_RITUALS } from '../engine/expansionElEngine';
 import { JOURNALIST_ARTICLE_REWARDS, MECHANIC_WHEEL_REWARDS } from '../engine/expansionMeEngine';
 import { calculateFinalScores, getActivePlayer, getMaxAssistants } from '../engine/arnakEngine';
 import { evaluateRivalObjective } from '../engine/rivalEngine';
-import type { ArnakGameState, PlayerColor } from '../types/arnak';
+import type { ArnakGameState, IdolBonusKind, PlayerColor } from '../types/arnak';
 import { assetUrl, getLeaderBoardImage, getPlayerBoardImage } from '../utils/assets';
 
 const COLOR_HEX: Record<PlayerColor, string> = {
@@ -32,7 +32,7 @@ interface CampDrawerProps {
   fxOn: boolean;
   onClose: () => void;
   onChangeTab: (t: DrawerTab) => void;
-  onUseIdolBonus: (bonus: 'coin_jewel' | 'arrowhead' | 'tablets' | 'coin_compass' | 'draw') => void;
+  onUseIdolBonus: (bonus: IdolBonusKind) => void;
   onUseAssistant: (idx: number, choice: 'resource' | 'travel') => void;
   onUseGuardianBoon: (idx: number) => void;
   onCallSpecialist?: (stackIdx: number) => void;
@@ -420,31 +420,118 @@ export function CampDrawer({
               )}
 
               {/* 우상 보너스 발동 */}
-              <section className="ak-camp-sec">
-                <div className="ak-sec-head">
-                  <strong>우상 슬롯 보너스 (보유 우상 {availIdols}개 배치 가능)</strong>
-                  <span>빈 슬롯 점수 대신 ⚡보너스 획득</span>
-                </div>
-                {state.boardId === 'snake' && player.glassTier < 4 && availIdols === 1 && (
-                  <small className="ak-warn-inline">
-                    ⚠ 뱀 사원 4단계 돋보기 연구에 미배치 상자 우상 1개가 필요합니다.
-                  </small>
-                )}
-                <div className="ak-idol-bonus-grid">
-                  {IDOL_BONUSES.map((b) => (
-                    <button
-                      key={b.id}
-                      type="button"
-                      className="ak-bonus-btn"
-                      disabled={isAiTurn || availIdols <= 0 || !hasEmptyIdolSlot || (b.id === 'coin_jewel' && player.resources.coin < 1)}
-                      onClick={() => onUseIdolBonus(b.id)}
-                    >
-                      <img src={assetUrl(b.iconPath)} alt="" className="ak-mini-ic" />
-                      <span>{b.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </section>
+              {(() => {
+                const slotSpecs = getLeaderIdolSlotSpecs(player.leaderId);
+                const nextSlotIdx = player.idolSlotsUsed.findIndex((x) => !x);
+                const nextSlotSpec = nextSlotIdx !== -1 ? slotSpecs[nextSlotIdx] : undefined;
+                const blueBonuses = getLeaderBlueIdolBonuses(player.leaderId);
+                const isBlueUnlocked = Boolean(nextSlotSpec?.isBlue);
+                return (
+                  <section className="ak-camp-sec">
+                    <div className="ak-sec-head">
+                      <strong>우상 슬롯 보너스 (보유 우상 {availIdols}개 배치 가능)</strong>
+                      <span>
+                        {nextSlotSpec?.isBlue
+                          ? '🔵 파란 슬롯 차례 — 전용 보너스 선택 가능'
+                          : '빈 슬롯 점수 대신 ⚡보너스 획득'}
+                      </span>
+                    </div>
+                    <div className="ak-idol-progress-strip" aria-label="우상 슬롯 진행 상태">
+                      {slotSpecs.map((spec, idx) => {
+                        const used = Boolean(player.idolSlotsUsed[idx]);
+                        const isNext = idx === nextSlotIdx;
+                        return (
+                          <div
+                            key={idx}
+                            className={[
+                              'ak-idol-slot-chip',
+                              spec.isBlue ? 'is-blue' : 'is-beige',
+                              used ? 'is-used' : '',
+                              isNext ? 'is-next' : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}
+                            title={
+                              used
+                                ? `${idx + 1}번 칸 배치 완료`
+                                : `${idx + 1}번 칸 (${spec.isBlue ? '파란색 전용 가능' : '베이지 기본'}) · +${spec.vp}VP${spec.grantFear ? ' · 공포 1장' : ''}`
+                            }
+                          >
+                            {used ? (
+                              <>
+                                <img src={assetUrl('tokens/idol-back.png')} alt="" className="ak-mini-ic" />
+                                <span>완료</span>
+                              </>
+                            ) : (
+                              <>
+                                <span>{spec.isBlue ? '🔵' : '▫'} +{spec.vp}VP</span>
+                                {spec.grantFear && <small className="ak-slot-fear">💀</small>}
+                              </>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {state.boardId === 'snake' && player.glassTier < 4 && availIdols === 1 && (
+                      <small className="ak-warn-inline">
+                        ⚠ 뱀 사원 4단계 돋보기 연구에 미배치 상자 우상 1개가 필요합니다.
+                      </small>
+                    )}
+                    <div className="ak-idol-bonus-grid">
+                      {IDOL_BONUSES.map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          className="ak-bonus-btn"
+                          disabled={
+                            isAiTurn ||
+                            availIdols <= 0 ||
+                            !hasEmptyIdolSlot ||
+                            (b.id === 'coin_jewel' && player.resources.coin < 1)
+                          }
+                          onClick={() => onUseIdolBonus(b.id)}
+                        >
+                          <img src={assetUrl(b.iconPath)} alt="" className="ak-mini-ic" />
+                          <span>{b.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                    {blueBonuses.length > 0 && (
+                      <div className="ak-blue-bonus-wrap">
+                        <small className="ak-blue-bonus-label">
+                          {isBlueUnlocked && player.leaderId && player.leaderId !== 'none'
+                            ? `🔵 ${ALL_LEADER_MAP[player.leaderId]?.nameKo ?? '탐험대장'} 파란색 슬롯 전용 보너스 해금!`
+                            : `🔒 파란색 슬롯(${slotSpecs.findIndex((s) => s.isBlue) + 1}번 칸~) 도달 시 해금`}
+                        </small>
+                        <div className="ak-idol-bonus-grid">
+                          {blueBonuses.map((bb) => {
+                            const disabled =
+                              isAiTurn ||
+                              availIdols <= 0 ||
+                              !hasEmptyIdolSlot ||
+                              !isBlueUnlocked ||
+                              Boolean(bb.isMainAction && state.mainActionUsedThisTurn);
+                            return (
+                              <button
+                                key={bb.id}
+                                type="button"
+                                className="ak-bonus-btn is-blue-slot"
+                                disabled={disabled}
+                                title={bb.detailKo}
+                                onClick={() => onUseIdolBonus(bb.id)}
+                              >
+                                <img src={assetUrl(bb.iconPath)} alt="" className="ak-mini-ic" />
+                                <span>{bb.labelKo}</span>
+                                {!isBlueUnlocked && <small>🔒</small>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
 
               {/* 내 조수 목록 */}
               <section className="ak-camp-sec">

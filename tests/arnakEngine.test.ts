@@ -55,7 +55,7 @@ import {
   getSiteSlotMeta,
   getTempleTopTier,
 } from '../src/data/arnakTiles';
-import { ALL_LEADER_DEFS } from '../src/data/expansionMeData';
+import { ALL_LEADER_DEFS, getLeaderBlueIdolBonuses, getLeaderIdolSlotSpecs } from '../src/data/expansionMeData';
 import type { TempleBoardId } from '../src/types/arnak';
 import { RESEARCH_SPACE_COORDS } from '../src/data/boardCoords';
 import { evaluateCampaignAchievements, getEffectiveResearchCost, getFloodedBasicSlots } from '../src/data/kutilCampaign';
@@ -2867,6 +2867,136 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.equal(blockedDisc.ok, false, '할인 연구에서 비연결 칸(거미 tier 7 우측 띠) 진입 차단');
     const okDisc = resolvePendingChoice(spDisc, { researchTrack: 'glass', costIndex: 0, discountIndex: 0 });
     assert.equal(okDisc.ok, true, okDisc.error);
+  });
+
+  it('85. 탐험대장 파란색 우상 슬롯 해금 제어 및 기본 탐험가 차단 검증', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    const s = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 8501,
+      playerLeaders: ['captain', 'none'],
+      expansions: exp,
+    });
+    s.players[0].idolsOnBoard = 4;
+    s.players[0].resources = { coin: 5, compass: 0, tablet: 0, arrowhead: 0, jewel: 0 };
+
+    // 1~2번 베이지 슬롯에서는 파란색 전용 보너스 차단
+    assert.equal(executePlaceIdolBonus(s, 'leader_blue').ok, false, '1번 베이지 칸에서 파란 보너스 차단');
+    const r1 = executePlaceIdolBonus(s, 'tablets');
+    assert.equal(r1.ok, true, r1.error);
+    assert.equal(executePlaceIdolBonus(r1.state, 'leader_blue').ok, false, '2번 베이지 칸에서 파란 보너스 차단');
+    const r2 = executePlaceIdolBonus(r1.state, 'arrowhead');
+    assert.equal(r2.ok, true, r2.error);
+
+    // 3번 파란 슬롯 도달 시 선장 전용 보너스(나침반1 + 비행기1) 성공
+    const r3 = executePlaceIdolBonus(r2.state, 'leader_blue');
+    assert.equal(r3.ok, true, r3.error);
+    assert.equal(r3.state.players[0].resources.compass, 1);
+    assert.ok(r3.state.players[0].floatingTravel.includes('plane'));
+
+    // 기본 탐험가(none)는 3번 칸에서도 leader_blue 차단
+    const base = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 8502 });
+    base.players[0].idolsOnBoard = 4;
+    base.players[0].idolSlotsUsed = [true, true, false, false];
+    assert.equal(executePlaceIdolBonus(base, 'leader_blue').ok, false);
+  });
+
+  it('86. 8명 탐험대장 전체 파란색 우상 보너스 효과 및 신비주의자 공포·의식 전수 검증', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    const makeLeaderBlueReady = (leaderId: NonNullable<ReturnType<typeof createInitialGame>['players'][0]['leaderId']>) => {
+      const s = createInitialGame({
+        boardId: 'bird',
+        mode: 'hotseat',
+        playerCount: 2,
+        seed: 8600,
+        playerLeaders: [leaderId, 'none'],
+        expansions: exp,
+      });
+      const p = s.players[0];
+      p.idolsOnBoard = p.idolSlotsUsed.length;
+      p.idolSlotsUsed = p.idolSlotsUsed.map((_, i) => i < 2);
+      p.resources = { coin: 2, compass: 0, tablet: 0, arrowhead: 0, jewel: 0 };
+      return s;
+    };
+
+    // 선장
+    const cap = executePlaceIdolBonus(makeLeaderBlueReady('captain'), 'leader_blue');
+    assert.equal(cap.ok, true, cap.error);
+    assert.equal(cap.state.players[0].resources.compass, 1);
+    assert.ok(cap.state.players[0].floatingTravel.includes('plane'));
+
+    // 매사냥꾼
+    const falSrc = makeLeaderBlueReady('falconer');
+    const eagleBefore = falSrc.players[0].leaderState?.eagleLevel ?? 0;
+    const fal = executePlaceIdolBonus(falSrc, 'leader_blue');
+    assert.equal(fal.ok, true, fal.error);
+    assert.equal(fal.state.players[0].resources.compass, 1);
+    assert.equal(fal.state.players[0].leaderState?.eagleLevel, Math.min(4, eagleBefore + 1));
+
+    // 남작부인
+    const barSrc = makeLeaderBlueReady('baroness');
+    const handBefore = barSrc.players[0].hand.length;
+    const bar = executePlaceIdolBonus(barSrc, 'leader_blue');
+    assert.equal(bar.ok, true, bar.error);
+    assert.equal(bar.state.players[0].resources.coin, 3);
+    assert.equal(bar.state.players[0].hand.length, handBefore + 1);
+
+    // 신비주의자: 1번 칸 공포 + 3번 칸 공포 + leader_blue(추방+화살촉) + 4번 칸 leader_blue_alt(주요 행동 의식)
+    const mys0 = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 8604, playerLeaders: ['mystic', 'none'], expansions: exp });
+    mys0.players[0].idolsOnBoard = 5;
+    const mSlot1 = executePlaceIdolBonus(mys0, 'tablets');
+    assert.equal(mSlot1.ok, true, mSlot1.error);
+    assert.ok(mSlot1.state.players[0].discard.some((c) => c.defId === 'fear') || mSlot1.state.logs.some((l) => l.message.includes('공포')));
+    const mSlot2 = executePlaceIdolBonus(mSlot1.state, 'arrowhead');
+    assert.equal(mSlot2.ok, true, mSlot2.error);
+    const mSlot3 = executePlaceIdolBonus(mSlot2.state, 'leader_blue');
+    assert.equal(mSlot3.ok, true, mSlot3.error);
+    assert.equal(mSlot3.state.players[0].resources.arrowhead, 2);
+    assert.equal(mSlot3.state.pendingChoice?.kind, 'exile_from_hand_or_play');
+    mSlot3.state.pendingChoice = null;
+    mSlot3.state.pendingChoiceQueue = [];
+    const mSlot4 = executePlaceIdolBonus(mSlot3.state, 'leader_blue_alt');
+    assert.equal(mSlot4.ok, true, mSlot4.error);
+    assert.equal(mSlot4.state.mainActionUsedThisTurn, true);
+
+    // 탐험가
+    const expl = executePlaceIdolBonus(makeLeaderBlueReady('explorer'), 'leader_blue');
+    assert.equal(expl.ok, true, expl.error);
+    assert.equal(expl.state.players[0].resources.compass, 1);
+    assert.equal(expl.state.players[0].resources.coin, 3);
+    assert.ok(expl.state.players[0].floatingTravel.includes('boot'));
+
+    // 교수
+    const prof = executePlaceIdolBonus(makeLeaderBlueReady('professor'), 'leader_blue');
+    assert.equal(prof.ok, true, prof.error);
+    assert.equal(prof.state.players[0].resources.coin, 3);
+    assert.equal(prof.state.players[0].resources.compass, 1);
+
+    // 기자 (3·4·5번 칸 모두 파란 슬롯)
+    const jourSrc = makeLeaderBlueReady('journalist');
+    const jSpecs = getLeaderIdolSlotSpecs('journalist');
+    assert.equal(jSpecs.filter((x) => x.isBlue).length, 3);
+    const jour = executePlaceIdolBonus(jourSrc, 'leader_blue');
+    assert.equal(jour.ok, true, jour.error);
+    assert.equal(jour.state.players[0].resources.tablet, 2);
+    assert.ok(jour.state.players[0].floatingTravel.includes('plane'));
+
+    // 정비공 (실버 톱니 회전)
+    const mechSrc = makeLeaderBlueReady('mechanic');
+    const angleBefore = mechSrc.players[0].leaderState?.wheelAngle ?? 0;
+    const mech = executePlaceIdolBonus(mechSrc, 'leader_blue');
+    assert.equal(mech.ok, true, mech.error);
+    assert.equal(mech.state.players[0].leaderState?.wheelAngle, (angleBefore + 1) % 4);
+
+    // 8명 파란 슬롯 아이콘 파일 실제 존재 검증
+    for (const leader of ALL_LEADER_DEFS) {
+      for (const b of getLeaderBlueIdolBonuses(leader.id)) {
+        const abs = path.join(process.cwd(), 'public', 'assets', b.iconPath);
+        assert.ok(fs.existsSync(abs), `${leader.id} 파란 슬롯 아이콘 파일 누락: ${b.iconPath}`);
+      }
+    }
   });
 });
 
