@@ -544,8 +544,12 @@ export function CardTravelModal({
     .map((u) => player.hand.find((c) => c.uid === u))
     .filter((x): x is NonNullable<typeof x> => Boolean(x));
 
-  const discountTravel = mode !== 'overcome' ? (digDiscount?.travelDiscount ?? []) : [];
-  const compassDiscount = mode === 'discover' ? (digDiscount?.compassDiscount ?? 0) : 0;
+  const isBasicOnlyBlocked =
+    mode !== 'overcome' && Boolean(digDiscount?.basicOnly) && site.tier !== 'basic';
+  const discountTravel =
+    mode !== 'overcome' && !isBasicOnlyBlocked ? (digDiscount?.travelDiscount ?? []) : [];
+  const compassDiscount =
+    mode === 'discover' && !isBasicOnlyBlocked ? (digDiscount?.compassDiscount ?? 0) : 0;
   const needCompass =
     mode === 'discover' && slotMeta ? Math.max(0, slotMeta.compassCost - compassDiscount) : 0;
 
@@ -575,6 +579,7 @@ export function CardTravelModal({
 
   const canSubmit =
     !state.mainActionUsedThisTurn &&
+    !isBasicOnlyBlocked &&
     !isOccupiedByOther &&
     hasWorker &&
     hasEnoughCompass &&

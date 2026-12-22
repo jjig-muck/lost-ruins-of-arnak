@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Map, Sparkles, Undo2, X } from 'lucide-react';
 import { ALL_CARD_DEFS } from '../data/arnakCards';
 import {
-  ALL_SITE_DEFS,
   ASSISTANT_MAP,
   GUARDIAN_MAP,
   RESEARCH_BONUS_MAP,
@@ -15,9 +14,21 @@ import {
 } from '../data/arnakTiles';
 import { getEffectiveResearchCost } from '../data/kutilCampaign';
 import { MYSTIC_RITUALS } from '../engine/expansionElEngine';
-import { getActivePlayer } from '../engine/arnakEngine';
-import type { ArnakGameState, ResourceBundle, ResourceKey } from '../types/arnak';
+import {
+  getActivePlayer,
+  getResolvedSiteDef,
+  hasOpenWorkerSlot,
+  isToolboxBlockedCard,
+} from '../engine/arnakEngine';
+import type { ArnakGameState, ResearchCostOption, ResourceBundle, ResourceKey, TravelIcon } from '../types/arnak';
 import { RESOURCE_ICON_MAP, assetUrl } from '../utils/assets';
+
+const TRAVEL_EMOJI_MAP: Record<TravelIcon, string> = {
+  boot: '🥾신발',
+  ship: '⛵배',
+  car: '🚙차',
+  plane: '✈️비행기',
+};
 
 function formatSiteRewardKo(reward: ResourceBundle): string {
   const parts: string[] = [];
@@ -49,6 +60,7 @@ interface ChoiceModalProps {
     cardUids?: string[];
     upgradeDir?: 'tablet_to_arrow' | 'arrow_to_jewel';
     stackIndex?: number;
+    archiveIndex?: number;
     assistantIdx?: number;
     assistantChoice?: 'resource' | 'travel';
     slotId?: string;
@@ -67,6 +79,7 @@ interface ChoiceModalProps {
 export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalProps) {
   const [selectedDiscountIdx, setSelectedDiscountIdx] = useState(0);
   const [selectedExchangeAsstIdx, setSelectedExchangeAsstIdx] = useState(0);
+  const [selectedArchiveIdx, setSelectedArchiveIdx] = useState(0);
   const [selectedFromSlotId, setSelectedFromSlotId] = useState<string>('');
   const [keepCardUids, setKeepCardUids] = useState<string[]>([]);
   const [minimized, setMinimized] = useState(false);
@@ -128,7 +141,7 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
             s.siteDefId !== null &&
             pc.allowedTiers.includes(s.tier) &&
             (!pc.allowedSlotIds || pc.allowedSlotIds.includes(s.slotId)) &&
-            (!pc.mustBeEmpty || s.occupants.length === 0) &&
+            (!pc.mustBeEmpty || (pc.placeWorkerFree ? hasOpenWorkerSlot(s) : s.occupants.length === 0)) &&
             (!pc.mustBeOccupied || s.occupants.length > 0) &&
             (!pc.onlyMyOccupied || s.occupants.includes(player.index)) &&
             (!pc.excludedSlotIds || !pc.excludedSlotIds.includes(s.slotId)),
@@ -146,6 +159,10 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
   const hideSkipButton =
     (pc.kind === 'discard_from_hand' && pc.optional === false) ||
     pc.kind === 'pay_boot_for_arrowhead' ||
+    pc.kind === 'el_pick_first_aid' ||
+    pc.kind === 'army_knife_pick' ||
+    (pc.kind === 'el_exile_market_card' && pc.optional === false) ||
+    (pc.kind === 'research_with_discount' && Boolean(pc.freeBookOnly)) ||
     (pc.kind === 'pick_card_from_list' && pc.step !== 'top_deck') ||
     (pc.kind === 'keep_cards_on_pass' && Boolean(pc.forcedPass)) ||
     (pc.kind === 'activate_site_free' && Boolean(pc.mandatory) && activateTargetsCount > 0) ||
@@ -372,7 +389,7 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
               s.siteDefId !== null &&
               pc.allowedTiers.includes(s.tier) &&
               (!pc.allowedSlotIds || pc.allowedSlotIds.includes(s.slotId)) &&
-              (!pc.mustBeEmpty || s.occupants.length === 0) &&
+              (!pc.mustBeEmpty || (pc.placeWorkerFree ? hasOpenWorkerSlot(s) : s.occupants.length === 0)) &&
               (!pc.mustBeOccupied || s.occupants.length > 0) &&
               (!pc.onlyMyOccupied || s.occupants.includes(player.index)) &&
               (!pc.excludedSlotIds || !pc.excludedSlotIds.includes(s.slotId)),
@@ -381,7 +398,9 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
             <div className="ak-choice-body">
               <p>
                 {pc.placeWorkerFree
-                  ? '탐험가를 무료로 배치해 2회 발동할 기본 캠프를 선택하세요.'
+                  ? (pc.times ?? 1) > 1
+                    ? `탐험가를 무료로 배치해 ${pc.times}회 발동할 기본 캠프를 선택하세요.`
+                    : '탐험가를 무료로 배치해 발동할 기본 캠프를 선택하세요.'
                   : pc.onlyMyOccupied
                     ? '재발동할 내 점유 발굴지를 선택하세요. (II단계는 나침반 2 지불)'
                     : pc.excludedSlotIds && pc.excludedSlotIds.length > 0
@@ -393,7 +412,7 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
               ) : (
                 <div className="ak-choice-list">
                   {targets.map((s) => {
-                    const sDef = ALL_SITE_DEFS[s.siteDefId!];
+                    const sDef = getResolvedSiteDef(state.boardId, s)!;
                     return (
                       <button
                         key={s.slotId}
@@ -431,7 +450,7 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
               s.siteDefId !== null &&
               s.slotId !== activeFromSlotId &&
               pc.allowedTiers.includes(s.tier) &&
-              (!pc.mustBeEmpty || s.occupants.length === 0) &&
+              (!pc.mustBeEmpty || hasOpenWorkerSlot(s)) &&
               (!pc.noGuardian || s.guardianId === null),
           );
           return (
@@ -440,7 +459,7 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
               {myWorkerSites.length > 1 && (
                 <div className="ak-disc-tabs">
                   {myWorkerSites.map((ws) => {
-                    const wDef = ws.siteDefId ? ALL_SITE_DEFS[ws.siteDefId] : null;
+                    const wDef = getResolvedSiteDef(state.boardId, ws);
                     return (
                       <button
                         key={ws.slotId}
@@ -459,7 +478,7 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
               ) : (
                 <div className="ak-choice-list">
                   {targets.map((s) => {
-                    const sDef = ALL_SITE_DEFS[s.siteDefId!];
+                    const sDef = getResolvedSiteDef(state.boardId, s)!;
                     return (
                       <button
                         key={s.slotId}
@@ -527,7 +546,7 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
               ) : (
                 <div className="ak-choice-list">
                   {targets.map((s) => {
-                    const sDef = ALL_SITE_DEFS[s.siteDefId!];
+                    const sDef = getResolvedSiteDef(state.boardId, s)!;
                     return (
                       <button
                         key={s.slotId}
@@ -545,7 +564,7 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
                         )}
                         <div className="ak-csb-meta">
                           <strong>{sDef.nameKo}</strong>
-                          <small>{formatSiteRewardKo(sDef.reward)}</small>
+                          <small>{formatSiteRewardKo(pc.rewardOverride ?? sDef.reward)}</small>
                         </div>
                       </button>
                     );
@@ -571,7 +590,7 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
               </p>
               <div className="ak-choice-list">
                 {myWorkerSites.map((s) => {
-                  const sDef = s.siteDefId ? ALL_SITE_DEFS[s.siteDefId] : null;
+                  const sDef = getResolvedSiteDef(state.boardId, s);
                   return (
                     <button
                       key={s.slotId}
@@ -738,26 +757,41 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
           const bookPosLabel = getResearchSpacePositionLabel(state.boardId, player.bookTier, player.bookSpace);
           const availCrateIdols = Math.max(0, player.idolsOnBoard - player.idolSlotsUsed.filter(Boolean).length);
 
-          const renderDiscountedCost = (cost: Partial<Record<ResourceKey, number>> & { idol?: number }) => {
+          const isGlassLizardBlocked =
+            state.boardId === 'lizard' && Boolean(state.lizardTrackGuardianId) && player.glassTier === 4;
+          const isBookLizardBlocked =
+            state.boardId === 'lizard' && Boolean(state.lizardTrackGuardianId) && player.bookTier === 4;
+
+          const renderDiscountedCost = (cost: ResearchCostOption) => {
             if (pc.freeBookOnly) return '무료!';
-            if (cost.idol) return `🗿 상자 우상 ${cost.idol}`;
             const chips: string[] = [];
+            if (cost.idol) chips.push(`🗿 상자 우상 ${cost.idol}`);
             for (const [k, raw] of Object.entries(cost)) {
-              if (k === 'idol' || !raw) continue;
-              const req = Math.max(0, raw - (activeDiscount[k as ResourceKey] ?? 0));
-              if (req > 0) chips.push(`${RESOURCE_ICON_MAP[k as ResourceKey].labelKo} ${req}`);
+              if (k === 'idol' || k === 'travel' || k === 'discard' || k === 'exile' || k === 'fear' || !raw) continue;
+              const req = Math.max(0, (raw as number) - (activeDiscount[k as ResourceKey] ?? 0));
+              if (req > 0 && RESOURCE_ICON_MAP[k as ResourceKey]) {
+                chips.push(`${RESOURCE_ICON_MAP[k as ResourceKey].labelKo} ${req}`);
+              }
             }
+            if (cost.travel && cost.travel.length > 0) {
+              chips.push(cost.travel.map((t) => TRAVEL_EMOJI_MAP[t] ?? t).join(' '));
+            }
+            if (cost.discard) chips.push(`🃏버림 ${cost.discard}`);
+            if (cost.exile) chips.push(`🔥추방 ${cost.exile}`);
+            if (cost.fear) chips.push(`😱공포 ${cost.fear}`);
             return chips.length > 0 ? chips.join(' + ') : '무료!';
           };
 
-          const canAffordDiscounted = (cost: Partial<Record<ResourceKey, number>> & { idol?: number }) => {
+          const canAffordDiscounted = (cost: ResearchCostOption) => {
             if (pc.freeBookOnly) return true;
-            if (cost.idol) return availCrateIdols >= cost.idol;
+            if (cost.idol && availCrateIdols < cost.idol) return false;
             for (const [k, raw] of Object.entries(cost)) {
-              if (k === 'idol' || !raw) continue;
-              const req = Math.max(0, raw - (activeDiscount[k as ResourceKey] ?? 0));
+              if (k === 'idol' || k === 'travel' || k === 'discard' || k === 'exile' || k === 'fear' || !raw) continue;
+              const req = Math.max(0, (raw as number) - (activeDiscount[k as ResourceKey] ?? 0));
               if (player.resources[k as ResourceKey] < req) return false;
             }
+            if (cost.discard && player.hand.length < cost.discard) return false;
+            if (cost.exile && player.hand.length + player.playArea.length < cost.exile) return false;
             return true;
           };
 
@@ -818,17 +852,19 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
                           const meta = getResearchCostOptionMeta(state.boardId, 'glass', player.glassTier, player.glassSpace, idx);
                           if (!meta.valid || !meta.allowedForTrack) return null;
                           const c = getEffectiveResearchCost(state, nextGlass.tier, raw);
-                          const connected = meta.connected;
+                          const connected = meta.connected && !isGlassLizardBlocked;
                           const affordable = canAffordDiscounted(c);
                           const posLabel = meta.labelKo ?? '';
                           const bonusHint = connected ? getDiscountSpaceBonusHint(nextGlass.tier, meta.targetSpaceIdx, true) : null;
-                          const reasonHint = !connected
-                            ? ' (경로 미연결)'
-                            : !affordable
-                              ? c.idol && availCrateIdols < c.idol
-                                ? ' (상자 우상 부족)'
-                                : ' (자원 부족)'
-                              : '';
+                          const reasonHint = isGlassLizardBlocked
+                            ? ' (도마뱀 수호자 차단)'
+                            : !connected
+                              ? ' (경로 미연결)'
+                              : !affordable
+                                ? c.idol && availCrateIdols < c.idol
+                                  ? ' (상자 우상 부족)'
+                                  : ' (자원 부족)'
+                                : '';
                           return (
                             <button
                               key={idx}
@@ -873,17 +909,19 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
                         const meta = getResearchCostOptionMeta(state.boardId, 'book', player.bookTier, player.bookSpace, idx);
                         if (!meta.valid || !meta.allowedForTrack) return null;
                         const c = getEffectiveResearchCost(state, nextBook.tier, raw);
-                        const connected = meta.connected;
+                        const connected = meta.connected && !isBookLizardBlocked;
                         const affordable = canAffordDiscounted(c);
                         const posLabel = meta.labelKo ?? '';
                         const bonusHint = connected ? getDiscountSpaceBonusHint(nextBook.tier, meta.targetSpaceIdx, false) : null;
-                        const reasonHint = !connected
-                          ? ' (경로 미연결)'
-                          : !affordable
-                            ? c.idol && availCrateIdols < c.idol
-                              ? ' (상자 우상 부족)'
-                              : ' (자원 부족)'
-                            : '';
+                        const reasonHint = isBookLizardBlocked
+                          ? ' (도마뱀 수호자 차단)'
+                          : !connected
+                            ? ' (경로 미연결)'
+                            : !affordable
+                              ? c.idol && availCrateIdols < c.idol
+                                ? ' (상자 우상 부족)'
+                                : ' (자원 부족)'
+                              : '';
                         return (
                           <button
                             key={idx}
@@ -1339,16 +1377,18 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
                 if (!mc) return null;
                 const mDef = ALL_CARD_DEFS[mc.defId];
                 if (mDef?.kind !== 'item') return null;
+                const blocked = isToolboxBlockedCard(mDef);
                 return (
                   <button
                     key={mc.uid}
                     type="button"
                     className="ak-choice-card-btn"
+                    disabled={blocked}
                     onClick={() => onResolve({ marketIndex: idx })}
                   >
                     <img src={assetUrl(mDef.imagePath)} alt={mDef.nameKo} />
                     <strong>{mDef.nameKo}</strong>
-                    <small>{mDef.effectTextKo}</small>
+                    <small>{blocked ? '복사 불가 (자체 추방/공구함)' : mDef.effectTextKo}</small>
                   </button>
                 );
               })}
@@ -1481,23 +1521,65 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
           </div>
         )}
 
-        {pc.kind === 'el_swap_archive_artifact' && (
+        {pc.kind === 'el_swap_archive_artifact' && (() => {
+          const archive = player.leaderState?.archiveArtifacts ?? [];
+          const safeArchiveIdx = Math.min(selectedArchiveIdx, Math.max(0, archive.length - 1));
+          return (
+            <div className="ak-choice-body">
+              <p>교체할 개인 서고 유물과 시장 유물을 선택하세요.</p>
+              {archive.length > 1 && (
+                <div className="ak-disc-tabs">
+                  {archive.map((ac, aIdx) => (
+                    <button
+                      key={ac.uid}
+                      type="button"
+                      className={`ak-btn ${safeArchiveIdx === aIdx ? 'ak-btn-gold' : 'ak-btn-ghost'} ak-xs-btn`}
+                      onClick={() => setSelectedArchiveIdx(aIdx)}
+                    >
+                      서고: {ALL_CARD_DEFS[ac.defId]?.nameKo ?? `유물 ${aIdx + 1}`}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="ak-choice-grid">
+                {state.market.map((mc, idx) => {
+                  if (!mc || ALL_CARD_DEFS[mc.defId]?.kind !== 'artifact') return null;
+                  const mDef = ALL_CARD_DEFS[mc.defId];
+                  return (
+                    <button
+                      key={mc.uid}
+                      type="button"
+                      className="ak-choice-card-btn"
+                      onClick={() => onResolve({ marketIndex: idx, archiveIndex: safeArchiveIdx })}
+                    >
+                      <img src={assetUrl(mDef.imagePath)} alt={mDef.nameKo} />
+                      <strong>{mDef.nameKo}</strong>
+                      <small>서고 유물과 교체</small>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+
+        {pc.kind === 'promo_copy_deck_card' && (
           <div className="ak-choice-body">
-            <p>개인 서고 첫 번째 유물과 교체할 시장의 유물을 선택하세요.</p>
+            <p>[{pc.sourceLabel}] 효과를 복사하고 덱 맨 위에 놓을 카드를 선택하세요.</p>
             <div className="ak-choice-grid">
-              {state.market.map((mc, idx) => {
-                if (!mc || ALL_CARD_DEFS[mc.defId]?.kind !== 'artifact') return null;
-                const mDef = ALL_CARD_DEFS[mc.defId];
+              {player.deck.map((dc) => {
+                const cDef = ALL_CARD_DEFS[dc.defId];
+                if (!cDef || cDef.kind === 'fear' || cDef.effectCode === 'promo_soothsayers_runes') return null;
                 return (
                   <button
-                    key={mc.uid}
+                    key={dc.uid}
                     type="button"
                     className="ak-choice-card-btn"
-                    onClick={() => onResolve({ marketIndex: idx, stackIndex: 0 })}
+                    onClick={() => onResolve({ cardUid: dc.uid })}
                   >
-                    <img src={assetUrl(mDef.imagePath)} alt={mDef.nameKo} />
-                    <strong>{mDef.nameKo}</strong>
-                    <small>서고 유물과 교체</small>
+                    <img src={assetUrl(cDef.imagePath)} alt={cDef.nameKo} />
+                    <strong>{cDef.nameKo}</strong>
+                    <small>{cDef.effectTextKo}</small>
                   </button>
                 );
               })}

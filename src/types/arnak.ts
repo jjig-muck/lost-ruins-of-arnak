@@ -44,6 +44,7 @@ export interface LeaderState {
   eagleCalledThisRound?: boolean;
   // 남작부인
   specialDeliveryAvailable?: boolean;
+  specialDeliveryUsedThisRound?: boolean;
   incomeCollectedRounds?: number[];
   // 신비주의자
   ritualFearPile?: number;
@@ -565,6 +566,7 @@ export type PendingChoice =
       requireUnoccupiedByOthers: boolean;
       requireMyOccupied?: boolean;
       mandatory?: boolean;
+      noBoon?: boolean;
       sourceLabel: string;
     }
   | {
@@ -613,6 +615,7 @@ export type PendingChoice =
       kind: 'choose_binary_option';
       titleKo: string;
       options: Array<{ id: string; labelKo: string }>;
+      sourceCardUid?: string;
       sourceLabel: string;
     }
   | {
@@ -635,6 +638,7 @@ export type PendingChoice =
     }
   | {
       kind: 'move_guardian_and_activate';
+      rewardOverride?: ResourceBundle;
       sourceLabel: string;
     }
   | {
@@ -707,6 +711,10 @@ export type PendingChoice =
       kind: 'tree_pedestal_pick';
       tier: 3 | 5;
       sourceLabel: string;
+    }
+  | {
+      kind: 'promo_copy_deck_card';
+      sourceLabel: string;
     };
 
 export interface PlayerState {
@@ -736,7 +744,7 @@ export interface PlayerState {
   idolsOnBoard: number; // 개인 보드에 남아 있는 우상 (각 +3VP)
   idolBonusVp?: number; // 우상 자체 인쇄 추가 점수 (ME 2VP 석판 우상 등)
   idolSlotsUsed: boolean[]; // 4칸 보너스 사용 여부
-  overcomeGuardians: Array<{ defId: string; boonUsed: boolean }>;
+  overcomeGuardians: Array<{ defId: string; boonUsed: boolean; noBoon?: boolean }>;
   allTravelPlaneThisRound: boolean;
   noFearThisRound: boolean;
   putBoughtItemOnTopThisRound?: boolean;

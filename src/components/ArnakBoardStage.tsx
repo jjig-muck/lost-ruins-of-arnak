@@ -511,6 +511,8 @@ export function ArnakBoardStage({
               state.pendingDigDiscount !== null ||
               state.pendingChoice?.kind === 'activate_site_free' ||
               state.pendingChoice?.kind === 'relocate_worker' ||
+              state.pendingChoice?.kind === 'recall_worker' ||
+              state.pendingChoice?.kind === 'move_guardian_and_activate' ||
               (state.pendingChoice?.kind === 'overcome_guardian_free' && site.guardianId !== null);
 
             const hasRivalWorker = site.occupants.includes(-1);

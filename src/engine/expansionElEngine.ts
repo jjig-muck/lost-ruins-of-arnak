@@ -54,7 +54,7 @@ export function initLeaderState(leaderId: LeaderId): LeaderState | undefined {
     case 'falconer':
       return { eagleLevel: 1, eagleCalledThisRound: false };
     case 'baroness':
-      return { specialDeliveryAvailable: true, incomeCollectedRounds: [] };
+      return { specialDeliveryAvailable: true, specialDeliveryUsedThisRound: false, incomeCollectedRounds: [] };
     case 'mystic':
       return { ritualFearPile: 0, whispersAppliedRound: 1 };
     case 'explorer':
@@ -157,6 +157,7 @@ export function applyLeaderRoundStartTriggers(state: ArnakGameState): void {
       appendElLog(state, p.index, `[매사냥꾼] 매가 ${ls.eagleLevel}단계로 정찰 전진했습니다!`, 'good');
     } else if (p.leaderId === 'baroness') {
       ls.specialDeliveryAvailable = true;
+      ls.specialDeliveryUsedThisRound = false;
       // 특급 배달 카드가 손패에 없으면 덱/버림더미에서 손으로 복귀
       if (!p.hand.some((c) => c.defId === 'el-1019')) {
         const fromDiscard = p.discard.findIndex((c) => c.defId === 'el-1019');
@@ -331,6 +332,7 @@ export function applyLizardGuardianRoundEndPenalty(state: ArnakGameState): void 
   if (state.boardId !== 'lizard' || !state.lizardTrackGuardianId) return;
   const gName = GUARDIAN_MAP[state.lizardTrackGuardianId]?.nameKo ?? '도마뱀 사원 수호자';
   for (const p of state.players) {
+    if (p.noFearThisRound) continue;
     let tokensAt4 = 0;
     if (p.glassTier === 4) tokensAt4 += 1;
     if (p.bookTier === 4) tokensAt4 += 1;
@@ -363,7 +365,9 @@ export function applyElCardEffect(
     grantBundle: (s: ArnakGameState, pIdx: number, bundle: Record<string, unknown>, label: string) => void;
     enqueue: (s: ArnakGameState, choice: PendingChoice) => void;
     getMaxAssistants: (s: ArnakGameState) => number;
+    hasOpenWorkerSlot?: (site: ArnakGameState['boardSites'][string]) => boolean;
   },
+  fromMarketBuy = false,
 ): boolean {
   const player = state.players[playerIndex];
   const ls = player.leaderState;
@@ -387,6 +391,7 @@ export function applyElCardEffect(
         compassDiscount: 0,
         sourceLabel: def.nameKo,
       };
+      state.mainActionUsedThisTurn = false;
       return true;
     case 'el_sieve':
       player.resources.coin += 1;
@@ -509,15 +514,28 @@ export function applyElCardEffect(
     case 'el_airship':
       player.resources.compass += 2;
       return true;
-    case 'el_hammock':
-      helpers.enqueue(state, {
-        kind: 'relocate_worker',
-        fromAllowedTiers: ['level1'],
-        allowedTiers: ['basic'],
-        mustBeEmpty: true,
-        sourceLabel: def.nameKo,
-      });
+    case 'el_hammock': {
+      const canOpen = (s: ArnakGameState['boardSites'][string]) =>
+        helpers.hasOpenWorkerSlot ? helpers.hasOpenWorkerSlot(s) : s.occupants.length < (s.maxOccupants ?? 1);
+      const hasL1Worker = Object.values(state.boardSites).some(
+        (s) => s.tier === 'level1' && s.occupants.includes(playerIndex),
+      );
+      const hasBasicDest = Object.values(state.boardSites).some(
+        (s) => s.tier === 'basic' && s.siteDefId !== null && canOpen(s),
+      );
+      if (hasL1Worker && hasBasicDest) {
+        helpers.enqueue(state, {
+          kind: 'relocate_worker',
+          fromAllowedTiers: ['level1'],
+          allowedTiers: ['basic'],
+          mustBeEmpty: true,
+          sourceLabel: def.nameKo,
+        });
+      } else {
+        appendElLog(state, playerIndex, `[${def.nameKo}] 이동할 탐험가 또는 빈 기본 캠프 슬롯이 없습니다.`, 'warn');
+      }
       return true;
+    }
     case 'el_army_belt':
       helpers.enqueue(state, {
         kind: 'el_army_belt_pick',
@@ -559,7 +577,9 @@ export function applyElCardEffect(
       return true;
     case 'el_friendship_medallion': {
       const hasSilver = player.assistants.some((a) => !a.gold);
-      const canHire = player.assistants.length < helpers.getMaxAssistants(state);
+      const canHire =
+        player.assistants.length < helpers.getMaxAssistants(state) &&
+        state.assistantStacks.some((st) => st.length > 0);
       // 원작: 서로 다른 조수 1명 고용 + 1명 업그레이드 (기존 실버 조수 먼저 업그레이드 후 신규 고용)
       if (hasSilver) {
         helpers.enqueue(state, { kind: 'upgrade_assistant', sourceLabel: def.nameKo });
@@ -574,7 +594,7 @@ export function applyElCardEffect(
     }
     case 'el_guardians_lute': {
       helpers.drawCards(player, 1, state);
-      const usedGuard = player.overcomeGuardians.find((g) => g.boonUsed);
+      const usedGuard = player.overcomeGuardians.find((g) => !g.noBoon && g.boonUsed);
       if (usedGuard) {
         usedGuard.boonUsed = false;
         appendElLog(
@@ -589,7 +609,7 @@ export function applyElCardEffect(
       return true;
     }
     case 'el_cursed_idol':
-      player.discard.push({ uid: `fear-cursed-${state.logs.length}`, defId: 'fear' });
+      player.playArea.push({ uid: `fear-cursed-${state.logs.length}`, defId: 'fear' });
       helpers.enqueue(state, {
         kind: 'el_use_idol_effect_card',
         sourceLabel: def.nameKo,
@@ -615,7 +635,13 @@ export function applyElCardEffect(
           count: 1,
           optional: true,
           sourceLabel: def.nameKo,
-          thenReward: { coin: 1, exile: 1 },
+          thenReward: { coin: 1 },
+          thenPendingChoice: {
+            kind: 'exile_from_hand_or_play',
+            count: 1,
+            excludeCardUid: card.uid,
+            sourceLabel: def.nameKo,
+          },
         });
       }
       return true;
@@ -649,25 +675,50 @@ export function applyElCardEffect(
         appendElLog(state, playerIndex, `[${def.nameKo}] 보석 1개가 필요합니다.`, 'warn');
       }
       return true;
-    case 'el_pathfinders_hat':
-      helpers.enqueue(state, {
-        kind: 'relocate_worker',
-        fromAllowedTiers: ['basic'],
-        allowedTiers: ['basic'],
-        mustBeEmpty: true,
-        sourceLabel: def.nameKo,
-      });
+    case 'el_pathfinders_hat': {
+      const canOpen = (s: ArnakGameState['boardSites'][string]) =>
+        helpers.hasOpenWorkerSlot ? helpers.hasOpenWorkerSlot(s) : s.occupants.length < (s.maxOccupants ?? 1);
+      const myBasics = Object.values(state.boardSites).filter(
+        (s) => s.tier === 'basic' && s.occupants.includes(playerIndex),
+      );
+      const hasDest =
+        myBasics.length > 0 &&
+        Object.values(state.boardSites).some(
+          (s) =>
+            s.tier === 'basic' &&
+            s.siteDefId !== null &&
+            canOpen(s) &&
+            (myBasics.length > 1 || s.slotId !== myBasics[0].slotId),
+        );
+      if (myBasics.length > 0 && hasDest) {
+        helpers.enqueue(state, {
+          kind: 'relocate_worker',
+          fromAllowedTiers: ['basic'],
+          allowedTiers: ['basic'],
+          mustBeEmpty: true,
+          sourceLabel: def.nameKo,
+        });
+      } else {
+        appendElLog(state, playerIndex, `[${def.nameKo}] 이동할 기본 캠프 탐험가 또는 빈 기본 캠프 슬롯이 없습니다.`, 'warn');
+      }
       return true;
+    }
     case 'el_ruby_candleholder':
-      helpers.enqueue(state, {
-        kind: 'choose_binary_option',
-        titleKo: `${def.nameKo} 선택`,
-        options: [
-          { id: 'ruby_exile_coin', labelKo: '카드 1장 추방 + 코인 1개' },
-          { id: 'ruby_self_jewel', labelKo: '이 카드 자체 추방 → 보석 1개' },
-        ],
-        sourceLabel: def.nameKo,
-      });
+      if (!fromMarketBuy && player.playArea.some((c) => c.uid === card.uid)) {
+        helpers.enqueue(state, {
+          kind: 'choose_binary_option',
+          titleKo: `${def.nameKo} 선택`,
+          options: [
+            { id: 'ruby_exile_coin', labelKo: '카드 1장 추방 + 코인 1개' },
+            { id: 'ruby_self_jewel', labelKo: '이 카드 자체 추방 → 보석 1개' },
+          ],
+          sourceCardUid: card.uid,
+          sourceLabel: def.nameKo,
+        });
+      } else {
+        player.resources.coin += 1;
+        helpers.openExileExcluding(state, playerIndex, def.nameKo, card.uid);
+      }
       return true;
     // 시작 카드들
     case 'el_start_falconry':
@@ -767,8 +818,11 @@ export function applyElCardEffect(
         options: [
           { id: 'mys_base', labelKo: def.effectCode === 'el_start_meditation' ? '⚡ 코인 +1' : '⚡ 나침반 +1' },
           { id: 'mys_exile', labelKo: '⚡ 카드 1장 추방' },
-          { id: 'mys_ritual', labelKo: '자체 추방 → 의식 발동' },
+          ...((player.leaderState?.ritualFearPile ?? 0) >= 2
+            ? [{ id: 'mys_ritual', labelKo: '자체 추방 → 의식 발동' }]
+            : []),
         ],
+        sourceCardUid: card.uid,
         sourceLabel: def.nameKo,
       });
       return true;
@@ -778,8 +832,11 @@ export function applyElCardEffect(
         titleKo: `${def.nameKo} 선택`,
         options: [
           { id: 'mys_compass', labelKo: '⚡ 나침반 +1' },
-          { id: 'mys_ritual', labelKo: '자체 추방 → 의식 발동' },
+          ...((player.leaderState?.ritualFearPile ?? 0) >= 2
+            ? [{ id: 'mys_ritual', labelKo: '자체 추방 → 의식 발동' }]
+            : []),
         ],
+        sourceCardUid: card.uid,
         sourceLabel: def.nameKo,
       });
       return true;
@@ -790,8 +847,11 @@ export function applyElCardEffect(
         options: [
           { id: 'mys_coin', labelKo: '⚡ 코인 +1' },
           { id: 'mys_draw', labelKo: '⚡ 카드 1장 드로우' },
-          { id: 'mys_ritual', labelKo: '자체 추방 → 의식 발동' },
+          ...((player.leaderState?.ritualFearPile ?? 0) >= 2
+            ? [{ id: 'mys_ritual', labelKo: '자체 추방 → 의식 발동' }]
+            : []),
         ],
+        sourceCardUid: card.uid,
         sourceLabel: def.nameKo,
       });
       return true;
@@ -819,6 +879,10 @@ export function applyElCardEffect(
       return true;
     }
     case 'el_start_special_delivery':
+      if (player.leaderState?.specialDeliveryUsedThisRound) {
+        appendElLog(state, playerIndex, '[남작부인] 특급 배달은 이번 라운드에 이미 사용했습니다.', 'warn');
+        return true;
+      }
       if (player.leaderState) player.leaderState.specialDeliveryAvailable = true;
       appendElLog(state, playerIndex, '[남작부인] 특급 배달 활성화! 다음 구매 도구가 즉시 손으로 들어옵니다.', 'good');
       return true;

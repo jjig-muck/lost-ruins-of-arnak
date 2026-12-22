@@ -314,8 +314,22 @@ export function App() {
       gameState.pendingChoice?.kind === 'activate_site_free' ||
       gameState.pendingChoice?.kind === 'relocate_worker' ||
       gameState.pendingChoice?.kind === 'recall_worker' ||
+      gameState.pendingChoice?.kind === 'move_guardian_and_activate' ||
       gameState.pendingChoice?.kind === 'overcome_guardian_free'
     ) {
+      if (gameState.pendingChoice.kind === 'relocate_worker') {
+        const pc = gameState.pendingChoice;
+        const activePlayer = getActivePlayer(gameState);
+        const fromSites = Object.values(gameState.boardSites).filter(
+          (s) =>
+            s.occupants.includes(activePlayer.index) &&
+            (!pc.fromAllowedTiers || pc.fromAllowedTiers.includes(s.tier)),
+        );
+        if (fromSites.length > 1) {
+          showToast('출발할 탐험가가 여러 명입니다. 선택 창에서 출발 위치를 먼저 고르세요.');
+          return;
+        }
+      }
       const res = resolvePendingChoice(gameState, { slotId: site.slotId });
       if (!res.ok) showToast(res.error ?? '해당 위치를 선택할 수 없습니다.');
       else {

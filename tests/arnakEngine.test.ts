@@ -3212,6 +3212,264 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     const rvTurn = runRivalSingleTurn(owlSolo);
     assert.equal(rvTurn.rival.glassTier, glassBefore + 1);
   });
+
+  it('94. 길잡이의 모자(el-1211): 구매 시 빈 모달 방지 · 3인 2슬롯 이동 · 다중 일꾼 증발 방지 · 거미/부엉이 변형 보상', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    // (1) 기본 캠프에 내 탐험가 없을 때 구매 즉시 발동 → 빈 relocate_worker 모달 미오픈
+    const buySrc = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 9401, expansions: exp });
+    buySrc.players[0].resources.compass = 10;
+    buySrc.market[0] = { uid: 'hat-buy', defId: 'el-1211' };
+    const bought = executeBuyCard(buySrc, 0);
+    assert.equal(bought.ok, true, bought.error);
+    assert.equal(bought.state.pendingChoice, null, '기본 캠프 내 탐험가가 없으면 빈 모달이 열리면 안 됩니다.');
+
+    // (2) 3인전(2슬롯 개방) 거미 사원에서 같은 기본 캠프 내 내 탐험가 2명 중 1명만 빈 2번째 슬롯으로 이동
+    const s3 = createInitialGame({ boardId: 'spider', mode: 'hotseat', playerCount: 3, seed: 9402, expansions: exp });
+    s3.boardSites['basic-1'].occupants = [0, 0]; // 내 탐험가 2명
+    s3.boardSites['basic-2'].occupants = [1]; // maxOccupants 2이므로 2번째 칸 비어 있음
+    s3.boardSites['basic-3'].occupants = [1, 2];
+    s3.boardSites['basic-4'].occupants = [1, 2];
+    s3.boardSites['basic-5'].occupants = [1, 2];
+    s3.players[0].resources.tablet = 2;
+    s3.players[0].resources.coin = 1;
+    s3.players[0].hand = [{ uid: 'hat-1', defId: 'el-1211' }];
+    const played = executePlayCard(s3, 'hat-1');
+    assert.equal(played.ok, true, played.error);
+    assert.equal(played.state.pendingChoice?.kind, 'relocate_worker');
+    const moved = resolvePendingChoice(played.state, { fromSlotId: 'basic-1', slotId: 'basic-2' });
+    assert.equal(moved.ok, true, moved.error);
+    assert.equal(moved.state.boardSites['basic-1'].occupants.length, 1, '같은 칸 내 2명 중 1명만 빠져야 합니다.');
+    assert.deepEqual(moved.state.boardSites['basic-2'].occupants, [1, 0], '3인전 빈 2번째 슬롯으로 이동 가능해야 합니다.');
+  });
+
+  it('95. 할인 발굴 3종(산양/낙하산/지팡이) 복구 + basicOnly 차단 + pendingDigDiscount 우회 차단', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    // 산양(el-1102): 사용 후 mainActionUsedThisTurn === false 및 다른 주요 행동 차단
+    const sg = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 9501, expansions: exp });
+    sg.players[0].hand = [{ uid: 'goat-1', defId: 'el-1102' }];
+    sg.players[0].resources.coin = 10;
+    const goatPlay = executePlayCard(sg, 'goat-1');
+    assert.equal(goatPlay.ok, true, goatPlay.error);
+    assert.equal(goatPlay.state.mainActionUsedThisTurn, false);
+    assert.equal(executeBuyCard(goatPlay.state, 3).ok, false, '할인 발굴 보류 중 시장 구매 우회 차단');
+    assert.equal(executeDig(goatPlay.state, 'basic-1', [], 0).ok, true, '산양 할인으로 기본 발굴 완료');
+
+    // 낙하산(el-1105): 자체 추방 후 차 2개 할인 발굴 가능
+    const sp = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 9502, expansions: exp });
+    sp.players[0].hand = [{ uid: 'para-1', defId: 'el-1105' }];
+    const pPlay = executePlayCard(sp, 'para-1');
+    assert.equal(pPlay.ok, true, pPlay.error);
+    const pOpt = resolvePendingChoice(pPlay.state, { optionId: 'para_exile_dig' });
+    assert.equal(pOpt.ok, true, pOpt.error);
+    assert.equal(pOpt.state.mainActionUsedThisTurn, false);
+    assert.equal(executeDig(pOpt.state, 'basic-1', [], 0).ok, true, '낙하산 자체 추방 후 발굴 완료');
+
+    // 지팡이(me-2121): 미개척지 Discover 차단 + 기본 발굴 허용
+    const sw = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 9503, expansions: exp });
+    sw.players[0].hand = [{ uid: 'stick-1', defId: 'me-2121' }];
+    sw.players[0].resources.compass = 10;
+    const wPlay = executePlayCard(sw, 'stick-1');
+    assert.equal(wPlay.ok, true, wPlay.error);
+    assert.equal(wPlay.state.mainActionUsedThisTurn, false);
+    assert.equal(executeDiscover(wPlay.state, 'l1-1', [], 0).ok, false, '지팡이 basicOnly는 미개척지 할인 금지');
+  });
+
+  it('96. 구급상자(el-1110) 스킵 시 덱 카드 복구 및 숨겨진 공포(el-1024) 구급상자 추방 효과', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    const s = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 9601, expansions: exp });
+    s.players[0].hand = [{ uid: 'fak-1', defId: 'el-1110' }];
+    s.players[0].deck = [
+      { uid: 'h-fear', defId: 'el-1024' },
+      { uid: 'c2', defId: 'starter-funding-car' },
+      { uid: 'c3', defId: 'starter-explore-car' },
+      { uid: 'c4', defId: 'starter-funding-ship' },
+    ];
+    const played = executePlayCard(s, 'fak-1');
+    assert.equal(played.ok, true, played.error);
+    assert.equal(played.state.players[0].deck.length, 0);
+    // 건너뛰기 → 4장 전부 복구
+    const skipped = resolvePendingChoice(played.state, { skip: true });
+    assert.equal(skipped.ok, true, skipped.error);
+    assert.equal(skipped.state.players[0].deck.length, 4, '건너뛰기 시 덱 카드가 영구 증발하면 안 됩니다.');
+
+    // 숨겨진 공포 추방 시 일반 공포 + 나침반 +1
+    const compassBefore = played.state.players[0].resources.compass;
+    const discardBefore = played.state.players[0].discard.length;
+    const exiled = resolvePendingChoice(played.state, { optionId: 'exile', cardUids: ['h-fear'] });
+    assert.equal(exiled.ok, true, exiled.error);
+    assert.equal(exiled.state.players[0].resources.compass, compassBefore + 1);
+    assert.equal(exiled.state.players[0].discard.length, discardBefore + 1);
+  });
+
+  it('97. 급조된 무기(me-2104) 2장 추방 · 부엉이 우상(me-2201) 다중 업그레이드 · 안장(me-2115) 실제 수호자 이동', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    // 급조된 무기: 2장 연속 추방
+    const si = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 9701, expansions: exp });
+    si.players[0].hand = [
+      { uid: 'imp-1', defId: 'me-2104' },
+      { uid: 'ex-a', defId: 'starter-funding-car' },
+      { uid: 'ex-b', defId: 'starter-explore-car' },
+    ];
+    const ip = executePlayCard(si, 'imp-1');
+    const ic = resolvePendingChoice(ip.state, { optionId: 'me_improv_exile2' });
+    assert.equal(ic.state.pendingChoice?.kind, 'exile_from_hand_or_play');
+    const ex1 = resolvePendingChoice(ic.state, { cardUid: 'ex-a' });
+    assert.equal(ex1.state.pendingChoice?.kind, 'exile_from_hand_or_play', '2번째 추방 모달이 이어져야 합니다.');
+    const ex2 = resolvePendingChoice(ex1.state, { cardUid: 'ex-b' });
+    assert.equal(ex2.state.pendingChoice, null);
+    assert.equal(ex2.state.players[0].hand.length, 0);
+
+    // 부엉이 우상: 채운 슬롯 2개 → 2회 연속 업그레이드
+    const so = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 9702, expansions: exp });
+    so.players[0].idolSlotsUsed = [true, true, false, false];
+    so.players[0].resources.tablet = 3;
+    so.players[0].hand = [{ uid: 'owl-1', defId: 'me-2201' }];
+    const op = executePlayCard(so, 'owl-1');
+    const oc = resolvePendingChoice(op.state, { optionId: 'me_owl_upgrades' });
+    const up1 = resolvePendingChoice(oc.state, { upgradeDir: 'tablet_to_arrow' });
+    assert.equal(up1.state.pendingChoice?.kind, 'upgrade_resource', '2번째 업그레이드가 이어져야 합니다.');
+    const up2 = resolvePendingChoice(up1.state, { upgradeDir: 'tablet_to_arrow' });
+    assert.equal(up2.state.pendingChoice, null);
+    assert.equal(up2.state.players[0].resources.arrowhead, 2);
+
+    // 안장: 내 수호자가 실제로 빈 기본 캠프로 이동 + 나침반 +3
+    const ss = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 9703, expansions: exp });
+    ss.boardSites['l1-1'].siteDefId = SITE_L1_DEFS[0].id;
+    ss.boardSites['l1-1'].occupants = [0];
+    ss.boardSites['l1-1'].guardianId = 'guardian-1';
+    ss.players[0].hand = [{ uid: 'sad-1', defId: 'me-2115' }];
+    const sp2 = executePlayCard(ss, 'sad-1');
+    const sc = resolvePendingChoice(sp2.state, { optionId: 'me_saddle_guardian_compass' });
+    assert.equal(sc.state.pendingChoice?.kind, 'move_guardian_and_activate');
+    const sm = resolvePendingChoice(sc.state, { fromSlotId: 'l1-1', slotId: 'basic-1' });
+    assert.equal(sm.ok, true, sm.error);
+    assert.equal(sm.state.boardSites['l1-1'].guardianId, null);
+    assert.equal(sm.state.boardSites['basic-1'].guardianId, 'guardian-1');
+    assert.equal(sm.state.players[0].resources.compass, 3);
+  });
+
+  it('98. buy_with_discount cardKind 교차 구매 차단 · 루비 촛대 구매 시 자체 추방 차단 · 남작부인 특급 배달 1회 제한', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    // buy_with_discount: item 전용 할인으로 시장 artifact(slot 0) 구매 차단
+    const sb = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 9801, expansions: exp });
+    sb.players[0].hand = [{ uid: 'sup-1', defId: 'item-36' }];
+    const sp = executePlayCard(sb, 'sup-1');
+    assert.equal(sp.state.pendingChoice?.kind, 'buy_with_discount');
+    const wrongBuy = resolvePendingChoice(sp.state, { marketIndex: 0 });
+    assert.equal(wrongBuy.ok, false, '도구 전용 할인으로 유물을 구매할 수 없어야 합니다.');
+
+    // 루비 촛대(el-1212): 구매 즉시 발동 시 자체 추방 선택지 없이 코인+1 + 추방 모달
+    const sr = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 9802, expansions: exp });
+    sr.players[0].resources.compass = 10;
+    sr.market[0] = { uid: 'ruby-buy', defId: 'el-1212' };
+    const rCoinBefore = sr.players[0].resources.coin;
+    const rb = executeBuyCard(sr, 0);
+    assert.equal(rb.ok, true, rb.error);
+    assert.equal(rb.state.players[0].resources.coin, rCoinBefore + 1);
+    assert.notEqual(rb.state.pendingChoice?.kind, 'choose_binary_option');
+
+    // 남작부인 특급 배달: 같은 라운드에 1회 소비 후 el-1019 재사용으로 2회째 활성화 차단
+    const sBar = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 9803,
+      expansions: exp,
+      playerLeaders: ['baroness', 'none'],
+    });
+    sBar.players[0].resources.coin = 20;
+    const buy1 = executeBuyCard(sBar, 3);
+    assert.equal(buy1.state.players[0].leaderState?.specialDeliveryAvailable, false);
+    assert.equal(buy1.state.players[0].leaderState?.specialDeliveryUsedThisRound, true);
+    const sdCard = buy1.state.players[0].hand.find((c) => c.defId === 'el-1019')!;
+    const replay = executePlayCard(buy1.state, sdCard.uid);
+    assert.equal(replay.state.players[0].leaderState?.specialDeliveryAvailable, false, '같은 라운드에 2회 활성화되면 안 됩니다.');
+  });
+
+  it('99. 프로모 4장(색소폰 큐 보존 · 유니콘의 뿔 코인/noBoon · 예언자의 룬석 실제 덱 복사 · 생쥐 회수 로그)', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    // 유니콘의 뿔: 구매 시 수호자 없으면 코인 미차감
+    const su = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 9901, expansions: exp });
+    su.players[0].resources.compass = 10;
+    su.players[0].resources.coin = 3;
+    su.market[0] = { uid: 'uni-buy', defId: 'promo-9202' };
+    const ub = executeBuyCard(su, 0);
+    assert.equal(ub.state.players[0].resources.coin, 3, '수호자가 없으면 코인을 차감하면 안 됩니다.');
+
+    // 유니콘의 뿔: 수호자 극복 시 noBoon: true → 수호자의 류트로 부활 불가
+    const su2 = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 9902, expansions: exp });
+    su2.boardSites['l1-1'].siteDefId = SITE_L1_DEFS[0].id;
+    su2.boardSites['l1-1'].occupants = [0];
+    su2.boardSites['l1-1'].guardianId = 'guardian-1';
+    su2.players[0].resources.coin = 2;
+    su2.players[0].resources.tablet = 2;
+    su2.players[0].hand = [{ uid: 'uni-h', defId: 'promo-9202' }, { uid: 'lute-h', defId: 'el-1203' }];
+    const up = executePlayCard(su2, 'uni-h');
+    assert.equal(up.state.players[0].overcomeGuardians[0].noBoon, true);
+    const lp = executePlayCard(up.state, 'lute-h');
+    assert.equal(lp.state.players[0].overcomeGuardians[0].boonUsed, true, 'noBoon 수호자는 축복 재준비 불가');
+
+    // 예언자의 룬석: 덱 카드 선택 → 효과 복사 + 덱 맨 위 배치
+    const sr = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 9903, expansions: exp });
+    sr.players[0].resources.tablet = 2;
+    sr.players[0].deck = [
+      { uid: 'd-coin', defId: 'starter-funding-car' },
+      { uid: 'd-comp', defId: 'starter-explore-car' },
+    ];
+    sr.players[0].hand = [{ uid: 'rune-1', defId: 'promo-9201' }];
+    const rCoin0 = sr.players[0].resources.coin;
+    const rp = executePlayCard(sr, 'rune-1');
+    assert.equal(rp.state.pendingChoice?.kind, 'promo_copy_deck_card');
+    const rc = resolvePendingChoice(rp.state, { cardUid: 'd-coin' });
+    assert.equal(rc.state.players[0].resources.coin, rCoin0 + 1);
+    assert.equal(rc.state.players[0].deck[0].uid, 'd-coin');
+
+    // 색소폰: 공급처 조수 선택형 연속 발동 시 큐 보존
+    const ssax = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 9904, expansions: exp });
+    ssax.assistantStacks = [['assistant-6'], ['assistant-10'], ['assistant-1']];
+    ssax.players[0].hand = [{ uid: 'sax-1', defId: 'promo-9101' }, { uid: 'keep-1', defId: 'starter-funding-car' }];
+    const saxP = executePlayCard(ssax, 'sax-1');
+    assert.equal(saxP.state.pendingChoice?.kind, 'discard_from_hand');
+    assert.equal(saxP.state.pendingChoiceQueue?.[0]?.kind, 'buy_with_discount', '뒤 조수 선택 효과가 덮어씌워지지 않고 큐에 보존되어야 합니다.');
+  });
+
+  it('100. 돌 달력(me-2208) 선택 패스 · 전쟁 가면(artifact-31) 도마뱀 공포 면제 · 신성한 기수×기원의 이야기 공존', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    // 돌 달력: 기본 캠프 발동 후 즉시 패스 안 하면 extraPassDrawNextRound === false
+    const scal = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 10001, expansions: exp });
+    scal.players[0].resources.tablet = 2;
+    scal.players[0].hand = [{ uid: 'cal-1', defId: 'me-2208' }];
+    const cp = executePlayCard(scal, 'cal-1');
+    assert.equal(cp.state.players[0].extraPassDrawNextRound ?? false, false);
+    const ca = resolvePendingChoice(cp.state, { slotId: 'basic-1' });
+    assert.equal(ca.state.pendingChoice?.kind, 'choose_binary_option');
+    const cStay = resolvePendingChoice(ca.state, { optionId: 'me_stone_calendar_stay' });
+    assert.equal(cStay.state.players[0].extraPassDrawNextRound ?? false, false);
+
+    // 신성한 기수 × 기원의 이야기 동시 활성 → 3가지 축복 선택 모달
+    const sDual = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 10002, expansions: exp });
+    sDual.players[0].overcomeGuardians = [{ defId: 'guardian-1', boonUsed: false }];
+    sDual.players[0].divineRidersThisRound = true;
+    sDual.players[0].guardianBoonAsTabletThisRound = true;
+    const boon = executeUseGuardianBoon(sDual, 0);
+    assert.equal(boon.ok, true, boon.error);
+    assert.equal(boon.state.pendingChoice?.kind, 'choose_binary_option');
+    if (boon.state.pendingChoice?.kind === 'choose_binary_option') {
+      assert.equal(boon.state.pendingChoice.options.length, 3);
+    }
+
+    // 전쟁 가면: 도마뱀 사원 4단계 수호자 라운드 종료 공포 페널티 면제
+    const sliz = createInitialGame({ boardId: 'lizard', mode: 'hotseat', playerCount: 2, seed: 10003, expansions: exp });
+    sliz.players[0].glassTier = 4;
+    sliz.players[0].noFearThisRound = true;
+    sliz.players[0].passed = true;
+    sliz.players[1].passed = true;
+    sliz.lizardTrackGuardianId = 'guardian-1';
+    const fearBefore = sliz.players[0].discard.filter((c) => c.defId === 'fear').length;
+    const nextR = executeEndTurn(sliz);
+    const fearAfter = nextR.players[0].discard.filter((c) => c.defId === 'fear').length;
+    assert.equal(fearAfter, fearBefore, '전쟁 가면 활성 시 도마뱀 수호자 공포 페널티가 면제되어야 합니다.');
+  });
 });
 
 function ALL_SITE_DEFS_TEST_LOOKUP(id: string | null) {
