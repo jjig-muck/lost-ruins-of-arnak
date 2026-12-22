@@ -15,6 +15,7 @@ import {
 import { getEffectiveResearchCost } from '../data/kutilCampaign';
 import { MYSTIC_RITUALS } from '../engine/expansionElEngine';
 import {
+  canAffordResearchCost,
   getActivePlayer,
   getResolvedSiteDef,
   hasOpenWorkerSlot,
@@ -35,6 +36,9 @@ function formatSiteRewardKo(reward: ResourceBundle): string {
   if (reward.discardForReward) {
     parts.push(`1버림 → ${formatSiteRewardKo(reward.discardForReward)}`);
   }
+  if (reward.coinForReward) {
+    parts.push(`코인 ${reward.coinForReward.coin} → ${formatSiteRewardKo(reward.coinForReward.reward)}`);
+  }
   if (reward.choiceCompass2OrFreeItem) {
     parts.push('나침반 2 또는 무료 도구 1');
   }
@@ -48,6 +52,8 @@ function formatSiteRewardKo(reward: ResourceBundle): string {
   if (reward.upgrade) parts.push(`업그레이드 ${reward.upgrade}`);
   if (reward.fear) parts.push(`공포 ${reward.fear}`);
   if (reward.refreshAssistant) parts.push(`조수 재준비 ${reward.refreshAssistant}`);
+  if (reward.hireAssistant) parts.push('조수 고용');
+  if (reward.upgradeAssistant) parts.push('조수 업그레이드');
   return parts.length > 0 ? parts.join(' + ') : '보상 확인';
 }
 
@@ -90,6 +96,11 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
     : '';
   useEffect(() => {
     setMinimized(false);
+    setSelectedDiscountIdx(0);
+    setSelectedExchangeAsstIdx(0);
+    setSelectedArchiveIdx(0);
+    setSelectedFromSlotId('');
+    setKeepCardUids([]);
   }, [pcSignature]);
 
   // 캠페인 스토리 이벤트 팝업이 떠 있을 때는 선택 모달이 겹치지 않도록 대기
@@ -156,13 +167,33 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
             (!pc.requireUnoccupiedByOthers || !s.occupants.some((o) => o !== player.index)),
         ).length
       : 0;
+  const researchFreeBookTargetsCount =
+    pc.kind === 'research_with_discount' && pc.freeBookOnly
+      ? (() => {
+          const nextBookTier = getNextResearchTier(state.boardId, 'book', player.bookTier);
+          if (nextBookTier === null || nextBookTier > player.glassTier) return 0;
+          if (state.boardId === 'lizard' && state.lizardTrackGuardianId && player.bookTier === 4) return 0;
+          const nextBookDef = RESEARCH_TRACKS[state.boardId][nextBookTier];
+          return nextBookDef.costs.filter((_, idx) => {
+            const meta = getResearchCostOptionMeta(state.boardId, 'book', player.bookTier, player.bookSpace, idx);
+            return meta.valid && meta.allowedForTrack && meta.connected;
+          }).length;
+        })()
+      : 0;
+  const exileMarketTargetsCount =
+    pc.kind === 'el_exile_market_card'
+      ? state.market.filter(
+          (c) => c && (!pc.kindFilter || ALL_CARD_DEFS[c.defId]?.kind === pc.kindFilter),
+        ).length
+      : 0;
   const hideSkipButton =
-    (pc.kind === 'discard_from_hand' && pc.optional === false) ||
+    (pc.kind === 'discard_from_hand' && pc.optional === false && player.hand.length > 0) ||
     pc.kind === 'pay_boot_for_arrowhead' ||
     pc.kind === 'el_pick_first_aid' ||
     pc.kind === 'army_knife_pick' ||
-    (pc.kind === 'el_exile_market_card' && pc.optional === false) ||
-    (pc.kind === 'research_with_discount' && Boolean(pc.freeBookOnly)) ||
+    pc.kind === 'spider_altar_choice' ||
+    (pc.kind === 'el_exile_market_card' && pc.optional === false && exileMarketTargetsCount > 0) ||
+    (pc.kind === 'research_with_discount' && Boolean(pc.freeBookOnly) && researchFreeBookTargetsCount > 0) ||
     (pc.kind === 'pick_card_from_list' && pc.step !== 'top_deck') ||
     (pc.kind === 'keep_cards_on_pass' && Boolean(pc.forcedPass)) ||
     (pc.kind === 'activate_site_free' && Boolean(pc.mandatory) && activateTargetsCount > 0) ||
@@ -784,15 +815,7 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
 
           const canAffordDiscounted = (cost: ResearchCostOption) => {
             if (pc.freeBookOnly) return true;
-            if (cost.idol && availCrateIdols < cost.idol) return false;
-            for (const [k, raw] of Object.entries(cost)) {
-              if (k === 'idol' || k === 'travel' || k === 'discard' || k === 'exile' || k === 'fear' || !raw) continue;
-              const req = Math.max(0, (raw as number) - (activeDiscount[k as ResourceKey] ?? 0));
-              if (player.resources[k as ResourceKey] < req) return false;
-            }
-            if (cost.discard && player.hand.length < cost.discard) return false;
-            if (cost.exile && player.hand.length + player.playArea.length < cost.exile) return false;
-            return true;
+            return canAffordResearchCost(player, cost, activeDiscount);
           };
 
           const getDiscountSpaceBonusHint = (tier: number, targetSpaceIdx: number, isGlass: boolean) => {
@@ -840,7 +863,10 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
                           <small className="ak-warn-inline">
                             ※ 슬롯에 끼우지 않은 상자 우상만 지불 가능 (보유 {availCrateIdols}개)
                           </small>
-                          {state.mode === 'campaign' && state.campaign?.chapterId === 2 && availCrateIdols < 1 && (
+                          {state.mode === 'campaign' &&
+                            (state.campaign?.series ?? 'kutil') === 'kutil' &&
+                            state.campaign?.chapterId === 2 &&
+                            availCrateIdols < 1 && (
                             <small className="ak-warn-inline">
                               ※ 제2장 I단계에는 우상이 없습니다. 시작 상자 우상 1개 또는 II단계(🧭6) 개척으로 우상 2개를 확보하세요.
                             </small>
@@ -959,7 +985,10 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
 
         {pc.kind === 'use_supply_assistant' && (
           <div className="ak-choice-body">
-            <p>공급처 조수 1명의 <strong>{pc.gold ? '골드' : '실버'}</strong> 효과를 발동합니다. (조수는 그대로 남습니다)</p>
+            <p>
+              공급처 조수 1명의 <strong>{pc.gold ? '골드' : '실버'}</strong> 효과를 발동합니다.{' '}
+              {pc.moveToBottom ? '(사용 후 더미 맨 아래로 이동합니다)' : '(조수는 그대로 남습니다)'}
+            </p>
             <div className="ak-choice-grid">
               {state.assistantStacks.map((stack, sIdx) => {
                 const top = stack[0];
@@ -1420,13 +1449,16 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
           </div>
         )}
 
-        {pc.kind === 'el_pick_first_aid' && (
+        {pc.kind === 'el_pick_first_aid' && (() => {
+          const validCardUids = new Set(pc.cards.map((c) => c.uid));
+          const safeSelectedUids = keepCardUids.filter((u) => validCardUids.has(u));
+          return (
           <div className="ak-choice-body">
             <p>덱 위에서 확인한 카드입니다. 1장을 손으로 가져오거나, 최대 2장을 선택해 추방하세요.</p>
             <div className="ak-choice-grid">
               {pc.cards.map((c) => {
                 const cDef = ALL_CARD_DEFS[c.defId];
-                const selected = keepCardUids.includes(c.uid);
+                const selected = safeSelectedUids.includes(c.uid);
                 return (
                   <button
                     key={c.uid}
@@ -1434,9 +1466,14 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
                     className={`ak-choice-card-btn ${selected ? 'is-active' : ''}`}
                     style={selected ? { outline: '2px solid #f87171' } : undefined}
                     onClick={() =>
-                      setKeepCardUids((prev) =>
-                        prev.includes(c.uid) ? prev.filter((u) => u !== c.uid) : prev.length < 2 ? [...prev, c.uid] : prev,
-                      )
+                      setKeepCardUids((prev) => {
+                        const clean = prev.filter((u) => validCardUids.has(u));
+                        return clean.includes(c.uid)
+                          ? clean.filter((u) => u !== c.uid)
+                          : clean.length < 2
+                            ? [...clean, c.uid]
+                            : clean;
+                      })
                     }
                   >
                     <img src={assetUrl(cDef.imagePath)} alt={cDef.nameKo} />
@@ -1450,9 +1487,9 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
               <button
                 type="button"
                 className="ak-btn ak-btn-gold"
-                disabled={keepCardUids.length !== 1}
+                disabled={safeSelectedUids.length !== 1}
                 onClick={() => {
-                  const pick = keepCardUids[0];
+                  const pick = safeSelectedUids[0];
                   setKeepCardUids([]);
                   onResolve({ optionId: 'keep', cardUid: pick });
                 }}
@@ -1462,18 +1499,19 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
               <button
                 type="button"
                 className="ak-btn ak-btn-primary"
-                disabled={keepCardUids.length === 0}
+                disabled={safeSelectedUids.length === 0}
                 onClick={() => {
-                  const picks = [...keepCardUids];
+                  const picks = [...safeSelectedUids];
                   setKeepCardUids([]);
                   onResolve({ optionId: 'exile', cardUids: picks });
                 }}
               >
-                선택 {keepCardUids.length}장 추방
+                선택 {safeSelectedUids.length}장 추방
               </button>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {pc.kind === 'el_army_belt_pick' && (
           <div className="ak-choice-body">

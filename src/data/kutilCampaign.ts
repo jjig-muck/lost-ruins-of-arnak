@@ -225,7 +225,9 @@ export function getEffectiveResearchCost(
   baseCost: Partial<Record<ResourceKey, number>> & { idol?: number },
 ): Partial<Record<ResourceKey, number>> & { idol?: number } {
   const floodLevel =
-    state.mode === 'campaign' && state.campaign?.chapterId === 4
+    state.mode === 'campaign' &&
+    (state.campaign?.series ?? 'kutil') === 'kutil' &&
+    state.campaign?.chapterId === 4
       ? state.campaign.floodLevel
       : 0;
   if (!isResearchTierFlooded(nextTier, floodLevel) || baseCost.idol) {
@@ -292,30 +294,76 @@ export function evaluateCampaignAchievements(
 function computePlayerPreviewTotal(state: ArnakGameState): number {
   const p = state.players[0];
   if (!p) return 0;
+  const topTier =
+    state.boardId === 'monkey' || state.boardId === 'waterfall' || state.boardId === 'owl' ? 9 : 8;
+  const reachMap: Record<string, readonly number[]> = {
+    bird: [23, 21, 20, 19],
+    snake: [23, 21, 20, 19],
+    monkey: [23, 21, 20, 19],
+    lizard: [28, 26, 25, 24],
+    tree: [27, 25, 24, 23],
+    waterfall: [20, 18, 17, 16],
+    owl: [25, 25, 25, 25],
+    spider: [31, 29, 28, 27],
+  };
   const reachVp =
-    p.glassTier === 8 && p.templeReachOrder !== null
-      ? [23, 21, 20, 19][p.templeReachOrder] ?? 19
+    p.glassTier >= topTier && p.templeReachOrder !== null
+      ? (reachMap[state.boardId] ?? [23, 21, 20, 19])[p.templeReachOrder] ?? 19
       : 0;
-  // 순환 import 방지를 위해 단순 합산이 아닌 간이 계산 대신 별도 calculateFinalScores를 호출하는 UI에서 사용 권장;
-  // 여기서는 최소 안전값으로 기본 요소 합산
   const templeVp = p.templeTiles.reduce((s, t) => s + t.vp, 0);
   const idolVp =
     p.idolsOnBoard * 3 +
+    (p.idolBonusVp ?? 0) +
     p.idolSlotsUsed.reduce((s, used, idx) => s + (used ? 0 : idx + 1), 0);
   const guardianVp = p.overcomeGuardians.length * 5;
+  const owlNestVp = p.owlNestVp ?? 0;
+  const spiderAltarVp = p.spiderAltarVp ?? 0;
+  const journalistVp =
+    p.leaderId === 'journalist'
+      ? Math.min(4, p.leaderState?.articlesWritten ?? 0) * 2
+      : 0;
+  const darkTabletVp = -(p.darkTablets ?? 0);
   const allCards = [...p.deck, ...p.hand, ...p.playArea, ...p.discard];
   let cardsVp = 0;
   for (const c of allCards) {
     cardsVp += ALL_CARD_DEFS[c.defId]?.vp ?? 0;
   }
   const campaignVp = state.campaign?.campaignBonusVp ?? 0;
-  const birdGlass = [0, 1, 2, 4, 6, 9, 12, 16, 23];
-  const birdBook = [0, 0, 1, 2, 4, 6, 8, 10];
-  const snakeGlass = [0, 1, 2, 3, 4, 5, 10, 15, 23];
-  const snakeBook = [0, 0, 3, 4, 5, 8, 12, 15];
-  const gArr = state.boardId === 'bird' ? birdGlass : snakeGlass;
-  const bArr = state.boardId === 'bird' ? birdBook : snakeBook;
-  const glassVp = p.glassTier === 8 ? reachVp : gArr[p.glassTier] ?? 0;
+  const glassTable: Record<string, number[]> = {
+    bird: [0, 1, 2, 4, 6, 9, 12, 16, 23],
+    snake: [0, 1, 2, 3, 4, 5, 10, 15, 23],
+    monkey: [0, 1, 3, 4, 4, 5, 8, 9, 15, 23],
+    lizard: [0, 1, 2, 3, 4, 8, 12, 20, 28],
+    tree: [0, 1, 3, 6, 9, 12, 15, 19, 27],
+    waterfall: [0, 1, 3, 3, 5, 5, 8, 10, 13, 20],
+    owl: [0, 1, 2, 3, 4, 8, 11, 16, 20, 25],
+    spider: [0, 1, 3, 5, 8, 12, 15, 20, 31],
+  };
+  const bookTable: Record<string, number[]> = {
+    bird: [0, 0, 1, 2, 4, 6, 8, 10],
+    snake: [0, 0, 3, 4, 5, 8, 12, 15],
+    monkey: [0, 0, 0, 1, 2, 4, 7, 9, 16],
+    lizard: [0, 0, 1, 3, 3, 7, 10, 13],
+    tree: [0, 0, 1, 3, 5, 6, 10, 13],
+    waterfall: [0, 0, 3, 5, 7, 9, 11, 14, 18],
+    owl: [0, 0, 1, 1, 2, 7, 9, 12, 16],
+    spider: [0, 0, 3, 4, 8, 11, 17, 22],
+  };
+  const gArr = glassTable[state.boardId] ?? glassTable.bird;
+  const bArr = bookTable[state.boardId] ?? bookTable.bird;
+  const glassVp = p.glassTier >= topTier ? reachVp : gArr[p.glassTier] ?? 0;
   const bookVp = bArr[p.bookTier] ?? 0;
-  return glassVp + bookVp + templeVp + idolVp + guardianVp + cardsVp + campaignVp;
+  return (
+    glassVp +
+    bookVp +
+    templeVp +
+    idolVp +
+    guardianVp +
+    owlNestVp +
+    spiderAltarVp +
+    journalistVp +
+    darkTabletVp +
+    cardsVp +
+    campaignVp
+  );
 }

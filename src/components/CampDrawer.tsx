@@ -7,11 +7,13 @@ import {
   ASSISTANT_MAP,
   GUARDIAN_MAP,
   getAssistantDualChoiceLabels,
+  getEffectiveBasicCampDef,
+  getTempleTopTier,
 } from '../data/arnakTiles';
 import { ALL_LEADER_MAP, getLeaderBlueIdolBonuses, getLeaderIdolSlotSpecs } from '../data/expansionMeData';
 import { FALCONER_EAGLE_REWARDS, MYSTIC_RITUALS } from '../engine/expansionElEngine';
 import { JOURNALIST_NEWSPAPER_SLOTS, MECHANIC_COG_BONUSES, MECHANIC_WHEEL_REWARDS } from '../engine/expansionMeEngine';
-import { calculateFinalScores, getActivePlayer, getMaxAssistants } from '../engine/arnakEngine';
+import { calculateFinalScores, canUseAssistant, getActivePlayer, getMaxAssistants } from '../engine/arnakEngine';
 import { evaluateRivalObjective } from '../engine/rivalEngine';
 import type { ArnakGameState, IdolBonusKind, PlayerColor } from '../types/arnak';
 import { assetUrl, getLeaderBoardImage, getPlayerBoardImage } from '../utils/assets';
@@ -38,7 +40,7 @@ interface CampDrawerProps {
   onCallSpecialist?: (stackIdx: number) => void;
   onRecallEagle?: () => void;
   onPerformRitual?: (cost: 2 | 3 | 4) => void;
-  onUseExplorerSnack?: (fromSlotId: string, toSlotId: string) => void;
+  onUseExplorerSnack?: (fromSlotId: string, toSlotId: string, payCardUids?: string[], coinsForPlanes?: number) => void;
   onBuyArchiveArtifact?: (archiveIdx: number) => void;
   onRotateMechanicWheel?: () => void;
   onInstallMechanicCog?: (slotIdx: 0 | 1 | 2 | 3) => void;
@@ -291,8 +293,18 @@ export function CampDrawer({
                         !visited.has(s.slotId) &&
                         s.slotId !== snackFrom,
                     );
-                    const chosenFrom = snackFrom || mySites[0]?.slotId || '';
-                    const chosenTo = snackTo || destSites[0]?.slotId || '';
+                    const chosenFrom = mySites.some((s) => s.slotId === snackFrom)
+                      ? snackFrom
+                      : (mySites[0]?.slotId || '');
+                    const chosenTo = destSites.some((s) => s.slotId === snackTo)
+                      ? snackTo
+                      : (destSites[0]?.slotId || '');
+                    const labelForSite = (s: (typeof mySites)[number]) =>
+                      s.tier === 'basic'
+                        ? (getEffectiveBasicCampDef(state.boardId, s.slotId)?.nameKo ?? s.slotId)
+                        : s.siteDefId
+                          ? (ALL_SITE_DEFS[s.siteDefId]?.nameKo ?? s.slotId)
+                          : `${s.slotId} (미개척)`;
                     return (
                       <div className="ak-leader-action-group">
                         <div className="ak-reward-line">
@@ -306,14 +318,14 @@ export function CampDrawer({
                               <select value={chosenFrom} onChange={(e) => setSnackFrom(e.target.value)}>
                                 {mySites.map((s) => (
                                   <option key={s.slotId} value={s.slotId}>
-                                    출발: {ALL_SITE_DEFS[s.siteDefId ?? s.slotId]?.nameKo ?? s.slotId}
+                                    출발: {labelForSite(s)}
                                   </option>
                                 ))}
                               </select>
                               <select value={chosenTo} onChange={(e) => setSnackTo(e.target.value)}>
                                 {destSites.map((s) => (
                                   <option key={s.slotId} value={s.slotId}>
-                                    도착: {s.siteDefId ? (ALL_SITE_DEFS[s.siteDefId]?.nameKo ?? s.slotId) : `${s.slotId} (미개척)`}
+                                    도착: {labelForSite(s)}
                                   </option>
                                 ))}
                               </select>
@@ -321,7 +333,14 @@ export function CampDrawer({
                             <button
                               type="button"
                               className="ak-btn ak-btn-primary ak-full-btn"
-                              disabled={isAiTurn || rem <= 0 || state.mainActionUsedThisTurn || !chosenFrom || !chosenTo}
+                              disabled={
+                                isAiTurn ||
+                                Boolean(state.pendingChoice) ||
+                                rem <= 0 ||
+                                state.mainActionUsedThisTurn ||
+                                !chosenFrom ||
+                                !chosenTo
+                              }
                               onClick={() => onUseExplorerSnack?.(chosenFrom, chosenTo)}
                             >
                               🥪 간식 1개 소모해 재이동·발굴
@@ -608,12 +627,8 @@ export function CampDrawer({
                       const txt = inst.gold ? def.goldTextKo : def.silverTextKo;
                       const dualLabels = getAssistantDualChoiceLabels(def.id, inst.gold);
                       const isDual = Boolean(dualLabels);
-                      const needCoinForAsst4 = def.id === 'assistant-4' && player.resources.coin < 1;
-                      const disabled =
-                        isAiTurn ||
-                        inst.exhausted ||
-                        (!def.isFreeAction && state.mainActionUsedThisTurn) ||
-                        needCoinForAsst4;
+                      const asstCheck = canUseAssistant(state, player, idx);
+                      const disabled = isAiTurn || !asstCheck.ok;
                       const primaryLabel = dualLabels ? dualLabels.resourceLabel : '발동';
                       const secondaryLabel = dualLabels ? dualLabels.travelLabel : '이동';
 
@@ -838,7 +853,7 @@ export function CampDrawer({
                           </div>
                           <div className="ak-rival-stats">
                             <span>일꾼 {p.workersAvailable}/{p.workersTotal}</span>
-                            <span>🔍 {p.glassTier}/8 · 📓 {p.bookTier}/7</span>
+                            <span>🔍 {p.glassTier}/{getTempleTopTier(state.boardId)} · 📓 {p.bookTier}/{getTempleTopTier(state.boardId) - 1}</span>
                             <span>우상 {p.idolsOnBoard}</span>
                             <span>조수 {p.assistants.length}</span>
                             <span>수호자 {p.overcomeGuardians.length}</span>

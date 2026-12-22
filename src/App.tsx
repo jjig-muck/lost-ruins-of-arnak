@@ -116,23 +116,29 @@ export function App() {
     toastTimer.current = window.setTimeout(() => setToastMsg(null), 2600);
   }, []);
 
+  const buildSaveSummary = useCallback((next: ArnakGameState) => ({
+    savedAt: Date.now(),
+    boardId: next.boardId,
+    mode: next.mode,
+    round: next.round,
+    difficulty: next.rival.difficulty,
+    idols: next.players[0]?.idolsOnBoard ?? 0,
+    campaignChapter: next.campaign?.chapterId,
+    campaignSeries: next.campaign?.series,
+    meChapter: next.campaign?.meChapterId,
+    playerCount: next.players.length,
+    smartAiDifficulty: next.smartAiDifficulty,
+    leaderId: next.players[0]?.leaderId,
+    expansions: next.expansions,
+  }), []);
+
   const commitState = useCallback((next: ArnakGameState, pushUndo = true) => {
-    setGameState((prev) => {
-      if (prev && pushUndo) {
-        setHistory((h) => [...h.slice(-24), prev]);
-      }
-      return next;
-    });
+    if (gameState && pushUndo) {
+      setHistory((h) => [...h.slice(-24), gameState]);
+    }
+    setGameState(next);
     saveArnakGame(next);
-    setSavedSummary({
-      savedAt: Date.now(),
-      boardId: next.boardId,
-      mode: next.mode,
-      round: next.round,
-      difficulty: next.rival.difficulty,
-      idols: next.players[0]?.idolsOnBoard ?? 0,
-      campaignChapter: next.campaign?.chapterId,
-    });
+    setSavedSummary(buildSaveSummary(next));
     // 캠페인 챕터 종료 시 진행도·업적·해금·구출 조수 영구 저장
     if (next.phase === 'game_over' && next.mode === 'campaign' && next.campaign) {
       const scores = calculateFinalScores(next);
@@ -255,34 +261,62 @@ export function App() {
     setCampaignInfoOpen(false);
     setGameState(fresh);
     saveArnakGame(fresh);
+    setSavedSummary(buildSaveSummary(fresh));
   };
 
-  const handleProceedNextChapter = (nextChapter: KutilChapterId, pickedItemDefId: string | null) => {
+  const handleProceedNextChapter = (
+    nextChapter: KutilChapterId | MeChapterId,
+    pickedItemDefId: string | null,
+  ) => {
+    const isMeSeries = gameState?.campaign?.series === 'missing_expedition';
     const nextCarryItems = pickedItemDefId
       ? Array.from(new Set([...campaignProgress.carryOver.carriedItemDefIds, pickedItemDefId]))
       : campaignProgress.carryOver.carriedItemDefIds;
     const rescuedAsst =
       gameState?.campaign?.rescuedAssistantDefId ?? campaignProgress.carryOver.rescuedAssistantDefId;
-    const updatedProgress: CampaignProgress = {
-      ...campaignProgress,
-      unlockedChapter: Math.max(campaignProgress.unlockedChapter, nextChapter) as KutilChapterId,
-      carryOver: {
-        carriedItemDefIds: nextCarryItems,
-        rescuedAssistantDefId: rescuedAsst,
-      },
-    };
+    const updatedProgress: CampaignProgress = isMeSeries
+      ? {
+          ...campaignProgress,
+          meUnlockedChapter: Math.max(campaignProgress.meUnlockedChapter ?? 1, nextChapter) as MeChapterId,
+          carryOver: {
+            carriedItemDefIds: nextCarryItems,
+            rescuedAssistantDefId: rescuedAsst,
+          },
+        }
+      : {
+          ...campaignProgress,
+          unlockedChapter: Math.max(campaignProgress.unlockedChapter, nextChapter) as KutilChapterId,
+          carryOver: {
+            carriedItemDefIds: nextCarryItems,
+            rescuedAssistantDefId: rescuedAsst,
+          },
+        };
     setCampaignProgress(updatedProgress);
     saveCampaignProgress(updatedProgress);
     setLobbyMode('campaign');
-    setLobbyChapter(nextChapter);
-    setLobbyDiff(KUTIL_CHAPTERS[nextChapter].defaultDifficulty);
+    if (isMeSeries) {
+      setLobbyCampaignSeries('missing_expedition');
+      setLobbyMeChapter(nextChapter as MeChapterId);
+    } else {
+      setLobbyCampaignSeries('kutil');
+      setLobbyChapter(nextChapter as KutilChapterId);
+      setLobbyDiff(KUTIL_CHAPTERS[nextChapter as KutilChapterId].defaultDifficulty);
+    }
 
-    const fresh = createInitialGame({
-      mode: 'campaign',
-      campaignChapter: nextChapter,
-      difficulty: KUTIL_CHAPTERS[nextChapter].defaultDifficulty,
-      carryOver: updatedProgress.carryOver,
-    });
+    const fresh = isMeSeries
+      ? createInitialGame({
+          mode: 'campaign',
+          campaignSeries: 'missing_expedition',
+          meChapter: nextChapter as MeChapterId,
+          carryOver: updatedProgress.carryOver,
+        })
+      : createInitialGame({
+          mode: 'campaign',
+          campaignSeries: 'kutil',
+          campaignChapter: nextChapter as KutilChapterId,
+          difficulty: KUTIL_CHAPTERS[nextChapter as KutilChapterId].defaultDifficulty,
+          carryOver: updatedProgress.carryOver,
+        });
     setHistory([]);
     setSelectedCardUid(null);
     setBoardDialog(null);
@@ -290,6 +324,7 @@ export function App() {
     setCampaignInfoOpen(false);
     setGameState(fresh);
     saveArnakGame(fresh);
+    setSavedSummary(buildSaveSummary(fresh));
     playSound('round');
   };
 
@@ -330,6 +365,16 @@ export function App() {
           return;
         }
       }
+      if (gameState.pendingChoice.kind === 'move_guardian_and_activate') {
+        const activePlayer = getActivePlayer(gameState);
+        const myGuards = Object.values(gameState.boardSites).filter(
+          (s) => s.guardianId !== null && s.occupants.includes(activePlayer.index),
+        );
+        if (myGuards.length > 1) {
+          showToast('이동할 수호자가 여러 마리입니다. 선택 창에서 출발 수호자를 먼저 고르세요.');
+          return;
+        }
+      }
       const res = resolvePendingChoice(gameState, { slotId: site.slotId });
       if (!res.ok) showToast(res.error ?? '해당 위치를 선택할 수 없습니다.');
       else {
@@ -344,9 +389,14 @@ export function App() {
   const handleTapMarketCard = (marketIndex: number) => {
     if (!gameState || isAiTurn) return;
     playSound('tap');
-    if (gameState.pendingChoice?.kind === 'buy_with_discount') {
+    if (
+      gameState.pendingChoice?.kind === 'buy_with_discount' ||
+      gameState.pendingChoice?.kind === 'el_exile_market_card' ||
+      gameState.pendingChoice?.kind === 'el_use_market_item_effect' ||
+      gameState.pendingChoice?.kind === 'el_swap_archive_artifact'
+    ) {
       const res = resolvePendingChoice(gameState, { marketIndex });
-      if (!res.ok) showToast(res.error ?? '할인 구매할 수 없는 카드입니다.');
+      if (!res.ok) showToast(res.error ?? '선택할 수 없는 시장 카드입니다.');
       else {
         playSound('card');
         commitState(res.state);
@@ -431,6 +481,7 @@ export function App() {
     setHistory((h) => h.slice(0, -1));
     setGameState(prev);
     saveArnakGame(prev);
+    setSavedSummary(buildSaveSummary(prev));
     setSelectedCardUid(null);
     setBoardDialog(null);
     playSound('tap');
@@ -468,6 +519,7 @@ export function App() {
               const fresh = resetCampaignProgress();
               setCampaignProgress(fresh);
               setLobbyChapter(1);
+              setLobbyMeChapter(1);
               showToast('캠페인 진행도가 초기화되었습니다.');
             }}
             onStartNew={handleStartNew}
@@ -702,8 +754,8 @@ export function App() {
               commitState(res.state);
             }
           }}
-          onUseExplorerSnack={(fromSlotId, toSlotId) => {
-            const res = executeUseExplorerSnack(gameState, fromSlotId, toSlotId);
+          onUseExplorerSnack={(fromSlotId, toSlotId, payCardUids, coinsForPlanes) => {
+            const res = executeUseExplorerSnack(gameState, fromSlotId, toSlotId, payCardUids, coinsForPlanes);
             if (!res.ok) showToast(res.error ?? '간식 재이동 불가 (이동 카드 필요할 수 있음)');
             else {
               playSound('discover');

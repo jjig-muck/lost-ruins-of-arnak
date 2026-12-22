@@ -308,7 +308,7 @@ export function handleExpansionTempleResearchStep(
     }
   }
 
-  // 도마뱀 사원 6단계 좌측 칸(costIndex === 0): 우상 획득
+  // 도마뱀 사원 6단계 좌측 칸(costIndex === 0): 우상 획득 (전 12종 우상 보너스 통합 적용)
   if (
     state.boardId === 'lizard' &&
     track === 'glass' &&
@@ -320,10 +320,52 @@ export function handleExpansionTempleResearchStep(
     state.lizardTrackIdolId = null;
     player.idolsOnBoard += 1;
     const idol = IDOL_MAP[iId];
-    appendElLog(state, playerIndex, `[도마뱀 사원] 트랙 우상 [${idol?.nameKo ?? '우상'}] 획득! (+3 VP)`, 'vp');
+    appendElLog(state, playerIndex, `[도마뱀 사원] 트랙 우상 [${idol?.nameKo ?? '우상'}] 획득! (${idol?.textKo ?? '+3 VP'})`, 'vp');
     if (idol?.bonus === 'coin') player.resources.coin += 1;
     else if (idol?.bonus === 'compass') player.resources.compass += 1;
     else if (idol?.bonus === 'tablet') player.resources.tablet += 1;
+    else if (idol?.bonus === 'upgrade') {
+      if (player.resources.tablet > 0 || player.resources.arrowhead > 0) {
+        enqueue(state, { kind: 'upgrade_resource', count: 1, sourceLabel: idol.nameKo });
+      }
+    } else if (idol?.bonus === 'exile') {
+      if (player.hand.length + player.playArea.length > 0) {
+        enqueue(state, { kind: 'exile_from_hand_or_play', count: 1, sourceLabel: idol.nameKo });
+      }
+    } else if (idol?.bonus === 'refresh_assistant') {
+      const exh = player.assistants.filter((a) => a.exhausted);
+      if (exh.length === 1) exh[0].exhausted = false;
+      else if (exh.length > 1) enqueue(state, { kind: 'refresh_assistant', count: 1, sourceLabel: idol.nameKo });
+    } else if (idol?.bonus === 'draw') {
+      const c = player.deck.shift();
+      if (c) player.hand.push(c);
+    } else if (idol?.bonus === 'fear_2_tablets') {
+      player.playArea.push({ uid: `fear-liz-idol-${state.logs.length}`, defId: 'fear' });
+      player.resources.tablet += 2;
+    } else if (idol?.bonus === 'fear_arrowhead') {
+      player.playArea.push({ uid: `fear-liz-idol-${state.logs.length}`, defId: 'fear' });
+      player.resources.arrowhead += 1;
+    } else if (idol?.bonus === 'coin_or_compass') {
+      player.resources.coin += 1;
+      player.resources.compass += 1;
+    } else if (idol?.bonus === 'overcome_guardian') {
+      const hasGuard = Object.values(state.boardSites).some(
+        (s) => s.guardianId !== null && s.occupants.includes(playerIndex),
+      );
+      if (hasGuard) {
+        enqueue(state, {
+          kind: 'overcome_guardian_free',
+          requireUnoccupiedByOthers: false,
+          requireMyOccupied: true,
+          sourceLabel: idol.nameKo,
+        });
+      } else {
+        player.resources.arrowhead += 1;
+      }
+    } else if (idol?.bonus === 'tablet_2vp') {
+      player.resources.tablet += 1;
+      player.idolBonusVp = (player.idolBonusVp ?? 0) + 2;
+    }
   }
 }
 
@@ -933,7 +975,7 @@ export function applyElAssistantEffect(
   const player = state.players[playerIndex];
   if (asstId === 'el-asst-1') {
     if (gold) {
-      player.discard.push({ uid: `fear-elasst1-${state.logs.length}`, defId: 'fear' });
+      player.playArea.push({ uid: `fear-elasst1-${state.logs.length}`, defId: 'fear' });
       player.resources.jewel += 1;
     } else if (choice === 'travel') {
       player.floatingTravel.push('boot', 'boot');
@@ -952,8 +994,24 @@ export function applyElAssistantEffect(
       player.resources.tablet += 1;
       grantBundle(state, playerIndex, { upgrade: 1 }, ASSISTANT_MAP[asstId]?.nameKo ?? '고문서학자');
     } else {
-      player.resources.coin += 1;
-      player.resources.tablet += 1;
+      const rank: Record<string, number> = { boot: 0, car: 1, ship: 1, plane: 2 };
+      if (player.floatingTravel.length > 0) {
+        let bestIdx = 0;
+        for (let i = 1; i < player.floatingTravel.length; i += 1) {
+          if ((rank[player.floatingTravel[i]] ?? 9) < (rank[player.floatingTravel[bestIdx]] ?? 9)) bestIdx = i;
+        }
+        player.floatingTravel.splice(bestIdx, 1);
+        player.resources.coin += 1;
+        player.resources.tablet += 1;
+      } else if (player.hand.length > 0 || player.resources.coin >= 2) {
+        const payChoice: PendingChoice = {
+          kind: 'pay_boot_for_arrowhead',
+          sourceLabel: ASSISTANT_MAP[asstId]?.nameKo ?? '고문서학자',
+          rewardLabelKo: '코인 1개 + 석판 1개',
+        };
+        if (!state.pendingChoice) state.pendingChoice = payChoice;
+        else state.pendingChoiceQueue = [...(state.pendingChoiceQueue ?? []), payChoice];
+      }
     }
     return true;
   }

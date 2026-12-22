@@ -1,3 +1,4 @@
+import { ALL_CARD_DEFS } from './arnakCards';
 import type {
   ArnakGameState,
   CampaignProgress,
@@ -252,7 +253,10 @@ export function evaluateMeCampaignAchievements(
   if (!p) return [];
   const allCards = [...p.deck, ...p.hand, ...p.playArea, ...p.discard];
   const fearCount = allCards.filter((c) => c.defId === 'fear').length;
-  const itemOrArtCount = allCards.filter((c) => c.defId.includes('item') || c.defId.includes('artifact') || c.defId.startsWith('el-11') || c.defId.startsWith('el-12') || c.defId.startsWith('me-21') || c.defId.startsWith('me-22')).length;
+  const itemOrArtCount = allCards.filter((c) => {
+    const kind = ALL_CARD_DEFS[c.defId]?.kind;
+    return kind === 'item' || kind === 'artifact';
+  }).length;
   const win = playerTotal >= rivalTotal;
 
   const doneMap: Record<string, boolean> = {

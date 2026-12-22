@@ -349,6 +349,13 @@ export interface ResourceBundle {
   refreshAssistant?: number;
   hireAssistant?: boolean;
   upgradeAssistant?: boolean;
+  freeBasicSite?: boolean; // 기본 캠프 무료 발동
+  freeL1Site?: boolean; // I단계 발굴지 무료 발동
+  freeGuardian?: boolean; // 수호자 1마리 무료 극복
+  freeArtifact?: boolean; // 시장 유물 무료 획득
+  discountItem?: number; // 도구 할인 구매 (코인 할인액)
+  discountArtifact?: number; // 유물 할인 구매 (나침반 할인액)
+  refreshAssistants?: number; // 조수 N명 재준비
 }
 
 export interface SiteDef {
@@ -475,8 +482,13 @@ export interface ResearchTierDef {
     hireAssistant?: boolean;
     upgradeAssistant?: boolean;
     refreshAssistant?: number;
+    refreshAssistants?: number;
     freeArtifact?: boolean;
     freeGuardian?: boolean;
+    freeBasicSite?: boolean;
+    freeL1Site?: boolean;
+    discountItem?: number;
+    discountArtifact?: number;
     activateLevel1?: boolean;
   };
   bookTextKo: string;

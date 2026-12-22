@@ -131,7 +131,9 @@ export function LobbyScreen({
                   ? `${ALL_LEADER_MAP[savedSummary.leaderId]?.nameKo} · `
                   : ''}
                 {savedSummary.mode === 'campaign'
-                  ? `캠페인 제${savedSummary.campaignChapter ?? 1}장`
+                  ? savedSummary.campaignSeries === 'missing_expedition'
+                    ? `실종된 탐험대 제${savedSummary.meChapter ?? 1}장`
+                    : `캠페인 제${savedSummary.campaignChapter ?? 1}장`
                   : savedSummary.mode === 'smart_ai'
                     ? `스마트 AI ${savedSummary.playerCount ?? 2}인 · ${SMART_AI_DIFFICULTY_META[savedSummary.smartAiDifficulty ?? 'expert'].labelKo}`
                     : savedSummary.mode === 'solo'

@@ -967,14 +967,14 @@ export const EL_IDOLS: IdolDef[] = [
     id: 'el-idol-1',
     imagePath: 'expansions/el/idols/Card-26fb25.png',
     nameKo: '저주 화살촉 우상',
-    bonus: 'compass',
+    bonus: 'fear_arrowhead',
     textKo: '공포 1장 + 화살촉 1개 (+3VP)',
   },
   {
     id: 'el-idol-2',
     imagePath: 'expansions/el/idols/Card-622ded.png',
     nameKo: '어둠 화살촉 우상',
-    bonus: 'compass',
+    bonus: 'fear_arrowhead',
     textKo: '공포 1장 + 화살촉 1개 (+3VP)',
   },
   {

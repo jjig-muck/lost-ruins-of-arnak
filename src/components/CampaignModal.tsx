@@ -83,10 +83,12 @@ export function CampaignModal({
     .map((u) => player.hand.find((c) => c.uid === u))
     .filter((x): x is NonNullable<typeof x> => Boolean(x));
 
+  const resCoin = activeGuard?.overcomeCost.resources?.coin ?? 0;
+  const maxPlaneCoins = Math.max(0, player.resources.coin - resCoin);
   const resOk = activeGuard?.overcomeCost.resources
     ? Object.entries(activeGuard.overcomeCost.resources).every(
         ([k, v]) => player.resources[k as ResourceKey] >= (v ?? 0),
-      )
+      ) && player.resources.coin >= resCoin + coinsForPlanes
     : true;
   const travelCheck =
     reqTravel.length > 0
@@ -211,7 +213,7 @@ export function CampaignModal({
                             <button
                               type="button"
                               className="ak-icon-btn"
-                              disabled={player.resources.coin - coinsForPlanes < 2}
+                              disabled={maxPlaneCoins - coinsForPlanes < 2}
                               onClick={() => setCoinsForPlanes((v) => v + 2)}
                             >
                               <Plus size={13} />

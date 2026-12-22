@@ -854,6 +854,10 @@ button:disabled {
   width: 8.6%;
 }
 
+.ak-research-node.is-cols-4 {
+  width: 6.4%;
+}
+
 .ak-research-node.is-temple-slot {
   width: 5.2%;
   height: 4.2%;
@@ -1760,6 +1764,14 @@ button:disabled {
   display: inline-flex;
   gap: 5px;
   align-items: center;
+}
+
+.ak-pick-card img {
+  width: 28px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 4px;
+  flex-shrink: 0;
 }
 
 .ak-pick-card.is-active {

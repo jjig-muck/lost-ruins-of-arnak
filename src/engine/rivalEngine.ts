@@ -189,8 +189,8 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
       }
       if (!targetSlot) {
         targetSlot =
-          Object.values(state.boardSites).find((s) => s.tier === 'level1' && s.occupants.length === 0)?.slotId ??
-          Object.values(state.boardSites).find((s) => s.tier === 'level2' && s.occupants.length === 0)?.slotId;
+          Object.values(state.boardSites).find((s) => s.tier === 'level1' && s.siteDefId !== null && s.occupants.length === 0)?.slotId ??
+          Object.values(state.boardSites).find((s) => s.tier === 'level2' && s.siteDefId !== null && s.occupants.length === 0)?.slotId;
       }
 
       if (targetSlot && state.rival.workersAvailable > 0) {
@@ -276,12 +276,19 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
       const topTier = getTempleTopTier(state.boardId);
       const reachVps = TEMPLE_REACH_VP_BY_BOARD[state.boardId];
       const nextRivalGlass = getNextResearchTier(state.boardId, 'glass', state.rival.glassTier);
-      if (nextRivalGlass !== null) {
+      if (state.boardId === 'lizard' && state.rival.glassTier === 4 && state.lizardTrackGuardianId) {
+        state.lizardTrackGuardianId = null;
+        state.rival.guardiansCount += 1;
+        appendRivalLog(state, `${tile.titleKo}: 도마뱀 사원 4단계 수호자를 처치했습니다 (+5 VP).`, 'vp');
+      } else if (nextRivalGlass !== null) {
         state.rival.glassTier = nextRivalGlass;
-        // 해당 칸 연구 보너스 토큰 제거 (선점 견제)
-        const tokenSlot = state.researchBonusSlots.find(
-          (s) => s.tier === state.rival.glassTier && s.tokenId !== null,
-        );
+        // 해당 칸 연구 보너스 토큰 제거 (선점 견제 — 돋보기 허용 칸만)
+        const tierSpaces = RESEARCH_TRACKS[state.boardId][state.rival.glassTier]?.spaces ?? [];
+        const tokenSlot = state.researchBonusSlots.find((s) => {
+          if (s.tier !== state.rival.glassTier || s.tokenId === null) return false;
+          const sp = tierSpaces[s.slotIndex];
+          return !sp?.allowedTracks || sp.allowedTracks.includes('glass');
+        });
         if (tokenSlot) {
           state.rival.glassSpace = tokenSlot.slotIndex;
           tokenSlot.tokenId = null;
@@ -327,16 +334,25 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
         appendRivalLog(state, '라이벌이 도마뱀 사원 4단계 수호자를 깨웠습니다!');
       } else if (state.boardId === 'tree' && state.treeTrackIdols) {
         if (state.rival.glassTier === 3 && state.treeTrackIdols[0]) {
+          const id = state.treeTrackIdols[0];
           state.treeTrackIdols[0] = null;
+          state.rival.idolTypes ??= [];
+          state.rival.idolTypes.push(IDOL_MAP[id]?.bonus ?? 'track');
           state.rival.idolsCount += 1;
           appendRivalLog(state, '라이벌이 나무 사원 3단계 우상을 선점했습니다.');
         } else if (state.rival.glassTier === 5 && state.treeTrackIdols[1]) {
+          const id = state.treeTrackIdols[1];
           state.treeTrackIdols[1] = null;
+          state.rival.idolTypes ??= [];
+          state.rival.idolTypes.push(IDOL_MAP[id]?.bonus ?? 'track');
           state.rival.idolsCount += 1;
           appendRivalLog(state, '라이벌이 나무 사원 5단계 우상을 선점했습니다.');
         }
       } else if (state.boardId === 'spider' && state.rival.glassTier === 4 && state.spiderTrackIdolId) {
+        const id = state.spiderTrackIdolId;
         state.spiderTrackIdolId = null;
+        state.rival.idolTypes ??= [];
+        state.rival.idolTypes.push(IDOL_MAP[id]?.bonus ?? 'track');
         state.rival.idolsCount += 1;
         appendRivalLog(state, '라이벌이 거미 사원 4단계 우상을 선점했습니다.');
       } else if (state.boardId === 'owl' && state.owlNestClaims) {
@@ -374,17 +390,59 @@ export function runRivalSingleTurn(prevState: ArnakGameState): ArnakGameState {
         state.rival.guardiansCount += 1;
         const siteKo = guardedSite.siteDefId ? (ALL_SITE_DEFS[guardedSite.siteDefId]?.nameKo ?? guardedSite.slotId) : guardedSite.slotId;
         appendRivalLog(state, `${tile.titleKo}: [${siteKo}]의 수호자를 극복했습니다 (+5 VP).`, 'vp');
+      } else if (state.boardId === 'lizard' && state.rival.glassTier === 4 && state.lizardTrackGuardianId) {
+        state.lizardTrackGuardianId = null;
+        state.rival.guardiansCount += 1;
+        appendRivalLog(state, `${tile.titleKo}: 도마뱀 사원 4단계 수호자를 극복했습니다 (+5 VP).`, 'vp');
       } else if (nextRivalGlassG !== null) {
         state.rival.glassTier = nextRivalGlassG;
-        // 해당 칸 연구 보너스 토큰 제거 (선점 견제)
-        const tokenSlot = state.researchBonusSlots.find(
-          (s) => s.tier === state.rival.glassTier && s.tokenId !== null,
-        );
+        // 해당 칸 연구 보너스 토큰 제거 (선점 견제 — 돋보기 허용 칸만)
+        const tierSpacesG = RESEARCH_TRACKS[state.boardId][state.rival.glassTier]?.spaces ?? [];
+        const tokenSlot = state.researchBonusSlots.find((s) => {
+          if (s.tier !== state.rival.glassTier || s.tokenId === null) return false;
+          const sp = tierSpacesG[s.slotIndex];
+          return !sp?.allowedTracks || sp.allowedTracks.includes('glass');
+        });
         if (tokenSlot) {
           state.rival.glassSpace = tokenSlot.slotIndex;
           tokenSlot.tokenId = null;
         } else {
           state.rival.glassSpace = 0;
+        }
+        if (state.boardId === 'lizard' && state.rival.glassTier === 4 && !state.lizardTrackGuardianRevealed) {
+          state.lizardTrackGuardianRevealed = true;
+          state.lizardTrackGuardianId = state.guardianDeck.shift() ?? null;
+          appendRivalLog(state, '라이벌이 도마뱀 사원 4단계 수호자를 깨웠습니다!');
+        } else if (state.boardId === 'tree' && state.treeTrackIdols) {
+          if (state.rival.glassTier === 3 && state.treeTrackIdols[0]) {
+            const id = state.treeTrackIdols[0];
+            state.treeTrackIdols[0] = null;
+            state.rival.idolTypes ??= [];
+            state.rival.idolTypes.push(IDOL_MAP[id]?.bonus ?? 'track');
+            state.rival.idolsCount += 1;
+            appendRivalLog(state, '라이벌이 나무 사원 3단계 우상을 선점했습니다.');
+          } else if (state.rival.glassTier === 5 && state.treeTrackIdols[1]) {
+            const id = state.treeTrackIdols[1];
+            state.treeTrackIdols[1] = null;
+            state.rival.idolTypes ??= [];
+            state.rival.idolTypes.push(IDOL_MAP[id]?.bonus ?? 'track');
+            state.rival.idolsCount += 1;
+            appendRivalLog(state, '라이벌이 나무 사원 5단계 우상을 선점했습니다.');
+          }
+        } else if (state.boardId === 'spider' && state.rival.glassTier === 4 && state.spiderTrackIdolId) {
+          const id = state.spiderTrackIdolId;
+          state.spiderTrackIdolId = null;
+          state.rival.idolTypes ??= [];
+          state.rival.idolTypes.push(IDOL_MAP[id]?.bonus ?? 'track');
+          state.rival.idolsCount += 1;
+          appendRivalLog(state, '라이벌이 거미 사원 4단계 우상을 선점했습니다.');
+        } else if (state.boardId === 'owl' && state.owlNestClaims) {
+          const nestKey = `${state.rival.glassTier}-${state.rival.glassSpace ?? 0}`;
+          if (OWL_NEST_BONUSES[nestKey] && state.owlNestClaims[nestKey] === undefined) {
+            state.owlNestClaims[nestKey] = -1;
+            state.rival.bonusVp = (state.rival.bonusVp ?? 0) + OWL_NEST_BONUSES[nestKey].vp;
+            appendRivalLog(state, `라이벌이 부엉이 사원 ${OWL_NEST_BONUSES[nestKey].labelKo}을 선점했습니다.`);
+          }
         }
         if (state.rival.glassTier === topTierG && state.rival.templeReachOrder === null) {
           const takenCount =

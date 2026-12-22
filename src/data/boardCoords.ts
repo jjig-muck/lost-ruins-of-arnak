@@ -106,8 +106,8 @@ export const WATERFALL_SITE_COORD: NormalizedPoint = {
   y: (1206 + 0.625 * 2692) / BOARD_HEIGHT,
 };
 
-/** 거미 사원 연구 트랙 우상 좌표 (실물 spider_grid.jpg 기준) */
-export const SPIDER_IDOL_COORD: NormalizedPoint = { x: 0.755, y: 0.405 };
+/** 거미 사원 연구 트랙 우상 좌표 (실물 spider_grid.jpg 4단계 높이 기준) */
+export const SPIDER_IDOL_COORD: NormalizedPoint = { x: 0.755, y: 0.585 };
 
 /** 보드별 실물 해상도 (풀 보드 비율 계산용) */
 export function getBoardDimensions(boardId: TempleBoardId): { width: number; height: number } {

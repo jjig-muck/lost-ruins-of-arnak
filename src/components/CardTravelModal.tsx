@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Coins, FlaskConical, Minus, Plus, ShieldAlert, X } from 'lucide-react';
 import { ALL_CARD_DEFS } from '../data/arnakCards';
 import {
@@ -61,6 +61,14 @@ export function CardTravelModal({
 }: CardTravelModalProps) {
   const [pickedCardUids, setPickedCardUids] = useState<string[]>([]);
   const [coinsForPlanes, setCoinsForPlanes] = useState(0);
+
+  const dialogKey = dialog
+    ? `${dialog.kind}|${dialog.kind === 'site' ? dialog.site.slotId : dialog.kind === 'market' ? dialog.marketIndex : ''}`
+    : '';
+  useEffect(() => {
+    setPickedCardUids([]);
+    setCoinsForPlanes(0);
+  }, [dialogKey]);
 
   if (!dialog) return null;
   const player = getActivePlayer(state);
@@ -134,17 +142,22 @@ export function CardTravelModal({
     const gDef = gId ? GUARDIAN_MAP[gId] : null;
     if (!gDef) return null;
     const reqTravel = gDef.overcomeCost.travel ?? [];
+    const reqDiscard = gDef.overcomeCost.discard ?? 0;
+    const resCoin = gDef.overcomeCost.resources?.coin ?? 0;
+    const maxPlaneCoins = Math.max(0, player.resources.coin - resCoin);
     const pickedCards = pickedCardUids
       .map((u) => player.hand.find((c) => c.uid === u))
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
     const travelCheck =
       reqTravel.length > 0
         ? solveTravelPayment(reqTravel, pickedCards, player.floatingTravel, coinsForPlanes, player.allTravelPlaneThisRound, [])
-        : { ok: true };
+        : { ok: pickedCards.length >= reqDiscard };
+    const discardOk = reqDiscard > 0 ? pickedCards.length >= reqDiscard : true;
     const resOk = Object.entries(gDef.overcomeCost.resources ?? {}).every(
       ([k, v]) => player.resources[k as ResourceKey] >= (v ?? 0),
     );
-    const canSubmit = !state.mainActionUsedThisTurn && resOk && travelCheck.ok;
+    const coinSumOk = player.resources.coin >= resCoin + coinsForPlanes;
+    const canSubmit = !state.mainActionUsedThisTurn && resOk && coinSumOk && discardOk && travelCheck.ok;
     return (
       <div className="ak-sheet-backdrop" onClick={resetAndClose}>
         <div className="ak-sheet-panel is-compact" onClick={(e) => e.stopPropagation()}>
@@ -173,10 +186,14 @@ export function CardTravelModal({
                 )}
               </div>
             </div>
-            {reqTravel.length > 0 && (
+            {(reqTravel.length > 0 || reqDiscard > 0) && (
               <div className="ak-pick-hand">
-                <small>필요 이동: {reqTravel.map((t) => `${TRAVEL_EMOJI[t]}${TRAVEL_LABEL_KO[t]}`).join(' + ')}</small>
-                <div className="ak-pick-grid">
+                <small>
+                  {reqTravel.length > 0 && `필요 이동: ${reqTravel.map((t) => `${TRAVEL_EMOJI[t]}${TRAVEL_LABEL_KO[t]}`).join(' + ')}`}
+                  {reqTravel.length > 0 && reqDiscard > 0 && ' · '}
+                  {reqDiscard > 0 && `버릴 카드 ${reqDiscard}장 선택 (${pickedCards.length}/${reqDiscard})`}
+                </small>
+                <div className="ak-pick-row">
                   {player.hand.map((c) => {
                     const cDef = ALL_CARD_DEFS[c.defId];
                     const on = pickedCardUids.includes(c.uid);
@@ -192,11 +209,37 @@ export function CardTravelModal({
                         }
                       >
                         <img src={assetUrl(cDef.imagePath)} alt={cDef.nameKo} />
-                        <span>{cDef.travel.map((t) => TRAVEL_EMOJI[t]).join('')}</span>
+                        <span>{cDef.travel.map((t) => TRAVEL_EMOJI[t]).join('') || cDef.nameKo}</span>
                       </button>
                     );
                   })}
                 </div>
+                {reqTravel.length > 0 && (
+                  <div className="ak-coin-plane-row">
+                    <span>
+                      <Coins size={13} /> 코인 2개 = ✈️ 1개 (가용 {maxPlaneCoins}개)
+                    </span>
+                    <div className="ak-stepper">
+                      <button
+                        type="button"
+                        className="ak-icon-btn"
+                        disabled={coinsForPlanes < 2}
+                        onClick={() => setCoinsForPlanes((v) => Math.max(0, v - 2))}
+                      >
+                        <Minus size={13} />
+                      </button>
+                      <strong>{coinsForPlanes}</strong>
+                      <button
+                        type="button"
+                        className="ak-icon-btn"
+                        disabled={maxPlaneCoins - coinsForPlanes < 2}
+                        onClick={() => setCoinsForPlanes((v) => v + 2)}
+                      >
+                        <Plus size={13} />
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
             <button
@@ -209,7 +252,15 @@ export function CardTravelModal({
               }}
             >
               <Check size={16} />
-              <span>{canSubmit ? `${gDef.nameKo} 극복 확정 (+5 VP · 트랙 개통)` : '비용이 부족합니다'}</span>
+              <span>
+                {canSubmit
+                  ? `${gDef.nameKo} 극복 확정 (+5 VP · 트랙 개통)`
+                  : !resOk
+                    ? '극복 자원이 부족합니다'
+                    : !discardOk
+                      ? `버릴 카드 ${reqDiscard}장을 선택하세요`
+                      : '이동 비용이 부족합니다'}
+              </span>
             </button>
           </div>
         </div>
@@ -221,13 +272,17 @@ export function CardTravelModal({
     const variants = TEMPLE_TILE_VARIANTS[state.boardId];
     const topTier = getTempleTopTier(state.boardId);
     const reached = player.glassTier >= topTier;
-    const renderCost = (cost: Partial<Record<ResourceKey, number>>) =>
-      Object.entries(cost)
+    const renderCost = (cost: Partial<Record<ResourceKey, number>>, travel?: TravelIcon[]) => {
+      const parts = Object.entries(cost)
         .filter(([, v]) => Boolean(v))
-        .map(([k, v]) => `${RESOURCE_ICON_MAP[k as ResourceKey].labelKo} ${v}`)
-        .join(' + ');
-    const canAfford = (cost: Partial<Record<ResourceKey, number>>) =>
-      Object.entries(cost).every(([k, v]) => player.resources[k as ResourceKey] >= (v ?? 0));
+        .map(([k, v]) => `${RESOURCE_ICON_MAP[k as ResourceKey].labelKo} ${v}`);
+      if (travel && travel.length > 0) {
+        parts.push(...travel.map((t) => `${TRAVEL_EMOJI[t]} ${TRAVEL_LABEL_KO[t]}`));
+      }
+      return parts.join(' + ');
+    };
+    const canAfford = (cost: Partial<Record<ResourceKey, number>>, travel?: TravelIcon[]) =>
+      canAffordResearchCost(player, { ...cost, travel });
 
     return (
       <div className="ak-sheet-backdrop" onClick={resetAndClose}>
@@ -251,7 +306,7 @@ export function CardTravelModal({
             <div className="ak-temple-grid">
               {variants.map((v) => {
                 const rem = state.templeStacks[v.id] ?? 0;
-                const affordable = canAfford(v.cost);
+                const affordable = canAfford(v.cost, v.travelCost);
                 const disabled = !reached || rem <= 0 || !affordable || state.mainActionUsedThisTurn;
                 const isFocus = dialog.initialVp === v.vp;
                 return (
@@ -269,7 +324,7 @@ export function CardTravelModal({
                       <img src={assetUrl(`tokens/temple-${v.vp}-1.png`)} alt={`${v.vp}점`} />
                       <div>
                         <strong>+{v.vp} VP · {v.labelKo}</strong>
-                        <small>{renderCost(v.cost)}</small>
+                        <small>{renderCost(v.cost, v.travelCost)}</small>
                       </div>
                       <span className="ak-temple-rem">×{rem}</span>
                     </div>
@@ -315,7 +370,9 @@ export function CardTravelModal({
     };
 
     const floodLevel =
-      state.mode === 'campaign' && state.campaign?.chapterId === 4
+      state.mode === 'campaign' &&
+      (state.campaign?.series ?? 'kutil') === 'kutil' &&
+      state.campaign?.chapterId === 4
         ? state.campaign.floodLevel
         : 0;
     const glassFlooded = nextGlass ? isResearchTierFlooded(nextGlass.tier, floodLevel) : false;
@@ -384,12 +441,20 @@ export function CardTravelModal({
               {nextGlass ? (
                 <>
                   <small className="ak-reward-line">보상: {nextGlass.glassTextKo}</small>
+                  {state.boardId === 'lizard' && Boolean(state.lizardTrackGuardianId) && player.glassTier === 4 && (
+                    <small className="ak-warn-inline">
+                      ⚠ 4단계 수호자를 먼저 극복해야 5단계 이상으로 전진할 수 있습니다.
+                    </small>
+                  )}
                   {state.boardId === 'snake' && nextGlass.tier === 4 && (
                     <>
                       <small className="ak-warn-inline">
                         ※ 슬롯에 끼우지 않은 상자 우상만 지불 가능 (보유 {availCrateIdols}개) · 구출 조수 남은 수: {state.snakeTrackAssistants?.length ?? 0}명
                       </small>
-                      {state.mode === 'campaign' && state.campaign?.chapterId === 2 && availCrateIdols < 1 && (
+                      {state.mode === 'campaign' &&
+                        (state.campaign?.series ?? 'kutil') === 'kutil' &&
+                        state.campaign?.chapterId === 2 &&
+                        availCrateIdols < 1 && (
                         <small className="ak-warn-inline">
                           ※ 제2장 I단계에는 우상이 없습니다. 시작 상자 우상 1개 또는 II단계(🧭6) 개척으로 우상 2개를 확보하세요.
                         </small>
@@ -403,13 +468,15 @@ export function CardTravelModal({
                       const c = getEffectiveResearchCost(state, nextGlass.tier, raw);
                       const connected = meta.connected;
                       const affordable = canAffordCost(c);
+                      const isLizardGlassBlocked =
+                        state.boardId === 'lizard' && Boolean(state.lizardTrackGuardianId) && player.glassTier === 4;
                       const bonusHint = getSpaceBonusHint(nextGlass.tier, meta.targetSpaceIdx, true);
                       return (
                         <button
                           key={idx}
                           type="button"
                           className="ak-btn ak-btn-gold ak-res-opt-btn"
-                          disabled={!connected || !affordable || state.mainActionUsedThisTurn || Boolean(state.pendingChoice)}
+                          disabled={!connected || !affordable || isLizardGlassBlocked || state.mainActionUsedThisTurn || Boolean(state.pendingChoice)}
                           onClick={() => {
                             onConfirmResearch('glass', idx);
                             resetAndClose();
@@ -442,6 +509,11 @@ export function CardTravelModal({
               {nextBook ? (
                 <>
                   <small className="ak-reward-line">보상: {nextBook.bookTextKo}</small>
+                  {state.boardId === 'lizard' && Boolean(state.lizardTrackGuardianId) && player.bookTier === 4 && (
+                    <small className="ak-warn-inline">
+                      ⚠ 4단계 수호자를 먼저 극복해야 5단계 이상으로 전진할 수 있습니다.
+                    </small>
+                  )}
                   {state.boardId === 'snake' && nextBook.tier === 4 && (
                     <small className="ak-warn-inline">
                       ※ 상자에 남은 우상 {availCrateIdols}개 지불 가능
@@ -454,13 +526,15 @@ export function CardTravelModal({
                       const c = getEffectiveResearchCost(state, nextBook.tier, raw);
                       const connected = meta.connected;
                       const affordable = canAffordCost(c);
+                      const isLizardBookBlocked =
+                        state.boardId === 'lizard' && Boolean(state.lizardTrackGuardianId) && player.bookTier === 4;
                       const bonusHint = getSpaceBonusHint(nextBook.tier, meta.targetSpaceIdx, false);
                       return (
                         <button
                           key={idx}
                           type="button"
                           className="ak-btn ak-btn-gold ak-res-opt-btn"
-                          disabled={!connected || !affordable || state.mainActionUsedThisTurn || Boolean(state.pendingChoice)}
+                          disabled={!connected || !affordable || isLizardBookBlocked || state.mainActionUsedThisTurn || Boolean(state.pendingChoice)}
                           onClick={() => {
                             onConfirmResearch('book', idx);
                             resetAndClose();
@@ -516,6 +590,7 @@ export function CardTravelModal({
   const isFloodedBasic =
     mode === 'dig' &&
     state.mode === 'campaign' &&
+    (state.campaign?.series ?? 'kutil') === 'kutil' &&
     state.campaign?.chapterId === 4 &&
     getFloodedBasicSlots(state.campaign.floodLevel).includes(site.slotId);
   const maxOccupants = site.tier === 'basic' ? (site.maxOccupants ?? 1) : 1;
@@ -570,11 +645,14 @@ export function CardTravelModal({
   const redCaveMissingDiscard = isRedCave && player.hand.length - pickedCardUids.length < 1;
   const hasWorker = mode === 'overcome' ? true : player.workersAvailable > 0;
   const isOccupiedByOther = mode !== 'overcome' && site.occupants.length >= maxOccupants;
+  const guardResCoin =
+    mode === 'overcome' ? (guard?.overcomeCost.resources?.coin ?? 0) : 0;
+  const maxPlaneCoins = Math.max(0, player.resources.coin - guardResCoin);
   const guardResourceOk =
     mode === 'overcome' && guard?.overcomeCost.resources
       ? Object.entries(guard.overcomeCost.resources).every(
           ([k, v]) => player.resources[k as ResourceKey] >= (v ?? 0),
-        )
+        ) && player.resources.coin >= guardResCoin + coinsForPlanes
       : true;
 
   const canSubmit =
@@ -744,7 +822,7 @@ export function CardTravelModal({
                     <button
                       type="button"
                       className="ak-icon-btn"
-                      disabled={player.resources.coin - coinsForPlanes < 2}
+                      disabled={maxPlaneCoins - coinsForPlanes < 2}
                       onClick={() => setCoinsForPlanes((v) => v + 2)}
                     >
                       <Plus size={13} />

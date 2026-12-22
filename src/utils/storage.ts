@@ -179,9 +179,22 @@ export function loadArnakGame(): { summary: SavedArnakSummary; state: ArnakGameS
     if (migratedState.boardId === 'snake' && !Array.isArray(migratedState.snakeTrackAssistants)) {
       migratedState.snakeTrackAssistants = [];
     }
-    // 구 세이브 자동 보정: 캠페인 제2장(생존자) 시작 상자 우상 1개 미지급 상태 복구
+    if (migratedState.boardId === 'owl' && !migratedState.owlNestClaims) {
+      migratedState.owlNestClaims = {};
+    }
+    if (migratedState.boardId === 'tree' && !migratedState.treePedestalsUsed) {
+      migratedState.treePedestalsUsed = {
+        tier3: [false, false, false, false],
+        tier5: [false, false, false, false],
+      };
+    }
+    if (migratedState.boardId === 'spider' && !Array.isArray(migratedState.spiderAltars)) {
+      migratedState.spiderAltars = [];
+    }
+    // 구 세이브 자동 보정: 쿠틸 캠페인 제2장(생존자) 시작 상자 우상 1개 미지급 상태 복구
     if (
       migratedState.mode === 'campaign' &&
+      (migratedState.campaign?.series ?? 'kutil') === 'kutil' &&
       migratedState.campaign?.chapterId === 2 &&
       !migratedState.campaign.startingIdolGranted
     ) {

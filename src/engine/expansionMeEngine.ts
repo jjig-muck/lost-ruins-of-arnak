@@ -230,7 +230,7 @@ export function applyMeOrTpAssistantEffect(
         player.resources.tablet += 1;
       }
       return true;
-    case 'me-asst-2': // 호랑이 조련사: 실버(나침반1) / 골드(코인1 + 수호자 극복/이동)
+    case 'me-asst-2': // 호랑이 조련사: 실버(나침반1) / 골드(코인1 + 내 수호자 이동)
       if (gold) {
         player.resources.coin += 1;
         const hasMyGuard = Object.values(state.boardSites).some(
@@ -238,9 +238,8 @@ export function applyMeOrTpAssistantEffect(
         );
         if (hasMyGuard) {
           pushChoice({
-            kind: 'overcome_guardian_free',
-            requireUnoccupiedByOthers: false,
-            requireMyOccupied: true,
+            kind: 'move_guardian_and_activate',
+            rewardOverride: {},
             sourceLabel: label,
           });
         }
@@ -287,18 +286,18 @@ export function applyMeOrTpAssistantEffect(
     case 'tp-asst-4': // 암벽 등반가: 실버(나침반1 or 신발1) / 골드(신발1 -> 보석1)
       if (gold) {
         if (player.floatingTravel.length > 0) {
-          player.floatingTravel.shift();
+          const rank: Record<string, number> = { boot: 0, car: 1, ship: 1, plane: 2 };
+          let bestIdx = 0;
+          for (let i = 1; i < player.floatingTravel.length; i += 1) {
+            if ((rank[player.floatingTravel[i]] ?? 9) < (rank[player.floatingTravel[bestIdx]] ?? 9)) bestIdx = i;
+          }
+          player.floatingTravel.splice(bestIdx, 1);
           player.resources.jewel += 1;
-        } else if (player.resources.coin >= 2) {
-          player.resources.coin -= 2;
-          player.resources.jewel += 1;
-        } else if (player.hand.length > 0) {
+        } else if (player.hand.length > 0 || player.resources.coin >= 2) {
           pushChoice({
-            kind: 'discard_from_hand',
-            count: 1,
-            optional: false,
+            kind: 'pay_boot_for_arrowhead',
             sourceLabel: label,
-            thenReward: { jewel: 1 },
+            rewardLabelKo: '보석 1개',
           });
         } else {
           appendElLog(state, playerIndex, `[${label}] 신발 1을 지불할 수단이 없습니다.`, 'warn');
@@ -445,6 +444,10 @@ export function applyMeCardEffect(
   ) => void,
 ): boolean {
   const player = state.players[playerIndex];
+  const pushChoice = (choice: import('../types/arnak').PendingChoice) => {
+    if (!state.pendingChoice) state.pendingChoice = choice;
+    else state.pendingChoiceQueue = [...(state.pendingChoiceQueue ?? []), choice];
+  };
 
   switch (def.effectCode) {
     // === 시작 카드 (정비공 / 기자) ===
@@ -461,8 +464,8 @@ export function applyMeCardEffect(
     }
     case 'me_start_teamwork':
       executeRotateMechanicWheel(state, playerIndex, false, def.nameKo);
-      if (player.assistants.length >= 3 && !fromMarketBuy) {
-        state.pendingChoice = {
+      if (player.assistants.length >= 2 && !fromMarketBuy) {
+        pushChoice({
           kind: 'choose_binary_option',
           titleKo: `${def.nameKo} 선택`,
           options: [
@@ -470,7 +473,7 @@ export function applyMeCardEffect(
             { id: 'me_teamwork_exile', labelKo: '자체 추방 → 황금 톱니 +1' },
           ],
           sourceLabel: def.nameKo,
-        };
+        });
       }
       return true;
     case 'me_start_investigation':

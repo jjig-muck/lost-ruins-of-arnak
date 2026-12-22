@@ -33,6 +33,7 @@ import {
   executeUseGuardianBoon,
   getActivePlayer,
   getMaxAssistants,
+  isKutilCampaign,
   resolvePendingChoice,
   solveTravelPayment,
 } from '../src/engine/arnakEngine';
@@ -50,6 +51,7 @@ import {
   SITE_L1_DEFS,
   SITE_L2_DEFS,
   TEMPLE_TILE_VARIANTS,
+  TREE_PEDESTAL_REWARDS,
   getAssistantDualChoiceLabels,
   getEffectiveBasicCampDef,
   getNextResearchTier,
@@ -57,6 +59,7 @@ import {
   getSiteSlotMeta,
   getTempleTopTier,
 } from '../src/data/arnakTiles';
+import { evaluateMeCampaignAchievements } from '../src/data/missingExpeditionCampaign';
 import { ALL_LEADER_DEFS, getLeaderBlueIdolBonuses, getLeaderIdolSlotSpecs } from '../src/data/expansionMeData';
 import type { TempleBoardId } from '../src/types/arnak';
 import { RESEARCH_SPACE_COORDS } from '../src/data/boardCoords';
@@ -2687,14 +2690,14 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     sRat.boardSites['l1-1'].occupants = [0];
     assert.equal(executePlayCard(sRat, 'rt1').ok, false);
 
-    // el-1024 숨겨진 공포: 추방 시 공포 1장 + 나침반 1개
+    // el-1024 숨겨진 공포: 추방 시 공포 1장(playArea) + 나침반 1개
     const sHid = mk();
     sHid.players[0].hand = [{ uid: 'hf', defId: 'el-1024' }];
     sHid.pendingChoice = { kind: 'exile_from_hand_or_play', count: 1, sourceLabel: '테스트' };
     const hfRes = resolvePendingChoice(sHid, { cardUid: 'hf', fromArea: 'hand' });
     assert.equal(hfRes.ok, true, hfRes.error);
     assert.equal(hfRes.state.players[0].resources.compass, 1);
-    assert.equal(hfRes.state.players[0].discard.some((c) => c.defId === 'fear'), true);
+    assert.equal(hfRes.state.players[0].playArea.some((c) => c.defId === 'fear'), true);
   });
 
   it('81. 선택형 조수 12명 라벨 헬퍼 및 부엉이·거미 변형 기본 캠프 보상 검증', () => {
@@ -3169,7 +3172,12 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.equal(t3.state.pendingChoice?.kind, 'tree_pedestal_pick');
     const picked = resolvePendingChoice(t3.state, { optionId: '3' });
     assert.equal(picked.ok, true, picked.error);
-    assert.ok(picked.state.players[0].resources.compass >= 3); // 비용1 차감 + 3단계 보상1 + 제단4 나침반2 (우상 보너스 추가 가능)
+    // 실물 나무 3단계 4번 제단: 유물 무료 획득 (buy_with_discount artifact)
+    assert.equal(picked.state.pendingChoice?.kind, 'buy_with_discount');
+    if (picked.state.pendingChoice?.kind === 'buy_with_discount') {
+      assert.equal(picked.state.pendingChoice.cardKind, 'artifact');
+      assert.equal(picked.state.pendingChoice.discount, 99);
+    }
     assert.equal(picked.state.treePedestalsUsed?.tier3[3], true);
   });
 
@@ -3294,13 +3302,13 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.equal(skipped.ok, true, skipped.error);
     assert.equal(skipped.state.players[0].deck.length, 4, '건너뛰기 시 덱 카드가 영구 증발하면 안 됩니다.');
 
-    // 숨겨진 공포 추방 시 일반 공포 + 나침반 +1
+    // 숨겨진 공포 추방 시 일반 공포(playArea) + 나침반 +1
     const compassBefore = played.state.players[0].resources.compass;
-    const discardBefore = played.state.players[0].discard.length;
+    const playAreaBefore = played.state.players[0].playArea.length;
     const exiled = resolvePendingChoice(played.state, { optionId: 'exile', cardUids: ['h-fear'] });
     assert.equal(exiled.ok, true, exiled.error);
     assert.equal(exiled.state.players[0].resources.compass, compassBefore + 1);
-    assert.equal(exiled.state.players[0].discard.length, discardBefore + 1);
+    assert.equal(exiled.state.players[0].playArea.length, playAreaBefore + 1);
   });
 
   it('97. 급조된 무기(me-2104) 2장 추방 · 부엉이 우상(me-2201) 다중 업그레이드 · 안장(me-2115) 실제 수호자 이동', () => {
@@ -3526,6 +3534,333 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.deepEqual(owl11, { tablet: 2, jewel: 1, arrowhead: 1 });
     const spider2c = TEMPLE_TILE_VARIANTS.spider.find((v) => v.id === 'vp2_c')!.cost;
     assert.deepEqual(spider2c, { compass: 1, arrowhead: 1 });
+  });
+
+  it('102. 선장 전문가 호출 라운드 종료 일꾼 복구 및 assistant-4 코인 검증', () => {
+    const exp = { expeditionLeaders: true, redMoonStaff: false };
+    const s = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 10201,
+      expansions: exp,
+      playerLeaders: ['captain', 'falconer'],
+    });
+    s.assistantStacks[0] = ['assistant-4'];
+    s.players[0].resources.coin = 0;
+    const noCoinRes = executeCallSpecialist(s, 0);
+    assert.equal(noCoinRes.ok, false, 'assistant-4 실버는 코인 1 미보유 시 거부되어야 합니다.');
+
+    s.players[0].resources.coin = 2;
+    const callRes = executeCallSpecialist(s, 0);
+    assert.equal(callRes.ok, true, callRes.error);
+    assert.equal(callRes.state.players[0].workersAvailable, s.players[0].workersTotal - 1);
+    callRes.state.players[0].passed = true;
+    callRes.state.players[1].passed = true;
+    const nextR = executeEndTurn(callRes.state);
+    assert.equal(
+      nextR.players[0].workersAvailable,
+      nextR.players[0].workersTotal,
+      '라운드 종료 후 선장 전문가 호출에 쓰인 일꾼까지 전량 복구되어야 합니다.',
+    );
+  });
+
+  it('103. 실종된 탐험대 캠페인 쿠틸 규칙 미오염 및 ME 업적 검증', () => {
+    const me2 = createInitialGame({
+      mode: 'campaign',
+      campaignSeries: 'missing_expedition',
+      meChapter: 2,
+      seed: 10301,
+    });
+    assert.equal(isKutilCampaign(me2), false);
+    assert.equal(getMaxAssistants(me2), 2, '실종된 탐험대 2장에서 조수 한도가 3명으로 늘면 안 됩니다.');
+
+    const me4 = createInitialGame({
+      mode: 'campaign',
+      campaignSeries: 'missing_expedition',
+      meChapter: 4,
+      seed: 10302,
+    });
+    assert.equal(isKutilCampaign(me4), false);
+    if (me4.campaign) me4.campaign.floodLevel = 3;
+    const effCost = getEffectiveResearchCost(me4, 1, { jewel: 1 });
+    assert.equal(effCost.compass ?? 0, 0, '실종된 탐험대 4장에서 쿠틸 침수 나침반+1이 적용되면 안 됩니다.');
+
+    const me1 = createInitialGame({
+      mode: 'campaign',
+      campaignSeries: 'missing_expedition',
+      meChapter: 1,
+      seed: 10303,
+    });
+    me1.players[0].hand = [
+      { uid: 'x1', defId: 'el-1101' },
+      { uid: 'x2', defId: 'el-1102' },
+      { uid: 'x3', defId: 'item-1' },
+      { uid: 'x4', defId: 'item-2' },
+    ];
+    const achs = evaluateMeCampaignAchievements(me1, 50, 40);
+    const itemAch = achs.find((a) => a.id === 'me1_item');
+    assert.equal(itemAch?.done, true, '확장 도구 카드도 me1_item 업적에 포함되어야 합니다.');
+  });
+
+  it('104. 연구 NaN 차단·비행기 고비용 우선 할인·수호자 코인 이중사용 차단·도마뱀 discard 극복', () => {
+    // 비행기 할인: ['boot', 'plane'] 요구 시 비행기가 제거되어 신발 1장만으로 지불 가능해야 함
+    const bootCard = { uid: 'b1', defId: 'starter-explore-car' };
+    const travelCheck = solveTravelPayment(['boot', 'plane'], [bootCard], [], 0, false, ['plane']);
+    assert.equal(travelCheck.ok, true, '비행기 할인은 신발이 아니라 비행기를 우선 제거해야 합니다.');
+
+    // 수호자 코인 이중 사용 차단 (guardian-12: boot + coin 1 + arrowhead 1)
+    const s = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 10401 });
+    const slot = s.boardSites['basic-1'];
+    slot.occupants = [0];
+    slot.guardianId = 'guardian-12';
+    s.players[0].resources.coin = 2;
+    s.players[0].resources.arrowhead = 1;
+    s.players[0].hand = [];
+    const negRes = executeOvercomeGuardian(s, 'basic-1', [], 2);
+    assert.equal(negRes.ok, false, '자원 코인 1 + 비행기 대체 코인 2 > 보유 2일 때 거부되어야 합니다.');
+
+    // 도마뱀 4단계 수호자 discard 비용 (guardian-1: discard 1 + compass 1 + arrowhead 1)
+    const sLiz = createInitialGame({
+      boardId: 'lizard',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 10402,
+      expansions: { expeditionLeaders: true, redMoonStaff: false },
+    });
+    sLiz.lizardTrackGuardianId = 'guardian-1';
+    sLiz.players[0].resources.compass = 1;
+    sLiz.players[0].resources.arrowhead = 1;
+    const noDisc = executeOvercomeLizardGuardian(sLiz, [], 0, []);
+    assert.equal(noDisc.ok, false, '도마뱀 4단계 수호자 discard 부족 시 거부되어야 합니다.');
+    const discUid = sLiz.players[0].hand[0].uid;
+    const okDisc = executeOvercomeLizardGuardian(sLiz, [], 0, [discUid]);
+    assert.equal(okDisc.ok, true, okDisc.error);
+    assert.equal(okDisc.state.lizardTrackGuardianId, null);
+
+    // 비자원 키(idol/travel/discard/exile/fear)가 섞인 연구 비용 지불 시 NaN 미생성 확인
+    const sRes = createInitialGame({ boardId: 'tree', mode: 'hotseat', playerCount: 2, seed: 10403 });
+    sRes.players[0].glassTier = 2;
+    sRes.players[0].glassSpace = 0;
+    sRes.players[0].resources.jewel = 2;
+    sRes.players[0].resources.coin = 2;
+    sRes.players[0].resources.compass = 2;
+    sRes.players[0].resources.arrowhead = 2;
+    const rRes = executeResearch(sRes, 'glass', 2); // tree 3단계 jewel+discard
+    assert.equal(rRes.ok, true, rRes.error);
+    for (const v of Object.values(rRes.state.players[0].resources)) {
+      assert.equal(Number.isNaN(v), false, 'resources에 NaN이 생성되면 안 됩니다.');
+    }
+  });
+
+  it('105. 나무 3/5단계 4제단 후속 플레이어 오픈 및 원숭이·도마뱀·폭포 실물 보상 검증', () => {
+    // 실물 보상 확인
+    assert.deepEqual(RESEARCH_TRACKS.monkey[3].glassReward, { compass: 1 });
+    assert.deepEqual(RESEARCH_TRACKS.monkey[3].bookReward, { coin: 3 });
+    assert.deepEqual(RESEARCH_TRACKS.lizard[3].bookReward, { discountArtifact: 2 });
+    assert.deepEqual(RESEARCH_TRACKS.lizard[7].glassReward, { fear: 2 });
+    assert.deepEqual(RESEARCH_TRACKS.lizard[7].bookReward, { freeGuardian: true });
+    assert.deepEqual(RESEARCH_TRACKS.waterfall[2].bookReward, { discountItem: 2 });
+    assert.deepEqual(RESEARCH_TRACKS.waterfall[6].bookReward, { freeBasicSite: true });
+    assert.deepEqual(TREE_PEDESTAL_REWARDS[3][0].reward, { freeGuardian: true });
+    assert.deepEqual(TREE_PEDESTAL_REWARDS[5][0].reward, { freeBasicSite: true, exile: 1 });
+
+    // 나무 3단계 트랙 우상이 이미 소진(null)되었어도 제단이 남아 있으면 2번째 플레이어에게 선택 모달 오픈
+    const sTree = createInitialGame({ boardId: 'tree', mode: 'hotseat', playerCount: 2, seed: 10501 });
+    sTree.treeTrackIdols = [null, null];
+    sTree.treePedestalsUsed = { tier3: [true, false, false, false], tier5: [false, false, false, false] };
+    sTree.currentTurnIndex = 1;
+    sTree.players[1].glassTier = 2;
+    sTree.players[1].glassSpace = 0;
+    sTree.players[1].resources.coin = 2;
+    sTree.players[1].resources.compass = 2;
+    sTree.players[1].resources.arrowhead = 2;
+    const r2 = executeResearch(sTree, 'glass', 0);
+    assert.equal(r2.ok, true, r2.error);
+    assert.equal(r2.state.pendingChoice?.kind, 'tree_pedestal_pick', '우상 소진 후에도 남은 제단 선택 모달이 열려야 합니다.');
+  });
+
+  it('106. 확장 우상 el-idol-1/2 보너스 및 overcome_guardian 우상·탐험가 간식 우상 검증', () => {
+    assert.equal(IDOL_MAP['el-idol-1']?.bonus, 'fear_arrowhead');
+    assert.equal(IDOL_MAP['el-idol-2']?.bonus, 'fear_arrowhead');
+
+    const exp = { expeditionLeaders: true, missingExpedition: true, redMoonStaff: false };
+    const s = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 10601,
+      expansions: exp,
+      playerLeaders: ['explorer', 'captain'],
+    });
+    const guardIdolId = Object.keys(IDOL_MAP).find((id) => IDOL_MAP[id].bonus === 'overcome_guardian');
+    if (guardIdolId) {
+      s.boardSites['l1-1'].idolIds = [guardIdolId];
+      s.guardianDeck = ['guardian-1'];
+      s.players[0].resources.compass = 5;
+      s.players[0].floatingTravel = ['car'];
+      const disc = executeDiscover(s, 'l1-1');
+      assert.equal(disc.ok, true, disc.error);
+      assert.equal(
+        disc.state.pendingChoice?.kind,
+        'overcome_guardian_free',
+        '방금 수호자가 출현한 직후 overcome_guardian 우상이 극복 선택지를 열어야 합니다.',
+      );
+    }
+
+    // 탐험가 간식으로 미개척지 이동 시 우상 즉시 보너스 지급
+    const sEx = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 10602,
+      expansions: exp,
+      playerLeaders: ['explorer', 'captain'],
+    });
+    sEx.boardSites['basic-1'].occupants = [0];
+    sEx.boardSites['l1-1'].idolIds = ['idol-1']; // coin +1
+    sEx.siteL1Deck = ['site-l10-7']; // 보상: 보석 1 (코인 0, 결정론적 검증)
+    sEx.players[0].resources.compass = 5;
+    sEx.players[0].floatingTravel = ['car'];
+    const coinBefore = sEx.players[0].resources.coin;
+    const snk = executeUseExplorerSnack(sEx, 'basic-1', 'l1-1');
+    assert.equal(snk.ok, true, snk.error);
+    assert.equal(snk.state.players[0].idolsOnBoard, 1);
+    assert.equal(snk.state.players[0].resources.coin, coinBefore + 1);
+  });
+
+  it('107. 확장 조수(el-asst-3/me-asst-2/tp-asst-4)·정비공 협동작업·AI 리더 자동배정·4P 시작자원', () => {
+    const exp = { expeditionLeaders: true, missingExpedition: true, twistedPaths: true, redMoonStaff: false };
+    const s4 = createInitialGame({
+      boardId: 'bird',
+      mode: 'smart_ai',
+      playerCount: 4,
+      seed: 10701,
+      expansions: exp,
+      playerLeaders: ['mechanic'],
+    });
+    // 인간 리더만 지정해도 AI 3명에게 리더가 자동 배정되어야 함
+    assert.ok(s4.players[1].leaderId && s4.players[1].leaderId !== 'none');
+    assert.ok(s4.players[2].leaderId && s4.players[2].leaderId !== 'none');
+    assert.ok(s4.players[3].leaderId && s4.players[3].leaderId !== 'none');
+    // 4P(idx=3) 시작 자원 보정 검증
+    assert.equal(s4.players[3].resources.compass, 2);
+
+    // el-asst-3 실버: 신발 1 소비 후 코인1+석판1
+    const sEl = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 10702, expansions: exp });
+    sEl.players[0].assistants = [{ defId: 'el-asst-3', gold: false, exhausted: false }];
+    sEl.players[0].floatingTravel = ['boot'];
+    const c0 = sEl.players[0].resources.coin;
+    const t0 = sEl.players[0].resources.tablet;
+    const uEl = executeUseAssistant(sEl, 0);
+    assert.equal(uEl.ok, true, uEl.error);
+    assert.equal(uEl.state.players[0].floatingTravel.length, 0);
+    assert.equal(uEl.state.players[0].resources.coin, c0 + 1);
+    assert.equal(uEl.state.players[0].resources.tablet, t0 + 1);
+
+    // me-asst-2 골드: 내 수호자 있으면 move_guardian_and_activate
+    const sMe = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 10703, expansions: exp });
+    sMe.boardSites['l1-1'].siteDefId = 'site-l10-1';
+    sMe.boardSites['l1-1'].occupants = [0];
+    sMe.boardSites['l1-1'].guardianId = 'guardian-1';
+    sMe.players[0].assistants = [{ defId: 'me-asst-2', gold: true, exhausted: false }];
+    const uMe = executeUseAssistant(sMe, 0);
+    assert.equal(uMe.ok, true, uMe.error);
+    assert.equal(uMe.state.pendingChoice?.kind, 'move_guardian_and_activate');
+
+    // tp-asst-4 골드: floating 없으면 코인 강제 차감 대신 pay_boot_for_arrowhead 오픈
+    const sTp = createInitialGame({ boardId: 'bird', mode: 'hotseat', playerCount: 2, seed: 10704, expansions: exp });
+    sTp.players[0].assistants = [{ defId: 'tp-asst-4', gold: true, exhausted: false }];
+    sTp.players[0].resources.coin = 3;
+    const uTp = executeUseAssistant(sTp, 0);
+    assert.equal(uTp.ok, true, uTp.error);
+    assert.equal(uTp.state.pendingChoice?.kind, 'pay_boot_for_arrowhead');
+    assert.equal(uTp.state.players[0].resources.coin, 3, '코인이 자동 강제 차감되면 안 됩니다.');
+  });
+
+  it('108. 라이벌 트랙 우상 idolTypes 기록·폭포 노트북 토큰 보호·base 만석 미개척지 보호', () => {
+    const sTree = createInitialGame({ boardId: 'tree', mode: 'solo', seed: 10801 });
+    sTree.rival.glassTier = 2;
+    sTree.treeTrackIdols = ['idol-1', 'idol-3'];
+    sTree.rival.deck = [
+      { id: 't-res', difficulty: 'green', kind: 'research', imagePath: '', titleKo: '연구', descKo: '' },
+    ];
+    const rv1 = runRivalSingleTurn(sTree);
+    assert.ok((rv1.rival.idolTypes?.length ?? 0) >= 1, '나무 사원 트랙 우상 선점 시 idolTypes에 기록되어야 합니다.');
+
+    // base 만석 시 미개척지(siteDefId === null)로 가지 않아야 함
+    const sBase = createInitialGame({ boardId: 'bird', mode: 'solo', seed: 10802 });
+    for (const k of ['basic-1', 'basic-2', 'basic-3', 'basic-4', 'basic-5']) {
+      sBase.boardSites[k].occupants = [0];
+    }
+    sBase.boardSites['l1-1'].siteDefId = null;
+    sBase.boardSites['l1-1'].occupants = [];
+    sBase.rival.deck = [
+      { id: 't-base', difficulty: 'green', kind: 'base', imagePath: '', titleKo: '캠프', descKo: '', resource: 'coin' },
+    ];
+    const rvBase = runRivalSingleTurn(sBase);
+    assert.equal(rvBase.boardSites['l1-1'].occupants.length, 0, '미개척지에 라이벌 기본 일꾼이 놓이면 안 됩니다.');
+  });
+
+  it('109. 스마트 AI assistant-10 주요행동 분리 및 대장 능력 안전 실행 검증', () => {
+    const s = createInitialGame({
+      boardId: 'bird',
+      mode: 'smart_ai',
+      playerCount: 2,
+      smartAiDifficulty: 'expert',
+      seed: 10901,
+      expansions: { expeditionLeaders: true, missingExpedition: true, redMoonStaff: false },
+      playerLeaders: ['journalist', 'mechanic'],
+    });
+    s.players[1].assistants = [{ defId: 'assistant-10', gold: false, exhausted: false }];
+    s.currentTurnIndex = 1;
+    const step = runSingleSmartAiStep(s);
+    assert.ok(step.state.players.length === 2);
+    assert.equal(Number.isNaN(calculateFinalScores(step.state)[0].total), false);
+  });
+
+  it('110. FinalScoreRow 세부 항목 합계 === total 일치 및 사원 타일 비자원 비용 검증', () => {
+    const s = createInitialGame({
+      boardId: 'owl',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 11001,
+      expansions: { expeditionLeaders: true, missingExpedition: true, redMoonStaff: false },
+      playerLeaders: ['journalist', 'none'],
+    });
+    s.players[0].owlNestVp = 5;
+    s.players[0].spiderAltarVp = 3;
+    s.players[0].darkTablets = 2;
+    if (s.players[0].leaderState) s.players[0].leaderState.articlesWritten = 2;
+    const scores = calculateFinalScores(s);
+    for (const row of scores) {
+      const sum =
+        row.researchVp +
+        (row.owlNestVp ?? 0) +
+        row.templeVp +
+        row.idolVp +
+        (row.spiderAltarVp ?? 0) +
+        row.guardianVp +
+        row.cardsVp +
+        (row.campaignBonusVp ?? 0) +
+        (row.journalistVp ?? 0) +
+        (row.darkTabletVp ?? 0) +
+        row.fearPenalty;
+      assert.equal(sum, row.total, `${row.name}의 세부 점수 합계(${sum})와 total(${row.total})이 일치해야 합니다.`);
+    }
+
+    // 나무 사원 타일 B 비행기 / 폭포 사원 타일 B 신발 비용 검증
+    const sTree = createInitialGame({ boardId: 'tree', mode: 'hotseat', playerCount: 2, seed: 11002 });
+    sTree.players[0].glassTier = getTempleTopTier('tree');
+    sTree.players[0].resources.tablet = 2;
+    sTree.players[0].hand = [];
+    sTree.players[0].floatingTravel = [];
+    sTree.players[0].resources.coin = 0;
+    const failTree = executeBuyTempleTile(sTree, 2, 'vp2_b');
+    assert.equal(failTree.ok, false, '나무 B 사원 타일은 비행기 이동 아이콘이 없으면 구매 실패해야 합니다.');
+    sTree.players[0].floatingTravel = ['plane'];
+    const okTree = executeBuyTempleTile(sTree, 2, 'vp2_b');
+    assert.equal(okTree.ok, true, okTree.error);
   });
 });
 

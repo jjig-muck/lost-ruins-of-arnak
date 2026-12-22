@@ -51,6 +51,7 @@ import {
   executeDig,
   executeDiscover,
   executeEndTurn,
+  executeInstallMechanicCog,
   executeOvercomeGuardian,
   executePass,
   executePlaceIdolBonus,
@@ -158,8 +159,17 @@ export function evaluatePlayerState(
       : track[p.glassTier].glassVp;
   const bookVp = track[p.bookTier].bookVp;
   const templeVp = p.templeTiles.reduce((s, t) => s + t.vp, 0);
-  const emptySlotBonus = p.idolSlotsUsed.reduce((s, used, idx) => s + (used ? 0 : idx + 1), 0);
-  const idolVp = p.idolsOnBoard * 3 + emptySlotBonus;
+  const slotSpecs = getLeaderIdolSlotSpecs(p.leaderId);
+  const emptySlotBonus = p.idolSlotsUsed.reduce(
+    (s, used, idx) => s + (used ? 0 : (slotSpecs[idx]?.vp ?? 0)),
+    0,
+  );
+  const owlNestVp = p.owlNestVp ?? 0;
+  const spiderAltarVp = p.spiderAltarVp ?? 0;
+  const journalistVp =
+    p.leaderId === 'journalist' ? Math.min(4, p.leaderState?.articlesWritten ?? 0) : 0;
+  const darkTabletVp = p.darkTablets ? -p.darkTablets : 0;
+  const idolVp = p.idolsOnBoard * 3 + emptySlotBonus + (p.idolBonusVp ?? 0);
   const guardianVp = p.overcomeGuardians.length * 5;
   const campaignVp = playerIndex === 0 ? (state.campaign?.campaignBonusVp ?? 0) : 0;
 
@@ -188,7 +198,19 @@ export function evaluatePlayerState(
     }
   }
 
-  const confirmedVp = glassVp + bookVp + templeVp + idolVp + guardianVp + cardsVp + campaignVp + fearPenaltyVp;
+  const confirmedVp =
+    glassVp +
+    bookVp +
+    owlNestVp +
+    templeVp +
+    idolVp +
+    spiderAltarVp +
+    guardianVp +
+    cardsVp +
+    campaignVp +
+    journalistVp +
+    darkTabletVp +
+    fearPenaltyVp;
 
   // 라운드 잔여 계수 (1R=1.0 초반 경제 중시, 5R=0.0 확정 VP 집중)
   const progress = Math.max(0, Math.min(1, (state.round - 1) / 4));
@@ -657,10 +679,31 @@ function resolveAllPendingChoicesForAi(
         payloads.push({ optionId: 'tablets' }, { optionId: 'coin_compass' }, { optionId: 'draw' });
         break;
 
-      case 'el_pick_first_aid':
+      case 'el_pick_first_aid': {
+        const fearCard = pc.cards.find((c) => ALL_CARD_DEFS[c.defId]?.kind === 'fear');
+        if (fearCard) {
+          payloads.push({ optionId: 'exile', cardUids: [fearCard.uid] });
+        }
+        const fearCards = pc.cards.filter((c) => ALL_CARD_DEFS[c.defId]?.kind === 'fear').slice(0, 2);
+        if (fearCards.length >= 2) {
+          payloads.push({ optionId: 'exile', cardUids: fearCards.map((c) => c.uid) });
+        }
         if (pc.cards[0]) payloads.push({ optionId: 'keep', cardUid: pc.cards[0].uid });
         payloads.push({ skip: true });
         break;
+      }
+
+      case 'promo_copy_deck_card': {
+        const bestDeckCard = [...player.deck]
+          .filter((c) => {
+            const d = ALL_CARD_DEFS[c.defId];
+            return d && d.kind !== 'fear' && d.effectCode !== 'promo_soothsayers_runes';
+          })
+          .sort((a, b) => (ALL_CARD_DEFS[b.defId]?.cost ?? 0) - (ALL_CARD_DEFS[a.defId]?.cost ?? 0))[0];
+        if (bestDeckCard) payloads.push({ cardUid: bestDeckCard.uid });
+        payloads.push({ skip: true });
+        break;
+      }
 
       case 'el_army_belt_pick':
         for (const opt of ['draw', 'refresh', 'exile_coin'] as const) {
@@ -763,10 +806,10 @@ function generateFreeActions(state: ArnakGameState, playerIndex: number): Candid
     });
   }
 
-  // 2) 준비된 무료 조수
+  // 2) 준비된 무료 조수 (assistant-10 암시장 중개인은 주요 행동!)
   player.assistants.forEach((inst, idx) => {
     if (inst.exhausted) return;
-    if (inst.defId === 'assistant-11') return; // 암시장 중개인은 주요 행동
+    if (inst.defId === 'assistant-10') return; // 암시장 중개인은 주요 행동
     if (inst.defId === 'assistant-4' && player.resources.coin < 1) return;
     const label = inst.gold ? '골드 조수' : '조수';
     actions.push({
@@ -820,6 +863,57 @@ function generateFreeActions(state: ArnakGameState, playerIndex: number): Candid
     }
   }
 
+  // 5) 탐험대장 무료 능력 (매 호출·정비공 톱니·기자 기사·신비주의자 의식)
+  if (player.leaderId === 'falconer' && (player.leaderState?.eagleLevel ?? 0) >= 2) {
+    actions.push({
+      summaryKo: `⚡ 매 호출 (Lv.${player.leaderState?.eagleLevel})`,
+      highlightSiteId: null,
+      run: (st) => executeRecallEagle(st),
+    });
+  }
+  if (player.leaderId === 'mechanic' && !player.leaderState?.wheelBonusUsedThisRound) {
+    actions.push({
+      summaryKo: '⚡ 정비공 톱니바퀴 무료 회전',
+      highlightSiteId: null,
+      run: (st) => executeMechanicWheelAction(st),
+    });
+  }
+  if (
+    player.leaderId === 'mechanic' &&
+    (player.leaderState?.unplacedCogs ?? 0) > 0
+  ) {
+    const emptySlot = (player.leaderState?.wheelCogSlots ?? [false, false, false, false]).findIndex(
+      (x) => !x,
+    );
+    if (emptySlot !== -1) {
+      actions.push({
+        summaryKo: '⚡ 정비공 황금 톱니 장착',
+        highlightSiteId: null,
+        run: (st) => executeInstallMechanicCog(st, emptySlot as 0 | 1 | 2 | 3),
+      });
+    }
+  }
+  if (
+    player.leaderId === 'journalist' &&
+    (player.floatingTravel.includes('plane') || player.resources.coin >= 4) &&
+    (player.leaderState?.articlesRemaining ?? 0) > 0
+  ) {
+    actions.push({
+      summaryKo: '⚡ 기자 특종 기사 작성',
+      highlightSiteId: null,
+      run: (st) => executeJournalistArticleAction(st),
+    });
+  }
+  if (player.leaderId === 'mystic' && (player.leaderState?.ritualFearPile ?? 0) >= 2) {
+    const pile = player.leaderState!.ritualFearPile!;
+    const cost = (pile >= 4 ? 4 : pile >= 3 ? 3 : 2) as 2 | 3 | 4;
+    actions.push({
+      summaryKo: `⚡ 신비주의자 의식 (${cost}장)`,
+      highlightSiteId: null,
+      run: (st) => executePerformMysticRitual(st, cost),
+    });
+  }
+
   return actions;
 }
 
@@ -859,11 +953,15 @@ function generateMainActions(
         ([k, val]) => player.resources[k as ResourceKey] >= (val ?? 0),
       );
       if (canRes) {
-        if (!gDef.overcomeCost.travel?.length) {
+        const needDisc = gDef.overcomeCost.discard ?? 0;
+        const discUids = needDisc > 0 ? player.hand.slice(0, needDisc).map((c) => c.uid) : undefined;
+        if (needDisc > 0 && (discUids?.length ?? 0) < needDisc) {
+          // 버릴 손패 부족 시 후보 생략
+        } else if (!gDef.overcomeCost.travel?.length) {
           actions.push({
             summaryKo: `도마뱀 수호자 [${gDef.nameKo}] 극복 (+5 VP)`,
             highlightSiteId: null,
-            run: (st) => executeOvercomeLizardGuardian(st, [], 0),
+            run: (st) => executeOvercomeLizardGuardian(st, [], 0, discUids),
           });
         } else {
           const payOpt = findTravelPaymentOptions(player, gDef.overcomeCost.travel)[0];
@@ -871,7 +969,7 @@ function generateMainActions(
             actions.push({
               summaryKo: `도마뱀 수호자 [${gDef.nameKo}] 극복 (+5 VP)`,
               highlightSiteId: null,
-              run: (st) => executeOvercomeLizardGuardian(st, payOpt.cardUids, payOpt.coins),
+              run: (st) => executeOvercomeLizardGuardian(st, payOpt.cardUids, payOpt.coins, discUids),
             });
           }
         }
@@ -879,7 +977,7 @@ function generateMainActions(
     }
   }
 
-  // 1-C) 탐험대장 전용 주요/무료 능력 AI 후보
+  // 1-C) 탐험대장 주요 행동 능력 AI 후보 (선장 전문가 호출 / 교수 서고 유물 구매)
   if (player.leaderId === 'captain' && player.workersAvailable >= 1 && !player.leaderState?.specialistWorkerUsed) {
     for (let sIdx = 0; sIdx < state.assistantStacks.length; sIdx += 1) {
       if (state.assistantStacks[sIdx]?.length > 0) {
@@ -890,40 +988,6 @@ function generateMainActions(
         });
       }
     }
-  }
-  if (player.leaderId === 'falconer' && (player.leaderState?.eagleLevel ?? 0) >= 2) {
-    actions.push({
-      summaryKo: `매 호출 (Lv.${player.leaderState?.eagleLevel})`,
-      highlightSiteId: null,
-      run: (st) => executeRecallEagle(st),
-    });
-  }
-  if (player.leaderId === 'mechanic' && !player.leaderState?.wheelBonusUsedThisRound) {
-    actions.push({
-      summaryKo: '정비공 톱니바퀴 무료 회전',
-      highlightSiteId: null,
-      run: (st) => executeMechanicWheelAction(st),
-    });
-  }
-  if (
-    player.leaderId === 'journalist' &&
-    (player.floatingTravel.includes('plane') || player.resources.coin >= 4) &&
-    (player.leaderState?.articlesWritten ?? 0) < 5
-  ) {
-    actions.push({
-      summaryKo: '기자 특종 기사 작성',
-      highlightSiteId: null,
-      run: (st) => executeJournalistArticleAction(st),
-    });
-  }
-  if (player.leaderId === 'mystic' && (player.leaderState?.ritualFearPile ?? 0) >= 2) {
-    const pile = player.leaderState!.ritualFearPile!;
-    const cost = (pile >= 4 ? 4 : pile >= 3 ? 3 : 2) as 2 | 3 | 4;
-    actions.push({
-      summaryKo: `신비주의자 의식 (${cost}장)`,
-      highlightSiteId: null,
-      run: (st) => executePerformMysticRitual(st, cost),
-    });
   }
   if (player.leaderId === 'professor' && player.leaderState?.archiveArtifacts?.length) {
     player.leaderState.archiveArtifacts.forEach((art, aIdx) => {
@@ -1107,9 +1171,9 @@ function generateMainActions(
     });
   }
 
-  // 7) 주요 행동 조수 (암시장 중개인 assistant-11)
+  // 7) 주요 행동 조수 (암시장 중개인 assistant-10)
   player.assistants.forEach((inst, idx) => {
-    if (inst.exhausted || inst.defId !== 'assistant-11') return;
+    if (inst.exhausted || inst.defId !== 'assistant-10') return;
     actions.push({
       summaryKo: '조수 [암시장 중개인] 사용',
       highlightSiteId: null,
@@ -1260,8 +1324,12 @@ export function runSingleSmartAiStep(
         const resolved = res.state.pendingChoice
           ? resolveAllPendingChoicesForAi(res.state, playerIndex, w)
           : res.state;
-        // 회중시계·크로노미터·석조 해시계 패스 보너스로 턴이 넘어간 경우 빔 확장 제외
-        if (resolved.currentTurnIndex !== playerIndex || resolved.players[playerIndex]?.passed) {
+        // 회중시계·크로노미터·석조 해시계·돌 달력 패스 보너스로 턴/라운드가 넘어간 경우 빔 확장 제외
+        if (
+          resolved.round !== node.state.round ||
+          resolved.currentTurnIndex !== playerIndex ||
+          resolved.players[playerIndex]?.passed
+        ) {
           continue;
         }
         const sc = evaluatePlayerState(resolved, playerIndex, w, denialScale);
@@ -1383,24 +1451,34 @@ export function runSingleSmartAiStep(
     }
     topK.sort((a, b) => b.score - a.score);
     const chosen = topK[0];
-    const nextState = chosen.isPass || chosen.state.currentTurnIndex !== playerIndex ? chosen.state : executeEndTurn(chosen.state);
+    const turnChanged =
+      chosen.isPass ||
+      chosen.state.round !== rootState.round ||
+      chosen.state.currentTurnIndex !== playerIndex ||
+      Boolean(chosen.state.players[playerIndex]?.passed);
+    const nextState = turnChanged ? chosen.state : executeEndTurn(chosen.state);
     return {
       state: nextState,
       actorName: activePlayer.name,
       summaryKo: chosen.summaryKo,
       highlightSiteId: chosen.highlightSiteId,
-      didPass: chosen.isPass || chosen.state.currentTurnIndex !== playerIndex,
+      didPass: turnChanged,
     };
   }
 
   const chosen = candidates[0];
-  const nextState = chosen.isPass || chosen.state.currentTurnIndex !== playerIndex ? chosen.state : executeEndTurn(chosen.state);
+  const turnChanged =
+    chosen.isPass ||
+    chosen.state.round !== rootState.round ||
+    chosen.state.currentTurnIndex !== playerIndex ||
+    Boolean(chosen.state.players[playerIndex]?.passed);
+  const nextState = turnChanged ? chosen.state : executeEndTurn(chosen.state);
   return {
     state: nextState,
     actorName: activePlayer.name,
     summaryKo: chosen.summaryKo,
     highlightSiteId: chosen.highlightSiteId,
-    didPass: chosen.isPass || chosen.state.currentTurnIndex !== playerIndex,
+    didPass: turnChanged,
   };
 }
 

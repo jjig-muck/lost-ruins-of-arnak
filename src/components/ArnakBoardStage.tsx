@@ -423,7 +423,7 @@ export function ArnakBoardStage({
                 aria-label={`폭포 사원 유적지: ${wfSite.nameKo}`}
               >
                 <img src={assetUrl(wfSite.imagePath)} alt={wfSite.nameKo} draggable={false} />
-                <span>4단계 보상</span>
+                <span>5단계 보상</span>
               </button>
             );
           })()}
@@ -445,7 +445,7 @@ export function ArnakBoardStage({
             <button
               type="button"
               className="ak-campaign-bar"
-              style={{ position: 'absolute', right: '2%', top: '20%', width: 'auto', padding: '3px 7px', fontSize: 10, zIndex: 20 }}
+              style={{ position: 'absolute', right: '2%', top: '31%', width: 'auto', padding: '3px 7px', fontSize: 10, zIndex: 20 }}
               onClick={onTapResearch}
             >
               🕷️ 제단 {state.spiderAltars.filter((a) => a.claimedBy.length > 0).length}/{state.spiderAltars.length}
@@ -519,6 +519,7 @@ export function ArnakBoardStage({
             const isRivalRecent = state.rival.lastPlacedSiteId === site.slotId;
             const isFloodedBasic =
               state.mode === 'campaign' &&
+              (state.campaign?.series ?? 'kutil') === 'kutil' &&
               state.campaign?.chapterId === 4 &&
               getFloodedBasicSlots(state.campaign.floodLevel).includes(site.slotId);
 

@@ -10,6 +10,7 @@ import type {
   SiteDef,
   TempleBoardId,
   TempleVariantId,
+  TravelIcon,
 } from '../types/arnak';
 import {
   ALL_EL_SITES,
@@ -1007,11 +1008,11 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
         [1, 2],
       ],
       glassVp: 4,
-      glassReward: { coin: 3 },
-      glassTextKo: '코인 +3',
+      glassReward: { compass: 1 },
+      glassTextKo: '4VP · 나침반 +1',
       bookVp: 1,
-      bookReward: { upgradeAssistant: true },
-      bookTextKo: '조수 1명 골드 업그레이드',
+      bookReward: { coin: 3 },
+      bookTextKo: '1VP · 코인 +3',
     },
     {
       tier: 4,
@@ -1047,10 +1048,10 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 1 }],
       glassVp: 8,
       glassReward: { compass: 1 },
-      glassTextKo: '나침반 +1',
+      glassTextKo: '8VP · 나침반 +1',
       bookVp: 7,
-      bookReward: { refreshAssistant: 1 },
-      bookTextKo: '조수 1명 재준비',
+      bookReward: { freeL1Site: true },
+      bookTextKo: '7VP · I단계 발굴지 무료 발동',
     },
     {
       tier: 7,
@@ -1060,11 +1061,11 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
         { fromSpaces: [0], twoPlayerTokens: 0 },
       ],
       glassVp: 9,
-      glassReward: { draw: 1, exile: 1 },
-      glassTextKo: '카드 1드로우 + 1추방',
+      glassReward: { upgrade: 0 },
+      glassTextKo: '9VP · 조수 1명 골드 업그레이드',
       bookVp: 9,
-      bookReward: { upgrade: 2 },
-      bookTextKo: '자원 2단계 업그레이드',
+      bookReward: { refreshAssistants: 2 },
+      bookTextKo: '9VP · 조수 최대 2명 재준비',
     },
     {
       tier: 8,
@@ -1143,10 +1144,10 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       ],
       glassVp: 3,
       glassReward: { coin: 2 },
-      glassTextKo: '코인 +2',
+      glassTextKo: '3VP · 코인 +2',
       bookVp: 3,
-      bookReward: { freeArtifact: true },
-      bookTextKo: '유물 -2 나침반 할인 구매',
+      bookReward: { discountArtifact: 2 },
+      bookTextKo: '3VP · 유물 -2 나침반 할인 구매',
     },
     {
       tier: 4,
@@ -1209,11 +1210,11 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
         { fromSpaces: [0, 1], twoPlayerTokens: 0, threePlayerTokens: 0, fourPlayerTokens: 1 },
       ],
       glassVp: 20,
-      glassReward: { draw: 2 },
-      glassTextKo: '카드 2장 드로우',
+      glassReward: { fear: 2 },
+      glassTextKo: '20VP · 공포 카드 +2',
       bookVp: 13,
-      bookReward: { upgrade: 1 },
-      bookTextKo: '자원 1단계 업그레이드',
+      bookReward: { freeGuardian: true },
+      bookTextKo: '13VP · 수호자 1마리 무료 극복',
     },
     {
       tier: 8,
@@ -1333,11 +1334,11 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
         { fromSpaces: [0, 1], twoPlayerTokens: 1 },
       ],
       glassVp: 19,
-      glassReward: { arrowhead: 1, coin: 1 },
-      glassTextKo: '19VP · 화살촉+1 · 코인+1',
+      glassReward: { freeGuardian: true },
+      glassTextKo: '19VP · 수호자 1마리 무료 극복',
       bookVp: 13,
-      bookReward: { exile: 1 },
-      bookTextKo: '13VP · 카드 1장 추방',
+      bookReward: { freeArtifact: true },
+      bookTextKo: '13VP · 유물 무료 획득',
     },
     {
       tier: 8,
@@ -1373,8 +1374,8 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       glassReward: { compass: 1 },
       glassTextKo: '3VP · 나침반 +1',
       bookVp: 3,
-      bookReward: { coin: 1, compass: 1 },
-      bookTextKo: '3VP · 코인+1 · 나침반+1',
+      bookReward: { discountItem: 2 },
+      bookTextKo: '3VP · 도구 -2 코인 할인 구매',
     },
     {
       tier: 3,
@@ -1443,8 +1444,8 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       glassReward: { compass: 1 },
       glassTextKo: '8VP · 나침반 +1',
       bookVp: 11,
-      bookReward: { coin: 2 },
-      bookTextKo: '11VP · 코인 +2',
+      bookReward: { freeBasicSite: true },
+      bookTextKo: '11VP · 기본 캠프 무료 발동',
     },
     {
       tier: 7,
@@ -1530,8 +1531,8 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       costs: [{ jewel: 1 }],
       spaces: [{ fromSpaces: [0, 1], twoPlayerTokens: 0 }],
       glassVp: 4,
-      glassReward: { draw: 1 },
-      glassTextKo: '4VP · 카드 1드로우',
+      glassReward: { compass: 1, exile: 1 },
+      glassTextKo: '4VP · 나침반+1 · 1추방',
       bookVp: 2,
       bookReward: { upgradeAssistant: true },
       bookTextKo: '2VP · 조수 골드 업그레이드',
@@ -1544,11 +1545,11 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
         { fromSpaces: [0], twoPlayerTokens: 0 },
       ],
       glassVp: 8,
-      glassReward: { coin: 1 },
-      glassTextKo: '8VP · 코인 +1',
+      glassReward: { draw: 1 },
+      glassTextKo: '8VP · 카드 1드로우',
       bookVp: 7,
-      bookReward: { upgradeAssistant: true },
-      bookTextKo: '7VP · 조수 골드 업그레이드',
+      bookReward: { compass: 1 },
+      bookTextKo: '7VP · 나침반 +1',
     },
     {
       tier: 6,
@@ -1577,8 +1578,8 @@ export const RESEARCH_TRACKS: Record<TempleBoardId, ResearchTierDef[]> = {
       glassReward: { compass: 2 },
       glassTextKo: '16VP · 나침반 +2',
       bookVp: 12,
-      bookReward: { exile: 1 },
-      bookTextKo: '12VP · 카드 1장 추방',
+      bookReward: { arrowhead: 1 },
+      bookTextKo: '12VP · 화살촉 +1',
     },
     {
       tier: 8,
@@ -1729,6 +1730,7 @@ export interface TempleTileVariantDef {
   vp: 11 | 6 | 2;
   labelKo: string;
   cost: Partial<Record<ResourceKey, number>>;
+  travelCost?: TravelIcon[];
 }
 
 function mergeCosts(
@@ -1775,7 +1777,7 @@ const TEMPLE_BASE_COSTS: Record<
   },
   tree: {
     a: { compass: 1, arrowhead: 1 },
-    b: { tablet: 2 },
+    b: { tablet: 1 },
     c: { jewel: 1 },
   },
   waterfall: {
@@ -1890,19 +1892,19 @@ export const TEMPLE_TILE_VARIANTS: Record<TempleBoardId, TempleTileVariantDef[]>
     { id: 'vp2_c', vp: 2, labelKo: '청동 사원 타일 우 (C)', cost: TEMPLE_BASE_COSTS.lizard.c },
   ],
   tree: [
-    { id: 'vp11_abc', vp: 11, labelKo: '금 사원 타일 (전체 A+B+C)', cost: mergeCosts(TEMPLE_BASE_COSTS.tree.a, TEMPLE_BASE_COSTS.tree.b, TEMPLE_BASE_COSTS.tree.c) },
-    { id: 'vp6_ab', vp: 6, labelKo: '은 사원 타일 좌 (A+B)', cost: mergeCosts(TEMPLE_BASE_COSTS.tree.a, TEMPLE_BASE_COSTS.tree.b) },
-    { id: 'vp6_bc', vp: 6, labelKo: '은 사원 타일 우 (B+C)', cost: mergeCosts(TEMPLE_BASE_COSTS.tree.b, TEMPLE_BASE_COSTS.tree.c) },
+    { id: 'vp11_abc', vp: 11, labelKo: '금 사원 타일 (전체 A+B+C)', cost: mergeCosts(TEMPLE_BASE_COSTS.tree.a, TEMPLE_BASE_COSTS.tree.b, TEMPLE_BASE_COSTS.tree.c), travelCost: ['plane'] },
+    { id: 'vp6_ab', vp: 6, labelKo: '은 사원 타일 좌 (A+B)', cost: mergeCosts(TEMPLE_BASE_COSTS.tree.a, TEMPLE_BASE_COSTS.tree.b), travelCost: ['plane'] },
+    { id: 'vp6_bc', vp: 6, labelKo: '은 사원 타일 우 (B+C)', cost: mergeCosts(TEMPLE_BASE_COSTS.tree.b, TEMPLE_BASE_COSTS.tree.c), travelCost: ['plane'] },
     { id: 'vp2_a', vp: 2, labelKo: '청동 사원 타일 좌 (A)', cost: TEMPLE_BASE_COSTS.tree.a },
-    { id: 'vp2_b', vp: 2, labelKo: '청동 사원 타일 중 (B)', cost: TEMPLE_BASE_COSTS.tree.b },
+    { id: 'vp2_b', vp: 2, labelKo: '청동 사원 타일 중 (B)', cost: TEMPLE_BASE_COSTS.tree.b, travelCost: ['plane'] },
     { id: 'vp2_c', vp: 2, labelKo: '청동 사원 타일 우 (C)', cost: TEMPLE_BASE_COSTS.tree.c },
   ],
   waterfall: [
-    { id: 'vp11_abc', vp: 11, labelKo: '금 사원 타일 (전체 A+B+C)', cost: mergeCosts(TEMPLE_BASE_COSTS.waterfall.a, TEMPLE_BASE_COSTS.waterfall.b, TEMPLE_BASE_COSTS.waterfall.c) },
-    { id: 'vp6_ab', vp: 6, labelKo: '은 사원 타일 좌 (A+B)', cost: mergeCosts(TEMPLE_BASE_COSTS.waterfall.a, TEMPLE_BASE_COSTS.waterfall.b) },
-    { id: 'vp6_bc', vp: 6, labelKo: '은 사원 타일 우 (B+C)', cost: mergeCosts(TEMPLE_BASE_COSTS.waterfall.b, TEMPLE_BASE_COSTS.waterfall.c) },
+    { id: 'vp11_abc', vp: 11, labelKo: '금 사원 타일 (전체 A+B+C)', cost: mergeCosts(TEMPLE_BASE_COSTS.waterfall.a, TEMPLE_BASE_COSTS.waterfall.b, TEMPLE_BASE_COSTS.waterfall.c), travelCost: ['boot'] },
+    { id: 'vp6_ab', vp: 6, labelKo: '은 사원 타일 좌 (A+B)', cost: mergeCosts(TEMPLE_BASE_COSTS.waterfall.a, TEMPLE_BASE_COSTS.waterfall.b), travelCost: ['boot'] },
+    { id: 'vp6_bc', vp: 6, labelKo: '은 사원 타일 우 (B+C)', cost: mergeCosts(TEMPLE_BASE_COSTS.waterfall.b, TEMPLE_BASE_COSTS.waterfall.c), travelCost: ['boot'] },
     { id: 'vp2_a', vp: 2, labelKo: '청동 사원 타일 좌 (A)', cost: TEMPLE_BASE_COSTS.waterfall.a },
-    { id: 'vp2_b', vp: 2, labelKo: '청동 사원 타일 중 (B)', cost: TEMPLE_BASE_COSTS.waterfall.b },
+    { id: 'vp2_b', vp: 2, labelKo: '청동 사원 타일 중 (B)', cost: TEMPLE_BASE_COSTS.waterfall.b, travelCost: ['boot'] },
     { id: 'vp2_c', vp: 2, labelKo: '청동 사원 타일 우 (C)', cost: TEMPLE_BASE_COSTS.waterfall.c },
   ],
   owl: [
@@ -2328,16 +2330,16 @@ export const OWL_NEST_BONUSES: Record<string, { vp: number; caveReward?: Resourc
   '8-1': { vp: 2, labelKo: '둥지 +2VP' },
 };
 
-/** 나무 사원 3단계(붉은 동굴)·5단계(파란 동굴) 4개 우상 제단 택1 보상 */
+/** 나무 사원 3단계(붉은 동굴)·5단계(파란 동굴) 4개 우상 제단 택1 보상 (실물 보드 1:1) */
 export const TREE_PEDESTAL_REWARDS: Record<3 | 5, Array<{ index: number; labelKo: string; reward: ResourceBundle }>> = {
   3: [
-    { index: 0, labelKo: '제단 1: 화살촉 +1', reward: { arrowhead: 1 } },
-    { index: 1, labelKo: '제단 2: 코인 +2 · 나침반 +1', reward: { coin: 2, compass: 1 } },
-    { index: 2, labelKo: '제단 3: 코인 +1 · 카드 1드로우', reward: { coin: 1, draw: 1 } },
-    { index: 3, labelKo: '제단 4: 나침반 +2', reward: { compass: 2 } },
+    { index: 0, labelKo: '제단 1: 수호자 1마리 무료 극복', reward: { freeGuardian: true } },
+    { index: 1, labelKo: '제단 2: I단계 발굴지 무료 발동', reward: { freeL1Site: true } },
+    { index: 2, labelKo: '제단 3: 도구 -2코인 할인 구매', reward: { discountItem: 2 } },
+    { index: 3, labelKo: '제단 4: 유물 무료 획득', reward: { freeArtifact: true } },
   ],
   5: [
-    { index: 0, labelKo: '제단 1: 카드 1장 추방 · 코인 +1', reward: { exile: 1, coin: 1 } },
+    { index: 0, labelKo: '제단 1: 기본 캠프 무료 발동 · 카드 1장 추방', reward: { freeBasicSite: true, exile: 1 } },
     { index: 1, labelKo: '제단 2: 카드 2장 드로우', reward: { draw: 2 } },
     { index: 2, labelKo: '제단 3: 나침반 +1 · 화살촉 +1', reward: { compass: 1, arrowhead: 1 } },
     { index: 3, labelKo: '제단 4: 보석 +1', reward: { jewel: 1 } },
