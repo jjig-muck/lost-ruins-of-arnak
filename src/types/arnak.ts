@@ -356,6 +356,12 @@ export interface ResourceBundle {
   discountItem?: number; // 도구 할인 구매 (코인 할인액)
   discountArtifact?: number; // 유물 할인 구매 (나침반 할인액)
   refreshAssistants?: number; // 조수 N명 재준비
+  refreshGuardianBoon?: number; // 이미 사용한 수호자 축복 N개 재준비
+  choiceCoinOrCompass?: boolean; // 코인 +1 또는 나침반 +1 택1
+  freeIdolBonus?: boolean; // 우상 슬롯 보너스 1회 무료 발동
+  gainTrackIdol?: boolean; // 트랙 우상 1개 획득 (2/3/4 우상 더미)
+  useSupplyAssistantSilver?: boolean; // 공급처 조수 1명 실버 효과 무료 발동
+  darkTablet?: number; // 거미 사원 어둠의 석판 획득 (+1 석판 취급, 종료 시 -1VP)
 }
 
 export interface SiteDef {
@@ -462,6 +468,7 @@ export interface ResearchCostOption {
   discard?: number;
   exile?: number;
   fear?: number;
+  spendGuardianBoon?: number; // 미사용 수호자 축복을 발동하지 않고 뒤집어 소모 (5VP 유지)
 }
 
 export interface ResearchTierDef {

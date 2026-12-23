@@ -1,8 +1,8 @@
 import type {
   ArnakGameState,
   KutilChapterId,
+  ResearchCostOption,
   ResourceBundle,
-  ResourceKey,
   TempleBoardId,
 } from '../types/arnak';
 import { calculateRivalScore } from '../engine/rivalEngine';
@@ -222,8 +222,8 @@ export function isResearchTierFlooded(tier: number, floodLevel: number): boolean
 export function getEffectiveResearchCost(
   state: ArnakGameState,
   nextTier: number,
-  baseCost: Partial<Record<ResourceKey, number>> & { idol?: number },
-): Partial<Record<ResourceKey, number>> & { idol?: number } {
+  baseCost: ResearchCostOption,
+): ResearchCostOption {
   const floodLevel =
     state.mode === 'campaign' &&
     (state.campaign?.series ?? 'kutil') === 'kutil' &&

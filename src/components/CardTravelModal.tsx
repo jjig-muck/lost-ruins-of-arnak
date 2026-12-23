@@ -352,6 +352,7 @@ export function CardTravelModal({
     const bookPosLabel = getResearchSpacePositionLabel(state.boardId, player.bookTier, player.bookSpace);
     const availCrateIdols = Math.max(0, player.idolsOnBoard - player.idolSlotsUsed.filter(Boolean).length);
 
+    const availGuardianBoons = player.overcomeGuardians.filter((g) => !g.boonUsed && !g.noBoon).length;
     const renderCostChips = (cost: ResearchCostOption) => {
       const chips: string[] = [];
       if (cost.idol) chips.push(`🗿 상자 우상 ${cost.idol}`);
@@ -363,9 +364,10 @@ export function CardTravelModal({
       if (cost.travel?.length) {
         chips.push(cost.travel.map((t) => `${TRAVEL_EMOJI[t]}${TRAVEL_LABEL_KO[t]}`).join(''));
       }
-      if (cost.discard) chips.push(`🃏버림 ${cost.discard}`);
+      if (cost.discard) chips.push(`🃏손패 버림 ${cost.discard}`);
       if (cost.exile) chips.push(`🔥추방 ${cost.exile}`);
       if (cost.fear) chips.push(`💀공포 ${cost.fear}`);
+      if (cost.spendGuardianBoon) chips.push(`🐉수호자 축복 뒤집기 ${cost.spendGuardianBoon}`);
       return chips.join(' + ');
     };
 
@@ -488,7 +490,13 @@ export function CardTravelModal({
                           </span>
                           {!connected && <small>(경로 미연결)</small>}
                           {connected && !affordable && (
-                            <small>{c.idol && availCrateIdols < c.idol ? '(상자 우상 부족)' : '(자원 부족)'}</small>
+                            <small>
+                              {c.idol && availCrateIdols < c.idol
+                                ? '(상자 우상 부족)'
+                                : c.spendGuardianBoon && availGuardianBoons < c.spendGuardianBoon
+                                  ? '(미사용 수호자 축복 부족)'
+                                  : '(자원 부족)'}
+                            </small>
                           )}
                           {connected && affordable && bonusHint && <small>{bonusHint}</small>}
                         </button>
@@ -546,7 +554,13 @@ export function CardTravelModal({
                           </span>
                           {!connected && <small>(경로 미연결)</small>}
                           {connected && !affordable && (
-                            <small>{c.idol && availCrateIdols < c.idol ? '(상자 우상 부족)' : '(자원 부족)'}</small>
+                            <small>
+                              {c.idol && availCrateIdols < c.idol
+                                ? '(상자 우상 부족)'
+                                : c.spendGuardianBoon && availGuardianBoons < c.spendGuardianBoon
+                                  ? '(미사용 수호자 축복 부족)'
+                                  : '(자원 부족)'}
+                            </small>
                           )}
                           {connected && affordable && bonusHint && <small>{bonusHint}</small>}
                         </button>

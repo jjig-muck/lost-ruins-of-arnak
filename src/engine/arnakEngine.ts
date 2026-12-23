@@ -436,10 +436,12 @@ export function createInitialGame(opts: NewArnakGameOptions = {}): ArnakGameStat
     ...(meEnabled ? ME_GUARDIANS : []),
     ...(tpEnabled ? TP_GUARDIANS : []),
   ];
+  const needExtraIdols =
+    boardId === 'tree' || boardId === 'spider' || boardId === 'lizard' || boardId === 'owl';
   const idolPool = [
     ...IDOL_DEFS,
     ...(elEnabled ? EL_IDOLS : []),
-    ...(meEnabled ? ME_IDOLS : []),
+    ...(meEnabled || (needExtraIdols && !elEnabled && !tpEnabled) ? ME_IDOLS : []),
     ...(tpEnabled ? TP_IDOLS : []),
   ];
   const assistantPool = [
@@ -1053,6 +1055,73 @@ function grantResourceBundle(
     }
   }
 
+  if (bundle.useSupplyAssistantSilver) {
+    if (state.assistantStacks.some((st) => st.length > 0)) {
+      enqueuePendingChoice(state, {
+        kind: 'use_supply_assistant',
+        gold: false,
+        sourceLabel,
+      });
+    } else {
+      addLog(state, playerIndex, `[${sourceLabel}] 공급처에 사용 가능한 조수가 없습니다.`, 'warn');
+    }
+  }
+  if (bundle.refreshGuardianBoon && bundle.refreshGuardianBoon > 0) {
+    let refreshed = 0;
+    for (const g of player.overcomeGuardians) {
+      if (g.boonUsed && !g.noBoon && refreshed < bundle.refreshGuardianBoon) {
+        g.boonUsed = false;
+        refreshed += 1;
+      }
+    }
+    if (refreshed > 0) {
+      addLog(state, playerIndex, `[${sourceLabel}] 수호자 축복 ${refreshed}개를 앞면으로 재준비했습니다!`, 'good');
+    } else {
+      addLog(state, playerIndex, `[${sourceLabel}] 재준비할 사용한 수호자 축복이 없습니다.`, 'info');
+    }
+  }
+  if (bundle.choiceCoinOrCompass) {
+    enqueuePendingChoice(state, {
+      kind: 'choose_binary_option',
+      titleKo: `${sourceLabel} 선택`,
+      options: [
+        { id: 'res_choice_coin', labelKo: '코인 +1' },
+        { id: 'res_choice_compass', labelKo: '나침반 +1' },
+      ],
+      sourceLabel,
+    });
+  }
+  if (bundle.freeIdolBonus) {
+    enqueuePendingChoice(state, {
+      kind: 'el_use_idol_effect_card',
+      sourceLabel,
+    });
+  }
+  if (bundle.gainTrackIdol) {
+    const nextIdol = state.idolDeck.shift() ?? IDOL_DEFS[state.logs.length % IDOL_DEFS.length]?.id;
+    if (nextIdol) {
+      player.idolsOnBoard += 1;
+      const idol = applyIdolInstantBonus(state, playerIndex, nextIdol);
+      addLog(
+        state,
+        playerIndex,
+        `[${sourceLabel}] 트랙 우상 획득: ${idol?.nameKo ?? nextIdol} (${idol?.textKo ?? '+3VP'})`,
+        'vp',
+      );
+    } else {
+      addLog(state, playerIndex, `[${sourceLabel}] 획득할 우상이 남아 있지 않습니다.`, 'warn');
+    }
+  }
+  if (bundle.darkTablet && bundle.darkTablet > 0) {
+    player.darkTablets = (player.darkTablets ?? 0) + bundle.darkTablet;
+    player.resources.tablet += bundle.darkTablet;
+    addLog(
+      state,
+      playerIndex,
+      `[${sourceLabel}] 어둠의 석판 +${bundle.darkTablet} 획득! (석판 사용 가능 · 종료 시 각 -1VP)`,
+      'warn',
+    );
+  }
   if (bundle.freeBasicSite) {
     enqueuePendingChoice(state, {
       kind: 'activate_site_free',
@@ -3098,6 +3167,10 @@ export function canAffordResearchCost(
     const availExile = player.hand.length + player.playArea.length;
     if (availExile < costOpt.exile) return false;
   }
+  if (costOpt.spendGuardianBoon && costOpt.spendGuardianBoon > 0) {
+    const availBoons = player.overcomeGuardians.filter((g) => !g.boonUsed && !g.noBoon).length;
+    if (availBoons < costOpt.spendGuardianBoon) return false;
+  }
   if (costOpt.travel && costOpt.travel.length > 0) {
     const tmpPlayer: PlayerState = {
       ...player,
@@ -3259,6 +3332,27 @@ function advanceResearchInternal(
         player.playArea.push({ uid: `fear-res-${state.round}-${playerIndex}-${state.logs.length + i}`, defId: 'fear' });
       }
     }
+
+    // 비자원 비용 5: 미사용 수호자 축복 뒤집어 소모 (공식 룰북: 수호자 머리 + 빨간 아래 화살표 ↓, 5VP 유지)
+    if (costOpt.spendGuardianBoon && costOpt.spendGuardianBoon > 0) {
+      const want = costOpt.spendGuardianBoon;
+      const available = player.overcomeGuardians.filter((g) => !g.boonUsed && !g.noBoon);
+      if (available.length < want) {
+        return {
+          ok: false,
+          error: `미사용 수호자 축복 ${want}개를 뒤집어야 합니다 (보유 ${available.length}개).`,
+        };
+      }
+      for (let i = 0; i < want; i += 1) {
+        available[i].boonUsed = true;
+      }
+      addLog(
+        state,
+        playerIndex,
+        `[연구 비용] 수호자 축복 ${want}개를 발동하지 않고 뒤집어 소모했습니다. (5VP 유지)`,
+        'info',
+      );
+    }
   }
 
   const isCampaign2Rescue =
@@ -3306,11 +3400,6 @@ function advanceResearchInternal(
         sourceLabel: '노트북 연구',
       });
     }
-    // 원숭이 사원 7단계 돋보기/노트북 전용 처리 참고: glass는 아래 별도 처리
-  }
-  // 원숭이 사원 7단계 돋보기: 조수 골드 업그레이드 (glassReward는 비어 있음)
-  if (track === 'glass' && state.boardId === 'monkey' && nextTier === 7) {
-    grantResourceBundle(state, playerIndex, { upgradeAssistant: true }, '연구 보상 (조수 업그레이드)');
   }
 
   // 연구 보너스 토큰 선점 처리 (정확히 진입한 칸 targetSpaceIdx 일치, 정상 뒷면 토큰은 돋보기 전용)
@@ -4814,6 +4903,12 @@ export function resolvePendingChoice(
       if (optId === 'site_l10_4_compass') {
         player.resources.compass += 2;
         addLog(state, player.index, `[${pc.sourceLabel}] 나침반 +2 선택`, 'good');
+      } else if (optId === 'res_choice_coin') {
+        player.resources.coin += 1;
+        addLog(state, player.index, `[${pc.sourceLabel}] 코인 +1 선택`, 'good');
+      } else if (optId === 'res_choice_compass') {
+        player.resources.compass += 1;
+        addLog(state, player.index, `[${pc.sourceLabel}] 나침반 +1 선택`, 'good');
       } else if (optId === 'site_l10_4_item') {
         const hasMarketItem = state.market.some((c) => c && ALL_CARD_DEFS[c.defId]?.kind === 'item');
         enqueuePendingChoice(state, {

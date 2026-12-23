@@ -3493,8 +3493,8 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.deepEqual(RESEARCH_TRACKS.tree[5].costs, [
       { tablet: 2, discard: 1 },
       { tablet: 2, discard: 1 },
-      { tablet: 2, idol: 1 },
-      { tablet: 2, idol: 1 },
+      { tablet: 2, spendGuardianBoon: 1 },
+      { tablet: 2, spendGuardianBoon: 1 },
     ]);
     assert.deepEqual(RESEARCH_TRACKS.tree[7].costs[0], { arrowhead: 2, travel: ['car'] });
     // 부엉이 1·2·3·5·6·7·8·9단계 교정
@@ -3861,6 +3861,122 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     sTree.players[0].floatingTravel = ['plane'];
     const okTree = executeBuyTempleTile(sTree, 2, 'vp2_b');
     assert.equal(okTree.ok, true, okTree.error);
+  });
+
+  it('111. 수호자 축복 뒤집기 비용(spendGuardianBoon) 및 수호자 축복 재준비 보상(refreshGuardianBoon) 검증', () => {
+    // 나무 사원 5단계 우측 비용: 석판 2 + 미사용 수호자 축복 뒤집기 1
+    assert.deepEqual(RESEARCH_TRACKS.tree[5].costs[2], { tablet: 2, spendGuardianBoon: 1 });
+    assert.deepEqual(RESEARCH_TRACKS.tree[5].costs[3], { tablet: 2, spendGuardianBoon: 1 });
+
+    const s = createInitialGame({ boardId: 'tree', mode: 'hotseat', playerCount: 2, seed: 11101 });
+    s.players[0].glassTier = 4;
+    s.players[0].glassSpace = 0;
+    s.players[0].resources.tablet = 4;
+    const handBefore = s.players[0].hand.length;
+
+    // 1) 미사용 수호자 없을 때 거부
+    const noGuard = executeResearch(s, 'glass', 2);
+    assert.equal(noGuard.ok, false, '미사용 수호자 축복이 없으면 진입 거부되어야 합니다.');
+
+    // 2) 이미 사용한(boonUsed: true) 수호자만 있을 때도 거부
+    s.players[0].overcomeGuardians = [{ defId: 'guardian-1', boonUsed: true }];
+    const usedOnly = executeResearch(s, 'glass', 2);
+    assert.equal(usedOnly.ok, false, '이미 사용한 수호자 축복으로는 지불할 수 없어야 합니다.');
+
+    // 3) 미사용 수호자(boonUsed: false) 있을 때 성공 + boonUsed === true 전환 + 손패 미소모 + 5VP 유지
+    s.players[0].overcomeGuardians = [{ defId: 'guardian-1', boonUsed: false }];
+    const ok = executeResearch(s, 'glass', 2);
+    assert.equal(ok.ok, true, ok.error);
+    assert.equal(ok.state.players[0].overcomeGuardians[0].boonUsed, true, '수호자 축복이 뒤집혀 소모되어야 합니다.');
+    assert.equal(ok.state.players[0].overcomeGuardians.length, 1, '수호자 타일(5VP)은 유지되어야 합니다.');
+    assert.equal(ok.state.players[0].hand.length, handBefore, '일반 손패 카드는 버려지면 안 됩니다.');
+
+    // 4) 나무 7단계 돋보기(19VP): 사용한 수호자 축복 1개 재준비
+    const sTree7 = createInitialGame({ boardId: 'tree', mode: 'hotseat', playerCount: 2, seed: 11102 });
+    sTree7.players[0].glassTier = 6;
+    sTree7.players[0].glassSpace = 0;
+    sTree7.players[0].resources = { coin: 5, compass: 5, tablet: 5, arrowhead: 5, jewel: 5 };
+    sTree7.players[0].overcomeGuardians = [{ defId: 'guardian-1', boonUsed: true }];
+    const t7 = executeResearch(sTree7, 'glass', 1);
+    assert.equal(t7.ok, true, t7.error);
+    assert.equal(t7.state.players[0].overcomeGuardians[0].boonUsed, false, '나무 7단계 도달 시 수호자 축복이 재준비되어야 합니다.');
+
+    // 5) 거미 6단계 돋보기(15VP): 사용한 수호자 축복 1개 재준비
+    const sSp6 = createInitialGame({ boardId: 'spider', mode: 'hotseat', playerCount: 2, seed: 11103 });
+    sSp6.players[0].glassTier = 5;
+    sSp6.players[0].glassSpace = 0;
+    sSp6.players[0].resources = { coin: 5, compass: 5, tablet: 5, arrowhead: 5, jewel: 5 };
+    sSp6.players[0].floatingTravel = ['boot'];
+    sSp6.players[0].overcomeGuardians = [{ defId: 'guardian-2', boonUsed: true }];
+    const sp6 = executeResearch(sSp6, 'glass', 0);
+    assert.equal(sp6.ok, true, sp6.error);
+    assert.equal(sp6.state.players[0].overcomeGuardians[0].boonUsed, false, '거미 6단계 도달 시 수호자 축복이 재준비되어야 합니다.');
+  });
+
+  it('112. 8개 사원 룰북 아이콘 정합화(도마뱀 택1·나무 우상·원숭이 조수·부엉이·거미 어둠석판) 검증', () => {
+    // 데이터 일치 검증
+    assert.deepEqual(RESEARCH_TRACKS.lizard[1].glassReward, { choiceCoinOrCompass: true });
+    assert.deepEqual(RESEARCH_TRACKS.lizard[2].glassReward, { choiceCoinOrCompass: true });
+    assert.deepEqual(RESEARCH_TRACKS.lizard[6].bookReward, { freeL1Site: true });
+    assert.deepEqual(RESEARCH_TRACKS.tree[2].glassReward, { freeIdolBonus: true });
+    assert.deepEqual(RESEARCH_TRACKS.tree[3].glassReward, {});
+    assert.deepEqual(RESEARCH_TRACKS.tree[3].bookReward, { gainTrackIdol: true });
+    assert.deepEqual(RESEARCH_TRACKS.tree[5].glassReward, {});
+    assert.deepEqual(RESEARCH_TRACKS.tree[5].bookReward, { gainTrackIdol: true });
+    assert.deepEqual(RESEARCH_TRACKS.tree[6].glassReward, { draw: 1 });
+    assert.deepEqual(RESEARCH_TRACKS.tree[7].glassReward, { refreshGuardianBoon: 1 });
+    assert.deepEqual(RESEARCH_TRACKS.monkey[2].glassReward, { useSupplyAssistantSilver: true });
+    assert.deepEqual(RESEARCH_TRACKS.monkey[7].glassReward, { upgradeAssistant: true });
+    assert.deepEqual(RESEARCH_TRACKS.owl[2].bookReward, { coin: 2 });
+    assert.deepEqual(RESEARCH_TRACKS.owl[8].bookReward, { upgrade: 1 });
+    assert.deepEqual(RESEARCH_TRACKS.spider[3].bookReward, { upgradeAssistant: true });
+    assert.deepEqual(RESEARCH_TRACKS.spider[5].bookReward, { upgrade: 1 });
+    assert.deepEqual(RESEARCH_TRACKS.spider[6].glassReward, { refreshGuardianBoon: 1 });
+    assert.deepEqual(RESEARCH_TRACKS.spider[7].glassReward, { darkTablet: 1 });
+    assert.deepEqual(RESEARCH_TRACKS.spider[7].bookReward, { upgrade: 2 });
+
+    // 도마뱀 1단계: 코인 1 또는 나침반 1 택1 실행 검증
+    const sLiz = createInitialGame({ boardId: 'lizard', mode: 'hotseat', playerCount: 2, seed: 11201 });
+    sLiz.players[0].resources = { coin: 0, compass: 0, tablet: 2, arrowhead: 1, jewel: 1 };
+    sLiz.players[0].floatingTravel = ['boot'];
+    const l1 = executeResearch(sLiz, 'glass', 0);
+    assert.equal(l1.ok, true, l1.error);
+    assert.equal(l1.state.pendingChoice?.kind, 'choose_binary_option');
+    const pickedCompass = resolvePendingChoice(l1.state, { optionId: 'res_choice_compass' });
+    assert.equal(pickedCompass.ok, true, pickedCompass.error);
+    assert.equal(pickedCompass.state.players[0].resources.compass, 1);
+    assert.equal(pickedCompass.state.players[0].resources.coin, 0, '둘 다 지급되면 안 됩니다.');
+
+    // 거미 7단계 돋보기: 어둠의 석판 +1 획득(석판+1, darkTablets+1)
+    const sSp7 = createInitialGame({ boardId: 'spider', mode: 'hotseat', playerCount: 2, seed: 11202 });
+    sSp7.players[0].glassTier = 6;
+    sSp7.players[0].glassSpace = 0;
+    sSp7.players[0].resources = { coin: 5, compass: 5, tablet: 0, arrowhead: 5, jewel: 5 };
+    sSp7.players[0].darkTablets = 0;
+    const sp7 = executeResearch(sSp7, 'glass', 0);
+    assert.equal(sp7.ok, true, sp7.error);
+    assert.equal(sp7.state.players[0].darkTablets, 1);
+    assert.equal(sp7.state.players[0].resources.tablet, 1);
+
+    // 나무 2단계 돋보기: 우상 보너스 무료 발동 선택창
+    const sTr2 = createInitialGame({ boardId: 'tree', mode: 'hotseat', playerCount: 2, seed: 11203 });
+    sTr2.players[0].glassTier = 1;
+    sTr2.players[0].glassSpace = 0;
+    sTr2.players[0].resources = { coin: 0, compass: 0, tablet: 3, arrowhead: 2, jewel: 1 };
+    const tr2 = executeResearch(sTr2, 'glass', 0);
+    assert.equal(tr2.ok, true, tr2.error);
+    assert.equal(tr2.state.pendingChoice?.kind, 'el_use_idol_effect_card');
+
+    // 나무 3단계 노트북: 트랙 우상 1개 획득
+    const sTr3b = createInitialGame({ boardId: 'tree', mode: 'hotseat', playerCount: 2, seed: 11204 });
+    sTr3b.players[0].glassTier = 3;
+    sTr3b.players[0].bookTier = 2;
+    sTr3b.players[0].bookSpace = 0;
+    sTr3b.players[0].resources = { coin: 2, compass: 2, tablet: 2, arrowhead: 2, jewel: 1 };
+    const idolsBefore = sTr3b.players[0].idolsOnBoard;
+    const tr3b = executeResearch(sTr3b, 'book', 0);
+    assert.equal(tr3b.ok, true, tr3b.error);
+    assert.equal(tr3b.state.players[0].idolsOnBoard, idolsBefore + 1);
   });
 });
 

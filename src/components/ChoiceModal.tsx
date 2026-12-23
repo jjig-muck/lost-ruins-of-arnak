@@ -52,6 +52,13 @@ function formatSiteRewardKo(reward: ResourceBundle): string {
   if (reward.upgrade) parts.push(`업그레이드 ${reward.upgrade}`);
   if (reward.fear) parts.push(`공포 ${reward.fear}`);
   if (reward.refreshAssistant) parts.push(`조수 재준비 ${reward.refreshAssistant}`);
+  if (reward.refreshAssistants) parts.push(`조수 재준비 ${reward.refreshAssistants}`);
+  if (reward.refreshGuardianBoon) parts.push(`수호자 축복 재준비 ${reward.refreshGuardianBoon}`);
+  if (reward.choiceCoinOrCompass) parts.push('코인 1 또는 나침반 1');
+  if (reward.freeIdolBonus) parts.push('우상 보너스 무료 발동');
+  if (reward.gainTrackIdol) parts.push('트랙 우상 1개 획득');
+  if (reward.useSupplyAssistantSilver) parts.push('공급처 조수 실버 발동');
+  if (reward.darkTablet) parts.push(`어둠의 석판 ${reward.darkTablet}`);
   if (reward.hireAssistant) parts.push('조수 고용');
   if (reward.upgradeAssistant) parts.push('조수 업그레이드');
   return parts.length > 0 ? parts.join(' + ') : '보상 확인';
@@ -807,9 +814,10 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
             if (cost.travel && cost.travel.length > 0) {
               chips.push(cost.travel.map((t) => TRAVEL_EMOJI_MAP[t] ?? t).join(' '));
             }
-            if (cost.discard) chips.push(`🃏버림 ${cost.discard}`);
+            if (cost.discard) chips.push(`🃏손패 버림 ${cost.discard}`);
             if (cost.exile) chips.push(`🔥추방 ${cost.exile}`);
             if (cost.fear) chips.push(`😱공포 ${cost.fear}`);
+            if (cost.spendGuardianBoon) chips.push(`🐉수호자 축복 뒤집기 ${cost.spendGuardianBoon}`);
             return chips.length > 0 ? chips.join(' + ') : '무료!';
           };
 
@@ -889,7 +897,11 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
                               : !affordable
                                 ? c.idol && availCrateIdols < c.idol
                                   ? ' (상자 우상 부족)'
-                                  : ' (자원 부족)'
+                                  : c.spendGuardianBoon &&
+                                      player.overcomeGuardians.filter((g) => !g.boonUsed && !g.noBoon).length <
+                                        c.spendGuardianBoon
+                                    ? ' (미사용 수호자 축복 부족)'
+                                    : ' (자원 부족)'
                                 : '';
                           return (
                             <button
@@ -946,7 +958,11 @@ export function ChoiceModal({ state, canUndo, onUndo, onResolve }: ChoiceModalPr
                             : !affordable
                               ? c.idol && availCrateIdols < c.idol
                                 ? ' (상자 우상 부족)'
-                                : ' (자원 부족)'
+                                : c.spendGuardianBoon &&
+                                    player.overcomeGuardians.filter((g) => !g.boonUsed && !g.noBoon).length <
+                                      c.spendGuardianBoon
+                                  ? ' (미사용 수호자 축복 부족)'
+                                  : ' (자원 부족)'
                               : '';
                         return (
                           <button
