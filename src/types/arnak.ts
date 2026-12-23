@@ -361,6 +361,8 @@ export interface ResourceBundle {
   freeIdolBonus?: boolean; // 우상 슬롯 보너스 1회 무료 발동
   gainTrackIdol?: boolean; // 트랙 우상 1개 획득 (2/3/4 우상 더미)
   useSupplyAssistantSilver?: boolean; // 공급처 조수 1명 실버 효과 무료 발동
+  useSupplyAssistantGold?: boolean; // 공급처 조수 1명 골드 효과 무료 발동
+  encounterTier?: 1 | 2 | 3 | 4 | 5; // 〈실종된 탐험대〉 조우 카드 1~5구슬 덱 발동
   darkTablet?: number; // 거미 사원 어둠의 석판 획득 (+1 석판 취급, 종료 시 -1VP)
 }
 

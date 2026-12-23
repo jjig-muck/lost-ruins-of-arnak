@@ -31,7 +31,7 @@ const TRAVEL_EMOJI_MAP: Record<TravelIcon, string> = {
   plane: '✈️비행기',
 };
 
-function formatSiteRewardKo(reward: ResourceBundle): string {
+export function formatSiteRewardKo(reward: ResourceBundle): string {
   const parts: string[] = [];
   if (reward.discardForReward) {
     parts.push(`1버림 → ${formatSiteRewardKo(reward.discardForReward)}`);
@@ -58,6 +58,9 @@ function formatSiteRewardKo(reward: ResourceBundle): string {
   if (reward.freeIdolBonus) parts.push('우상 보너스 무료 발동');
   if (reward.gainTrackIdol) parts.push('트랙 우상 1개 획득');
   if (reward.useSupplyAssistantSilver) parts.push('공급처 조수 실버 발동');
+  if (reward.useSupplyAssistantGold) parts.push('공급처 조수 골드 발동');
+  if (reward.freeBasicSite) parts.push('기본 캠프 무료 발동');
+  if (reward.encounterTier) parts.push(`조우 카드(${reward.encounterTier})`);
   if (reward.darkTablet) parts.push(`어둠의 석판 ${reward.darkTablet}`);
   if (reward.hireAssistant) parts.push('조수 고용');
   if (reward.upgradeAssistant) parts.push('조수 업그레이드');

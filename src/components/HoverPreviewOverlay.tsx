@@ -1,6 +1,7 @@
 import { ALL_CARD_DEFS } from '../data/arnakCards';
 import { ALL_SITE_DEFS, ASSISTANT_MAP, GUARDIAN_MAP, IDOL_MAP, getSiteSlotMeta } from '../data/arnakTiles';
 import type { BoardSlotSiteState, TempleBoardId } from '../types/arnak';
+import { formatSiteRewardKo } from './ChoiceModal';
 import { TRAVEL_EMOJI, TRAVEL_LABEL_KO, assetUrl } from '../utils/assets';
 
 export type ArnakHoverTarget =
@@ -111,6 +112,9 @@ export function HoverPreviewOverlay({ target, boardId = 'bird' }: HoverPreviewOv
                 ? def.travelCost.map((t) => `${TRAVEL_EMOJI[t]} ${TRAVEL_LABEL_KO[t]}`).join(' + ')
                 : ''}
           </div>
+          {def?.reward && (
+            <p>보상: {formatSiteRewardKo(def.reward)}</p>
+          )}
           {idols.length > 0 && (
             <p>발견 보너스: 우상 {idols.length}개 ({idols.map((i) => i.textKo).join(', ')})</p>
           )}

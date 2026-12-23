@@ -45,6 +45,7 @@ import {
   ALL_LEADER_MAP,
   ME_ARTIFACT_CARDS,
   ME_ASSISTANTS,
+  ME_ENCOUNTER_DECKS,
   ME_GUARDIANS,
   ME_IDOLS,
   ME_ITEM_CARDS,
@@ -1065,6 +1066,30 @@ function grantResourceBundle(
     } else {
       addLog(state, playerIndex, `[${sourceLabel}] 공급처에 사용 가능한 조수가 없습니다.`, 'warn');
     }
+  }
+  if (bundle.useSupplyAssistantGold) {
+    if (state.assistantStacks.some((st) => st.length > 0)) {
+      enqueuePendingChoice(state, {
+        kind: 'use_supply_assistant',
+        gold: true,
+        sourceLabel,
+      });
+    } else {
+      addLog(state, playerIndex, `[${sourceLabel}] 공급처에 사용 가능한 조수가 없습니다.`, 'warn');
+    }
+  }
+  if (bundle.encounterTier) {
+    const deck = ME_ENCOUNTER_DECKS[bundle.encounterTier];
+    const card = deck[(state.logs.length + state.round * 7 + playerIndex * 3) % deck.length];
+    enqueuePendingChoice(state, {
+      kind: 'choose_binary_option',
+      titleKo: `조우 카드 (${bundle.encounterTier}) · ${card.titleKo}`,
+      options: [
+        { id: `me_enc:${bundle.encounterTier}:${card.id}:left`, labelKo: card.leftLabelKo },
+        { id: `me_enc:${bundle.encounterTier}:${card.id}:right`, labelKo: card.rightLabelKo },
+      ],
+      sourceLabel,
+    });
   }
   if (bundle.refreshGuardianBoon && bundle.refreshGuardianBoon > 0) {
     let refreshed = 0;
@@ -4900,7 +4925,22 @@ export function resolvePendingChoice(
     case 'choose_binary_option': {
       const optId = payload.optionId;
       state.pendingChoice = null;
-      if (optId === 'site_l10_4_compass') {
+      if (optId?.startsWith('me_enc:')) {
+        const [, tierStr, cardId, side] = optId.split(':');
+        const tier = Number(tierStr) as 1 | 2 | 3 | 4 | 5;
+        const card = ME_ENCOUNTER_DECKS[tier]?.find((c) => c.id === cardId);
+        if (card) {
+          const chosenReward = side === 'left' ? card.leftReward : card.rightReward;
+          const chosenLabel = side === 'left' ? card.leftLabelKo : card.rightLabelKo;
+          addLog(
+            state,
+            player.index,
+            `[${pc.sourceLabel}] 조우 카드(${tier}) [${card.titleKo}] → ${chosenLabel}`,
+            'good',
+          );
+          grantResourceBundle(state, player.index, chosenReward, `${pc.sourceLabel} · ${card.titleKo}`, false);
+        }
+      } else if (optId === 'site_l10_4_compass') {
         player.resources.compass += 2;
         addLog(state, player.index, `[${pc.sourceLabel}] 나침반 +2 선택`, 'good');
       } else if (optId === 'res_choice_coin') {

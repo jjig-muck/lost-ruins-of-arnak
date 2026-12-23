@@ -15,6 +15,7 @@ import {
   getSiteSlotMeta,
   getTempleTopTier,
 } from '../data/arnakTiles';
+import { formatSiteRewardKo } from './ChoiceModal';
 import { getEffectiveResearchCost, getFloodedBasicSlots, isResearchTierFlooded } from '../data/kutilCampaign';
 import { canAffordResearchCost, getActivePlayer, solveTravelPayment } from '../engine/arnakEngine';
 import type {
@@ -763,6 +764,9 @@ export function CardTravelModal({
               )}
               {isRedCave && (
                 <div className="ak-reward-line">보상: 손패 1장 버리기 → 보석 1개 획득</div>
+              )}
+              {mode === 'dig' && def && !isRedCave && (
+                <div className="ak-reward-line">보상: {formatSiteRewardKo(def.reward)}</div>
               )}
               {redCaveMissingDiscard && (
                 <div className="ak-warn-box">

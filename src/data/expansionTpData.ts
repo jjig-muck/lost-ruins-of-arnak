@@ -112,7 +112,7 @@ export const TP_GUARDIANS: GuardianDef[] = [
   },
 ];
 
-/** 〈모험의 궤 / 뒤틀린 길〉 I단계 2곳 + II단계 2곳 (실물 tp_sites.jpg 1:1 판독) */
+/** 〈모험의 궤 / 뒤틀린 길〉 I단계 2곳 + II단계 2곳 (실물 PNG 1:1 판독 · 공급처 조수 실버/골드 발동) */
 export const TP_SITES_L1: SiteDef[] = [
   {
     id: 'tp-site-l1-1',
@@ -120,7 +120,7 @@ export const TP_SITES_L1: SiteDef[] = [
     nameKo: '아치 수로',
     imagePath: 'expansions/tp/sites/l1-CardCustom-1eee42.png',
     travelCost: ['ship'],
-    reward: { compass: 1, upgradeAssistant: true },
+    reward: { compass: 1, useSupplyAssistantGold: true },
   },
   {
     id: 'tp-site-l1-2',
@@ -128,7 +128,7 @@ export const TP_SITES_L1: SiteDef[] = [
     nameKo: '황금 열주',
     imagePath: 'expansions/tp/sites/l1-CardCustom-9b43e6.png',
     travelCost: ['car'],
-    reward: { coin: 1, tablet: 1, hireAssistant: true },
+    reward: { coin: 1, tablet: 1, useSupplyAssistantSilver: true },
   },
 ];
 
@@ -139,7 +139,7 @@ export const TP_SITES_L2: SiteDef[] = [
     nameKo: '청옥 비조 신전',
     imagePath: 'expansions/tp/sites/l2-Card-196176.png',
     travelCost: ['ship', 'ship'],
-    reward: { arrowhead: 2, hireAssistant: true },
+    reward: { arrowhead: 2, useSupplyAssistantSilver: true },
   },
   {
     id: 'tp-site-l2-2',
@@ -147,7 +147,7 @@ export const TP_SITES_L2: SiteDef[] = [
     nameKo: '진홍 거석 동굴',
     imagePath: 'expansions/tp/sites/l2-Card-4bae7c.png',
     travelCost: ['car', 'car'],
-    reward: { jewel: 1, upgradeAssistant: true },
+    reward: { jewel: 1, useSupplyAssistantGold: true },
   },
 ];
 

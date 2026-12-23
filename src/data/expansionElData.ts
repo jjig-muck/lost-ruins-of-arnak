@@ -949,7 +949,7 @@ export const EL_SITES_L2: SiteDef[] = [
     nameKo: '황금빛 갈비뼈 회랑',
     imagePath: 'expansions/el/sites/l2-Card-3db92c.png',
     travelCost: ['car', 'car'],
-    reward: { coin: 1, tablet: 2 },
+    reward: { coin: 1, tablet: 2, freeBasicSite: true },
   },
   {
     id: 'el-site-l2-3',

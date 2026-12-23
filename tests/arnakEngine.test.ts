@@ -3978,6 +3978,111 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.equal(tr3b.ok, true, tr3b.error);
     assert.equal(tr3b.state.players[0].idolsOnBoard, idolsBefore + 1);
   });
+
+  it('113. 확장 발굴지 실물 1:1 교정 (원형 석굴 조우 1~5 · EL 황금빛 갈비뼈 회랑 · TP 공급처 조수 골드/실버)', () => {
+    // 1) 실종된 탐험대(ME) 5개 발굴지 보상 정의 검증
+    assert.deepEqual(ALL_SITE_DEFS['me-site-l1-1'].reward, { tablet: 1, encounterTier: 3 });
+    assert.deepEqual(ALL_SITE_DEFS['me-site-l1-2'].reward, { coin: 1, compass: 1, encounterTier: 2 });
+    assert.deepEqual(ALL_SITE_DEFS['me-site-l1-3'].reward, { arrowhead: 1, encounterTier: 4 });
+    assert.deepEqual(ALL_SITE_DEFS['me-site-l1-4'].reward, { compass: 1, encounterTier: 1 });
+    assert.deepEqual(ALL_SITE_DEFS['me-site-l2-1'].reward, { fear: 1, jewel: 1, encounterTier: 5 });
+
+    // 2) 원형 석굴(me-site-l1-2) 실제 발굴 실행: 코인+1, 나침반+1(2가 아님!) + 조우(2) 선택창 → 해소
+    const sMe = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 11301,
+      expansions: { expeditionLeaders: true, redMoonStaff: false, missingExpedition: true, twistedPaths: true },
+    });
+    sMe.boardSites['l1-3'].siteDefId = 'me-site-l1-2';
+    sMe.boardSites['l1-3'].guardianId = null;
+    sMe.boardSites['l1-3'].idolIds = [];
+    sMe.boardSites['l1-3'].occupants = [];
+    sMe.players[0].floatingTravel = ['ship'];
+    sMe.players[0].resources = { coin: 0, compass: 0, tablet: 0, arrowhead: 0, jewel: 0 };
+    const digMe = executeDig(sMe, 'l1-3', [], 0);
+    assert.equal(digMe.ok, true, digMe.error);
+    assert.equal(digMe.state.players[0].resources.coin, 1);
+    assert.equal(digMe.state.players[0].resources.compass, 1, '원형 석굴 기본 보상은 나침반 +1이어야 합니다.');
+    assert.equal(digMe.state.pendingChoice?.kind, 'choose_binary_option');
+    assert.ok(
+      digMe.state.pendingChoice?.options[0].id.startsWith('me_enc:2:'),
+      '원형 석굴은 2구슬 조우 카드를 띄워야 합니다.',
+    );
+    const encRes = resolvePendingChoice(digMe.state, { optionId: digMe.state.pendingChoice.options[0].id });
+    assert.equal(encRes.ok, true, encRes.error);
+
+    // 3) EL 황금빛 갈비뼈 회랑(el-site-l2-2): 코인+1, 석판+2 + 기본 캠프 무료 발동
+    assert.deepEqual(ALL_SITE_DEFS['el-site-l2-2'].reward, { coin: 1, tablet: 2, freeBasicSite: true });
+    const sEl = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 11302,
+      expansions: { expeditionLeaders: true, redMoonStaff: false, missingExpedition: false, twistedPaths: false },
+    });
+    sEl.boardSites['l2-1'].siteDefId = 'el-site-l2-2';
+    sEl.boardSites['l2-1'].guardianId = null;
+    sEl.boardSites['l2-1'].idolIds = [];
+    sEl.boardSites['l2-1'].occupants = [];
+    sEl.players[0].floatingTravel = ['car', 'car'];
+    sEl.players[0].resources = { coin: 0, compass: 0, tablet: 0, arrowhead: 0, jewel: 0 };
+    const digEl = executeDig(sEl, 'l2-1', [], 0);
+    assert.equal(digEl.ok, true, digEl.error);
+    assert.equal(digEl.state.players[0].resources.coin, 1);
+    assert.equal(digEl.state.players[0].resources.tablet, 2);
+    assert.equal(digEl.state.pendingChoice?.kind, 'activate_site_free');
+    assert.deepEqual(digEl.state.pendingChoice?.allowedTiers, ['basic']);
+
+    // 4) TP 4곳: 공급처 조수 골드/실버 발동
+    assert.deepEqual(ALL_SITE_DEFS['tp-site-l1-1'].reward, { compass: 1, useSupplyAssistantGold: true });
+    assert.deepEqual(ALL_SITE_DEFS['tp-site-l1-2'].reward, { coin: 1, tablet: 1, useSupplyAssistantSilver: true });
+    assert.deepEqual(ALL_SITE_DEFS['tp-site-l2-1'].reward, { arrowhead: 2, useSupplyAssistantSilver: true });
+    assert.deepEqual(ALL_SITE_DEFS['tp-site-l2-2'].reward, { jewel: 1, useSupplyAssistantGold: true });
+
+    const sTp = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 11303,
+      expansions: { expeditionLeaders: false, redMoonStaff: false, missingExpedition: false, twistedPaths: true },
+    });
+    sTp.boardSites['l1-3'].siteDefId = 'tp-site-l1-1';
+    sTp.boardSites['l1-3'].guardianId = null;
+    sTp.boardSites['l1-3'].idolIds = [];
+    sTp.boardSites['l1-3'].occupants = [];
+    sTp.players[0].floatingTravel = ['ship'];
+    sTp.players[0].resources = { coin: 1, compass: 0, tablet: 0, arrowhead: 0, jewel: 0 };
+    const digTpGold = executeDig(sTp, 'l1-3', [], 0);
+    assert.equal(digTpGold.ok, true, digTpGold.error);
+    assert.equal(digTpGold.state.players[0].resources.compass, 1);
+    assert.equal(digTpGold.state.pendingChoice?.kind, 'use_supply_assistant');
+    assert.equal(digTpGold.state.pendingChoice?.gold, true);
+    const tpGoldRes = resolvePendingChoice(digTpGold.state, { stackIndex: 0, assistantChoice: 'resource' });
+    assert.equal(tpGoldRes.ok, true, tpGoldRes.error);
+    assert.equal(tpGoldRes.state.pendingChoice, null);
+
+    const sTp2 = createInitialGame({
+      boardId: 'bird',
+      mode: 'hotseat',
+      playerCount: 2,
+      seed: 11304,
+      expansions: { expeditionLeaders: false, redMoonStaff: false, missingExpedition: false, twistedPaths: true },
+    });
+    sTp2.boardSites['l1-1'].siteDefId = 'tp-site-l1-2';
+    sTp2.boardSites['l1-1'].guardianId = null;
+    sTp2.boardSites['l1-1'].idolIds = [];
+    sTp2.boardSites['l1-1'].occupants = [];
+    sTp2.players[0].floatingTravel = ['car'];
+    sTp2.players[0].resources = { coin: 1, compass: 0, tablet: 0, arrowhead: 0, jewel: 0 };
+    const digTpSilver = executeDig(sTp2, 'l1-1', [], 0);
+    assert.equal(digTpSilver.ok, true, digTpSilver.error);
+    assert.equal(digTpSilver.state.players[0].resources.coin, 2);
+    assert.equal(digTpSilver.state.players[0].resources.tablet, 1);
+    assert.equal(digTpSilver.state.pendingChoice?.kind, 'use_supply_assistant');
+    assert.equal(digTpSilver.state.pendingChoice?.gold, false);
+  });
 });
 
 function ALL_SITE_DEFS_TEST_LOOKUP(id: string | null) {

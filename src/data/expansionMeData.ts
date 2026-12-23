@@ -4,6 +4,7 @@ import type {
   GuardianDef,
   IdolDef,
   LeaderId,
+  ResourceBundle,
   SiteDef,
 } from '../types/arnak';
 import { EL_LEADER_DEFS, type LeaderDef } from './expansionElData';
@@ -737,7 +738,151 @@ export const ME_GUARDIANS: GuardianDef[] = [
   },
 ];
 
-/** 〈실종된 탐험대〉 I단계 4곳 + II단계 1곳 (실물 me_sites.jpg 1:1 판독) */
+/** 〈실종된 탐험대〉 조우 카드 정의 (1~5구슬 발굴지 실물 대응) */
+export interface MeEncounterCardDef {
+  id: string;
+  titleKo: string;
+  leftLabelKo: string;
+  leftReward: ResourceBundle;
+  rightLabelKo: string;
+  rightReward: ResourceBundle;
+}
+
+/** 1~5구슬별 2지선다 조우 카드 덱 (일반전에서도 발굴지 조우 아이콘 발동) */
+export const ME_ENCOUNTER_DECKS: Record<1 | 2 | 3 | 4 | 5, MeEncounterCardDef[]> = {
+  1: [
+    {
+      id: 'enc-1-1',
+      titleKo: '버려진 야영지',
+      leftLabelKo: '코인 +1 획득',
+      leftReward: { coin: 1 },
+      rightLabelKo: '카드 1장 추방',
+      rightReward: { exile: 1 },
+    },
+    {
+      id: 'enc-1-2',
+      titleKo: '부서진 비문',
+      leftLabelKo: '석판 +1 획득',
+      leftReward: { tablet: 1 },
+      rightLabelKo: '코인 +1 획득',
+      rightReward: { coin: 1 },
+    },
+    {
+      id: 'enc-1-3',
+      titleKo: '강가의 수첩',
+      leftLabelKo: '카드 1장 드로우',
+      leftReward: { draw: 1 },
+      rightLabelKo: '자원 1단계 업그레이드',
+      rightReward: { upgrade: 1 },
+    },
+  ],
+  2: [
+    {
+      id: 'enc-2-1',
+      titleKo: '이끼 낀 석실',
+      leftLabelKo: '카드 1장 추방',
+      leftReward: { exile: 1 },
+      rightLabelKo: '석판 +1 획득',
+      rightReward: { tablet: 1 },
+    },
+    {
+      id: 'enc-2-2',
+      titleKo: '숨겨진 제단 틈',
+      leftLabelKo: '자원 1단계 업그레이드',
+      leftReward: { upgrade: 1 },
+      rightLabelKo: '코인 +1 획득',
+      rightReward: { coin: 1 },
+    },
+    {
+      id: 'enc-2-3',
+      titleKo: '탐험대의 신호',
+      leftLabelKo: '조수 1명 재준비',
+      leftReward: { refreshAssistant: 1 },
+      rightLabelKo: '나침반 +1 획득',
+      rightReward: { compass: 1 },
+    },
+  ],
+  3: [
+    {
+      id: 'enc-3-1',
+      titleKo: '붉은 봉인의 제단',
+      leftLabelKo: '화살촉 +1 획득',
+      leftReward: { arrowhead: 1 },
+      rightLabelKo: '나침반 +2 획득',
+      rightReward: { compass: 2 },
+    },
+    {
+      id: 'enc-3-2',
+      titleKo: '저주받은 보석함',
+      leftLabelKo: '공포 1장 + 보석 1개',
+      leftReward: { fear: 1, jewel: 1 },
+      rightLabelKo: '석판 +1 + 코인 +1',
+      rightReward: { tablet: 1, coin: 1 },
+    },
+    {
+      id: 'enc-3-3',
+      titleKo: '고대 전사의 기록',
+      leftLabelKo: '자원 1단계 업그레이드',
+      leftReward: { upgrade: 1 },
+      rightLabelKo: '카드 1장 드로우',
+      rightReward: { draw: 1 },
+    },
+  ],
+  4: [
+    {
+      id: 'enc-4-1',
+      titleKo: '폭포 뒤 비밀 통로',
+      leftLabelKo: '나침반 +1 + 코인 +1',
+      leftReward: { compass: 1, coin: 1 },
+      rightLabelKo: '석판 +2 획득',
+      rightReward: { tablet: 2 },
+    },
+    {
+      id: 'enc-4-2',
+      titleKo: '물안개 속 유물',
+      leftLabelKo: '카드 1장 드로우',
+      leftReward: { draw: 1 },
+      rightLabelKo: '카드 1장 추방',
+      rightReward: { exile: 1 },
+    },
+    {
+      id: 'enc-4-3',
+      titleKo: '떠밀려 온 장비 상자',
+      leftLabelKo: '도구 -2 코인 할인 구매',
+      leftReward: { discountItem: 2 },
+      rightLabelKo: '자원 1단계 업그레이드',
+      rightReward: { upgrade: 1 },
+    },
+  ],
+  5: [
+    {
+      id: 'enc-5-1',
+      titleKo: '협곡의 고대 무기고',
+      leftLabelKo: '화살촉 +2 획득',
+      leftReward: { arrowhead: 2 },
+      rightLabelKo: '유물 -3 나침반 할인 구매',
+      rightReward: { discountArtifact: 3 },
+    },
+    {
+      id: 'enc-5-2',
+      titleKo: '실종된 동료의 캠프',
+      leftLabelKo: '조수 1명 업그레이드',
+      leftReward: { upgradeAssistant: true },
+      rightLabelKo: '카드 2장 드로우',
+      rightReward: { draw: 2 },
+    },
+    {
+      id: 'enc-5-3',
+      titleKo: '검은 협곡의 파수꾼',
+      leftLabelKo: '수호자 1마리 무료 극복',
+      leftReward: { freeGuardian: true },
+      rightLabelKo: '나침반 +2 + 석판 +1',
+      rightReward: { compass: 2, tablet: 1 },
+    },
+  ],
+};
+
+/** 〈실종된 탐험대〉 I단계 4곳 + II단계 1곳 (실물 PNG 1:1 판독 · 조우 카드 1~5구슬 대응) */
 export const ME_SITES_L1: SiteDef[] = [
   {
     id: 'me-site-l1-1',
@@ -745,7 +890,7 @@ export const ME_SITES_L1: SiteDef[] = [
     nameKo: '석판의 제단',
     imagePath: 'expansions/me/sites/l1-CardCustom-1eee42.png',
     travelCost: ['car'],
-    reward: { tablet: 1, jewel: 1 },
+    reward: { tablet: 1, encounterTier: 3 },
   },
   {
     id: 'me-site-l1-2',
@@ -753,7 +898,7 @@ export const ME_SITES_L1: SiteDef[] = [
     nameKo: '원형 석굴',
     imagePath: 'expansions/me/sites/l1-CardCustom-653368.png',
     travelCost: ['ship'],
-    reward: { coin: 1, compass: 2 },
+    reward: { coin: 1, compass: 1, encounterTier: 2 },
   },
   {
     id: 'me-site-l1-3',
@@ -761,7 +906,7 @@ export const ME_SITES_L1: SiteDef[] = [
     nameKo: '폭포 석성',
     imagePath: 'expansions/me/sites/l1-CardCustom-95e021.png',
     travelCost: ['ship'],
-    reward: { arrowhead: 1, compass: 2 },
+    reward: { arrowhead: 1, encounterTier: 4 },
   },
   {
     id: 'me-site-l1-4',
@@ -769,7 +914,7 @@ export const ME_SITES_L1: SiteDef[] = [
     nameKo: '해안 기둥',
     imagePath: 'expansions/me/sites/l1-CardCustom-9b43e6.png',
     travelCost: ['car'],
-    reward: { compass: 1, coin: 1 },
+    reward: { compass: 1, encounterTier: 1 },
   },
 ];
 
@@ -780,7 +925,7 @@ export const ME_SITES_L2: SiteDef[] = [
     nameKo: '검은 협곡 기지',
     imagePath: 'expansions/me/sites/l2-CardCustom-10d945.png',
     travelCost: ['car', 'car'],
-    reward: { fear: 1, jewel: 1, compass: 2 },
+    reward: { fear: 1, jewel: 1, encounterTier: 5 },
   },
 ];
 

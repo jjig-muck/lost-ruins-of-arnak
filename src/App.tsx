@@ -98,6 +98,8 @@ export function App() {
   const [campaignInfoOpen, setCampaignInfoOpen] = useState(false);
 
   const [gameState, setGameState] = useState<ArnakGameState | null>(null);
+  const gameStateRef = useRef<ArnakGameState | null>(null);
+  gameStateRef.current = gameState;
   const [history, setHistory] = useState<ArnakGameState[]>([]);
 
   const [selectedCardUid, setSelectedCardUid] = useState<string | null>(null);
@@ -133,9 +135,11 @@ export function App() {
   }), []);
 
   const commitState = useCallback((next: ArnakGameState, pushUndo = true) => {
-    if (gameState && pushUndo) {
-      setHistory((h) => [...h.slice(-24), gameState]);
+    const prev = gameStateRef.current;
+    if (prev && pushUndo) {
+      setHistory((h) => [...h.slice(-24), prev]);
     }
+    gameStateRef.current = next;
     setGameState(next);
     saveArnakGame(next);
     setSavedSummary(buildSaveSummary(next));
@@ -200,7 +204,7 @@ export function App() {
         });
       }
     }
-  }, []);
+  }, [buildSaveSummary]);
 
   // 사운드 & 선택 카드 정리
   useEffect(() => {
@@ -259,6 +263,7 @@ export function App() {
     setBoardDialog(null);
     setDrawerTab(null);
     setCampaignInfoOpen(false);
+    gameStateRef.current = fresh;
     setGameState(fresh);
     saveArnakGame(fresh);
     setSavedSummary(buildSaveSummary(fresh));
@@ -322,6 +327,7 @@ export function App() {
     setBoardDialog(null);
     setDrawerTab(null);
     setCampaignInfoOpen(false);
+    gameStateRef.current = fresh;
     setGameState(fresh);
     saveArnakGame(fresh);
     setSavedSummary(buildSaveSummary(fresh));
@@ -339,6 +345,7 @@ export function App() {
     setSelectedCardUid(null);
     setBoardDialog(null);
     setDrawerTab(null);
+    gameStateRef.current = loaded.state;
     setGameState(loaded.state);
   };
 
@@ -479,6 +486,7 @@ export function App() {
     if (history.length === 0) return;
     const prev = history[history.length - 1];
     setHistory((h) => h.slice(0, -1));
+    gameStateRef.current = prev;
     setGameState(prev);
     saveArnakGame(prev);
     setSavedSummary(buildSaveSummary(prev));
@@ -539,7 +547,7 @@ export function App() {
       <div className="ak-mobile-frame">
         <MobileHud
           state={gameState}
-          canUndo={history.length > 0}
+          canUndo={history.length > 0 && !isAiTurn}
           soundOn={soundOn}
           onUndo={handleUndo}
           onToggleSound={() => {
@@ -823,6 +831,7 @@ export function App() {
           onRestart={handleStartNew}
           onBackToLobby={() => {
             setDrawerTab(null);
+            gameStateRef.current = null;
             setGameState(null);
           }}
         />
@@ -864,7 +873,10 @@ export function App() {
         <FinalScoreModal
           state={gameState}
           onRestart={handleStartNew}
-          onBackToLobby={() => setGameState(null)}
+          onBackToLobby={() => {
+            gameStateRef.current = null;
+            setGameState(null);
+          }}
           onProceedNextChapter={handleProceedNextChapter}
         />
 
