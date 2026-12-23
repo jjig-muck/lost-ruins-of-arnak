@@ -61,6 +61,7 @@ import {
 } from '../src/data/arnakTiles';
 import { evaluateMeCampaignAchievements } from '../src/data/missingExpeditionCampaign';
 import { ALL_LEADER_DEFS, getLeaderBlueIdolBonuses, getLeaderIdolSlotSpecs } from '../src/data/expansionMeData';
+import { LEADER_GUIDES } from '../src/data/leaderGuides';
 import type { TempleBoardId } from '../src/types/arnak';
 import { RESEARCH_SPACE_COORDS } from '../src/data/boardCoords';
 import { evaluateCampaignAchievements, getEffectiveResearchCost, getFloodedBasicSlots } from '../src/data/kutilCampaign';
@@ -4082,6 +4083,25 @@ describe('아르낙의 잊혀진 유적 핵심 규칙 엔진', () => {
     assert.equal(digTpSilver.state.players[0].resources.tablet, 1);
     assert.equal(digTpSilver.state.pendingChoice?.kind, 'use_supply_assistant');
     assert.equal(digTpSilver.state.pendingChoice?.gold, false);
+  });
+
+  it('114. 탐험대장 8명 전원 기믹·꿀팁 가이드 데이터 및 시작 카드 무결성 검증', () => {
+    assert.equal(ALL_LEADER_DEFS.length, 8);
+    for (const leader of ALL_LEADER_DEFS) {
+      const guide = LEADER_GUIDES[leader.id];
+      assert.ok(guide, `${leader.id} 가이드가 누락되었습니다.`);
+      assert.ok(guide.overviewKo.trim().length >= 30, `${leader.id} 요약이 너무 짧습니다.`);
+      assert.ok(guide.mechanics.length >= 2, `${leader.id} 핵심 기믹이 2개 미만입니다.`);
+      for (const m of guide.mechanics) {
+        assert.ok(m.titleKo.trim().length > 0 && m.bodyKo.trim().length >= 15);
+      }
+      assert.ok(guide.tipsKo.length >= 3, `${leader.id} 실전 꿀팁이 3개 미만입니다.`);
+      const starterCards = leader.starterDeckIds.filter((id) => id !== 'fear');
+      assert.equal(starterCards.length, 4, `${leader.id} 시작 카드는 공포 제외 4장이어야 합니다.`);
+      for (const cid of starterCards) {
+        assert.ok(ALL_CARD_DEFS[cid], `${leader.id} 시작 카드 ${cid} 정의가 없습니다.`);
+      }
+    }
   });
 });
 

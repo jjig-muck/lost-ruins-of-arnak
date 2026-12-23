@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, Bot, Home, RotateCcw, Sparkles, Tent, Volume2, VolumeX, X } from 'lucide-react';
+import { BookOpen, Bot, Home, Lightbulb, RotateCcw, Sparkles, Tent, Volume2, VolumeX, X } from 'lucide-react';
 import { PERSONA_LABELS_KO, SMART_AI_DIFFICULTY_META } from '../data/aiWeights';
 import { ALL_CARD_DEFS } from '../data/arnakCards';
 import {
@@ -11,6 +11,7 @@ import {
   getTempleTopTier,
 } from '../data/arnakTiles';
 import { ALL_LEADER_MAP, getLeaderBlueIdolBonuses, getLeaderIdolSlotSpecs } from '../data/expansionMeData';
+import { LEADER_GUIDES } from '../data/leaderGuides';
 import { FALCONER_EAGLE_REWARDS, MYSTIC_RITUALS } from '../engine/expansionElEngine';
 import { JOURNALIST_NEWSPAPER_SLOTS, MECHANIC_COG_BONUSES, MECHANIC_WHEEL_REWARDS } from '../engine/expansionMeEngine';
 import { calculateFinalScores, canUseAssistant, getActivePlayer, getMaxAssistants } from '../engine/arnakEngine';
@@ -92,25 +93,38 @@ export function CampDrawer({
 }: CampDrawerProps) {
   const [snackFrom, setSnackFrom] = useState<string>('');
   const [snackTo, setSnackTo] = useState<string>('');
+  const [leaderGuideOpen, setLeaderGuideOpen] = useState(false);
+
+  const handleCloseDrawer = () => {
+    setLeaderGuideOpen(false);
+    onClose();
+  };
+
+  const handleSwitchTab = (t: DrawerTab) => {
+    setLeaderGuideOpen(false);
+    onChangeTab(t);
+  };
 
   if (!openTab) return null;
   const activePlayer = getActivePlayer(state);
   const isAiTurn = state.mode === 'smart_ai' && state.phase === 'playing' && Boolean(activePlayer.isAi);
   const player = state.mode === 'smart_ai' ? state.players[0] : activePlayer;
+  const leaderDef = player.leaderId && player.leaderId !== 'none' ? ALL_LEADER_MAP[player.leaderId] : undefined;
+  const leaderGuide = player.leaderId && player.leaderId !== 'none' ? LEADER_GUIDES[player.leaderId] : undefined;
   const usedIdols = player.idolSlotsUsed.filter(Boolean).length;
   const availIdols = Math.max(0, player.idolsOnBoard - usedIdols);
   const hasEmptyIdolSlot = player.idolSlotsUsed.some((x) => !x);
   const scores = calculateFinalScores(state);
 
   return (
-    <div className="ak-sheet-backdrop" onClick={onClose}>
+    <div className="ak-sheet-backdrop" onClick={handleCloseDrawer}>
       <div className="ak-sheet-panel" onClick={(e) => e.stopPropagation()}>
         <div className="ak-sheet-head">
           <div className="ak-sheet-tabs">
             <button
               type="button"
               className={`ak-stab ${openTab === 'camp' ? 'is-active' : ''}`}
-              onClick={() => onChangeTab('camp')}
+              onClick={() => handleSwitchTab('camp')}
             >
               <Tent size={14} />
               <span>내 캠프</span>
@@ -118,7 +132,7 @@ export function CampDrawer({
             <button
               type="button"
               className={`ak-stab ${openTab === 'rival' ? 'is-active' : ''}`}
-              onClick={() => onChangeTab('rival')}
+              onClick={() => handleSwitchTab('rival')}
             >
               <Bot size={14} />
               <span>{state.rival.active ? '라이벌·공급' : '참가자·공급'}</span>
@@ -126,13 +140,13 @@ export function CampDrawer({
             <button
               type="button"
               className={`ak-stab ${openTab === 'menu' ? 'is-active' : ''}`}
-              onClick={() => onChangeTab('menu')}
+              onClick={() => handleSwitchTab('menu')}
             >
               <BookOpen size={14} />
               <span>기록·설정</span>
             </button>
           </div>
-          <button type="button" className="ak-icon-btn" onClick={onClose} aria-label="닫기">
+          <button type="button" className="ak-icon-btn" onClick={handleCloseDrawer} aria-label="닫기">
             <X size={17} />
           </button>
         </div>
@@ -148,8 +162,19 @@ export function CampDrawer({
                     className="ak-leader-board-img"
                   />
                   <div className="ak-leader-badge-strip">
-                    <strong>{ALL_LEADER_MAP[player.leaderId]?.nameKo}</strong>
-                    <span>{ALL_LEADER_MAP[player.leaderId]?.taglineKo}</span>
+                    <div className="ak-leader-badge-meta">
+                      <strong>{leaderDef?.nameKo}</strong>
+                      <span>{leaderDef?.taglineKo}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="ak-leader-guide-btn"
+                      onClick={() => setLeaderGuideOpen(true)}
+                      aria-label="탐험대장 기믹 및 꿀팁 보기"
+                    >
+                      <BookOpen size={12} />
+                      <span>기믹·꿀팁</span>
+                    </button>
                   </div>
                 </div>
               ) : (
@@ -177,8 +202,14 @@ export function CampDrawer({
               {player.leaderId && player.leaderId !== 'none' && (
                 <section className="ak-camp-sec ak-leader-panel">
                   <div className="ak-sec-head">
-                    <strong>🧭 {ALL_LEADER_MAP[player.leaderId]?.nameKo} 전용 능력</strong>
-                    <span>{ALL_LEADER_MAP[player.leaderId]?.abilitySummaryKo.slice(0, 32)}…</span>
+                    <strong>🧭 {leaderDef?.nameKo} 전용 능력</strong>
+                    <button
+                      type="button"
+                      className="ak-leader-guide-btn is-subtle"
+                      onClick={() => setLeaderGuideOpen(true)}
+                    >
+                      <span>난이도 {'★'.repeat(leaderDef?.difficultyStars ?? 1)}{'☆'.repeat(3 - (leaderDef?.difficultyStars ?? 1))} · 상세 설명</span>
+                    </button>
                   </div>
 
                   {player.leaderId === 'captain' && (
@@ -963,6 +994,138 @@ export function CampDrawer({
           )}
         </div>
       </div>
+
+      {leaderGuideOpen && leaderDef && leaderGuide && (() => {
+        const slotSpecs = getLeaderIdolSlotSpecs(player.leaderId);
+        const blueBonuses = getLeaderBlueIdolBonuses(player.leaderId);
+        const starterCards = leaderDef.starterDeckIds
+          .filter((id) => id !== 'fear')
+          .map((id) => ALL_CARD_DEFS[id])
+          .filter((d): d is NonNullable<typeof d> => Boolean(d));
+        const startResParts: string[] = [];
+        if (leaderDef.startResources.coin) startResParts.push(`코인 ${leaderDef.startResources.coin}`);
+        if (leaderDef.startResources.compass) startResParts.push(`나침반 ${leaderDef.startResources.compass}`);
+        if (leaderDef.startResources.tablet) startResParts.push(`석판 ${leaderDef.startResources.tablet}`);
+        if (leaderDef.startResources.arrowhead) startResParts.push(`화살촉 ${leaderDef.startResources.arrowhead}`);
+        if (leaderDef.startResources.jewel) startResParts.push(`보석 ${leaderDef.startResources.jewel}`);
+
+        return (
+          <div
+            className="ak-leader-guide-backdrop"
+            onClick={(e) => {
+              e.stopPropagation();
+              setLeaderGuideOpen(false);
+            }}
+          >
+            <div
+              className="ak-leader-guide-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${leaderDef.nameKo} 기믹 및 꿀팁`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="ak-lg-head">
+                <div>
+                  <strong>🧭 {leaderDef.nameKo} <small>({leaderDef.nameEn})</small></strong>
+                  <span className="ak-lg-stars">
+                    운영 난이도 {'★'.repeat(leaderDef.difficultyStars)}{'☆'.repeat(3 - leaderDef.difficultyStars)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="ak-icon-btn"
+                  onClick={() => setLeaderGuideOpen(false)}
+                  aria-label="가이드 닫기"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="ak-lg-body">
+                <div className="ak-lg-hero">
+                  <img
+                    src={getLeaderBoardImage(leaderDef.id) ?? getPlayerBoardImage(player.color)}
+                    alt={`${leaderDef.nameKo} 보드`}
+                    className="ak-lg-hero-img"
+                  />
+                  <div className="ak-lg-spec-row">
+                    <span className="ak-lg-spec-chip">탐험가 {leaderDef.workersTotal}명</span>
+                    <span className="ak-lg-spec-chip">시작: {startResParts.join(' · ') || '없음'}</span>
+                    <span className="ak-lg-spec-chip">우상 {slotSpecs.length}슬롯</span>
+                  </div>
+                  <p className="ak-lg-overview">{leaderGuide.overviewKo}</p>
+                </div>
+
+                <div className="ak-lg-sec">
+                  <h4>⚙️ 핵심 기믹</h4>
+                  <div className="ak-lg-mechanic-list">
+                    {leaderGuide.mechanics.map((m, idx) => (
+                      <div key={idx} className="ak-lg-mechanic-card">
+                        <strong>{m.titleKo}</strong>
+                        <p>{m.bodyKo}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="ak-lg-sec">
+                  <h4>🔵 우상 슬롯 & 파란색 전용 보너스</h4>
+                  <div className="ak-lg-slot-row">
+                    {slotSpecs.map((spec, idx) => (
+                      <span
+                        key={idx}
+                        className={`ak-lg-slot-chip ${spec.isBlue ? 'is-blue' : ''}`}
+                      >
+                        {spec.isBlue ? '🔵' : '▫'} +{spec.vp}VP{spec.grantFear ? ' 💀' : ''}
+                      </span>
+                    ))}
+                  </div>
+                  {blueBonuses.map((bb) => (
+                    <div key={bb.id} className="ak-lg-blue-item">
+                      <strong>{bb.labelKo}</strong>
+                      <span>{bb.detailKo}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="ak-lg-sec">
+                  <h4>🃏 전용 시작 카드 (4장)</h4>
+                  <div className="ak-lg-starter-grid">
+                    {starterCards.map((card) => (
+                      <div key={card.id} className="ak-lg-starter-card">
+                        <img src={assetUrl(card.imagePath)} alt={card.nameKo} />
+                        <div>
+                          <strong>{card.nameKo}</strong>
+                          <p>{card.effectTextKo}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="ak-lg-sec">
+                  <h4><Lightbulb size={13} /> 실전 운영 꿀팁</h4>
+                  <ul className="ak-lg-tips-list">
+                    {leaderGuide.tipsKo.map((tip, idx) => (
+                      <li key={idx}>{tip}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              <div className="ak-lg-foot">
+                <button
+                  type="button"
+                  className="ak-btn ak-btn-primary ak-full-btn"
+                  onClick={() => setLeaderGuideOpen(false)}
+                >
+                  확인
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
